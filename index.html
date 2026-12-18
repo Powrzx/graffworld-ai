@@ -561,6 +561,7 @@
     import * as THREE from './vendor/three.module.js';
     import { OrbitControls } from './vendor/OrbitControls.js';
     import { GLTFLoader } from './vendor/GLTFLoader.js';
+    import { createStylizedTrees } from './stylized-trees.js';
 
     let fileSaveAvailable=false,fileSaveSupported=false,fileSaveInFlight=null;
     let networkInfo={pcUrl:'',phoneUrl:''};
@@ -740,6 +741,7 @@
     const camera=new THREE.PerspectiveCamera(44,innerWidth/innerHeight,.1,420);
     camera.position.set(0,34,58);
     const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});
+    renderer.shadowMap.autoUpdate=false;
     let batterySaverEnabled=false;
     function setBatterySaver(enabled){
       batterySaverEnabled=enabled;
@@ -1182,11 +1184,12 @@
     }
     function updateNightGlowMaterials(){
       for(const state of nightGlowMaterials){
-        state.material.emissiveIntensity=state.role==='shop'
+        state.material.emissiveIntensity=state.role==='shop'||state.role==='shopWindow'||state.role==='flats2'
           ?nightBlend*state.nightIntensity*sceneBrightness()
           :state.baseIntensity*(1+nightBlend*state.nightBoost+(state.role==='flats'?snowBlend*.2:0))*sceneBrightness();
-        if(state.role==='flats')state.material.emissive.copy(state.baseEmissive).lerp(winterWarmLight,snowBlend*.16);
+        if(state.role==='flats'||state.role==='flats2')state.material.emissive.copy(state.baseEmissive).lerp(winterWarmLight,snowBlend*.16);
       }
+      if(shopWindowSpill)shopWindowSpill.intensity=nightBlend*.8*sceneBrightness();
       updateBillboardFloodlight();
     }
     function applyTimeOfDay(time,dt=0){
@@ -1260,12 +1263,12 @@
 
     const world=new THREE.Group();scene.add(world);
     const sceneModelSlot=new THREE.Group();world.add(sceneModelSlot);
-    const flatsModelSlot=new THREE.Group();world.add(flatsModelSlot);
     const ufoModelSlot=new THREE.Group();world.add(ufoModelSlot);
     const worldLandmarks={flats:{x:39,z:-51},shop:{x:82,z:60},ufo:{x:-47,z:0}};
     const winterShopLight=new THREE.PointLight('#ffd29b',0,18,2);
     winterShopLight.visible=false;
     winterShopLight.position.set(worldLandmarks.shop.x,5,worldLandmarks.shop.z);scene.add(winterShopLight);
+    let shopWindowSpill=null;
     let flatsLoaded=false,ufoLoaded=false,ufoDirtParts=0,ufoPlacement=null,ufoBodyPivot=null,crashEffects=null;
     let embeddedUfoMeshes=[],ufoLoadFailed=false;
     const shopCounterReady=true;
@@ -1289,7 +1292,7 @@
 
     // Load the Blender-authored environment and the character asset.
     const gltfLoader=new GLTFLoader();
-    let environmentLoaded=false,alienModelLoaded=false,alienModel=null,navigationReady=false;
+    let environmentLoaded=false,alienModelLoaded=false,alienModel=null,navigationReady=false,stylizedTrees=null;
     let entrancePortalObject=null,shelterRoofObject=null;
     const shelterRoofBounds=new THREE.Box3();
     const sceneObjectNames=[];
@@ -1333,6 +1336,83 @@
         });
         mesh.material=Array.isArray(mesh.material)?prepared:prepared[0];
       });
+      updateNightGlowMaterials();
+    }
+    function registerFlats2Windows(model){
+      let windowMask=null,found=0;
+      model.traverse(mesh=>{
+        if(!mesh.isMesh||!/^flats2.*block/i.test(mesh.name))return;
+        const material=mesh.material;
+        if(Array.isArray(material)||!material?.map?.image){
+          console.error('Flats2 window texture is missing:',mesh.name);
+          return;
+        }
+        if(!windowMask){
+          const image=material.map.image,canvas=document.createElement('canvas');
+          canvas.width=image.width;canvas.height=image.height;
+          const context=canvas.getContext('2d',{willReadFrequently:true});
+          if(!context){console.error('Could not create flats window mask');return}
+          context.drawImage(image,0,0);
+          const pixels=context.getImageData(0,0,canvas.width,canvas.height);
+          for(let i=0;i<pixels.data.length;i+=4){
+            const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];
+            const windowPixel=r<180&&b>58&&b>r*1.12&&b>g*1.035;
+            pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=windowPixel?255:0;
+            pixels.data[i+3]=255;
+          }
+          context.putImageData(pixels,0,0);
+          windowMask=material.map.clone();
+          windowMask.source=new THREE.Source(canvas);windowMask.needsUpdate=true;
+        }
+        const lit=material.clone();
+        lit.emissive.set('#ffb66b');lit.emissiveMap=windowMask;lit.emissiveIntensity=0;lit.needsUpdate=true;
+        mesh.material=lit;
+        nightGlowMaterials.push({material:lit,role:'flats2',baseEmissive:lit.emissive.clone(),nightIntensity:1.1});
+        found++;
+      });
+      if(found!==3){
+        console.error(`Expected three flats2 blocks with window materials; found ${found}`);
+        showToast('Flats window lighting unavailable');
+      }
+      updateNightGlowMaterials();
+      return found===3;
+    }
+    function registerShopWindowGlow(model){
+      const mesh=findSceneObject(model,'geometry_0.002');
+      const source=mesh?.material;
+      if(!mesh?.isMesh||Array.isArray(source)||!source?.map?.image){
+        console.error('Bossman storefront texture not found');
+        showToast('Shop window lighting unavailable');
+        return;
+      }
+      const image=source.map.image,canvas=document.createElement('canvas');
+      canvas.width=image.width;canvas.height=image.height;
+      const context=canvas.getContext('2d',{willReadFrequently:true});
+      if(!context){console.error('Could not create shop window mask');showToast('Shop window lighting unavailable');return}
+      context.drawImage(image,0,0);
+      const x=Math.floor(canvas.width*.43),y=Math.floor(canvas.height*.445);
+      const width=Math.ceil(canvas.width*.205),height=Math.ceil(canvas.height*.105);
+      const pixels=context.getImageData(x,y,width,height);
+      context.clearRect(0,0,canvas.width,canvas.height);
+      let selected=0;
+      for(let i=0;i<pixels.data.length;i+=4){
+        const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];
+        const glass=r<135&&g>r*1.08&&b>r*1.12&&b>45;
+        pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=glass?255:0;
+        pixels.data[i+3]=255;
+        if(glass)selected++;
+      }
+      if(!selected){console.error('Shop window mask did not match the storefront texture');showToast('Shop window lighting unavailable');return}
+      context.putImageData(pixels,x,y);
+      const windowMask=source.map.clone();windowMask.source=new THREE.Source(canvas);windowMask.needsUpdate=true;
+      const material=source.clone();
+      material.emissive.set('#ffc784');material.emissiveMap=windowMask;material.emissiveIntensity=0;material.needsUpdate=true;
+      mesh.material=material;
+      nightGlowMaterials.push({material,role:'shopWindow',nightIntensity:.32});
+      const bounds=new THREE.Box3().setFromObject(mesh),center=bounds.getCenter(new THREE.Vector3());
+      shopWindowSpill=new THREE.PointLight('#ffc27d',0,7,2);
+      shopWindowSpill.position.set(bounds.min.x-.5,bounds.min.y+1.6,center.z);
+      shopWindowSpill.castShadow=false;world.add(shopWindowSpill);
       updateNightGlowMaterials();
     }
     function optimizeModelTextures(model){
@@ -1609,7 +1689,8 @@
     }catch(error){console.warn('Billboard preferences could not be read:',error)}
     let billboardScreenReady=false,billboardAutoElapsed=0,billboardLight=null,billboardLightTarget=null;
     let billboardScreenCenter=new THREE.Vector3(),billboardScreenNormal=new THREE.Vector3(0,0,-1);
-    const billboardScreenMeshes=[],billboardScreenMaterialIndices=new WeakMap(),billboardBulbMaterials=[];
+    const billboardScreenMeshes=[],billboardScreenMaterialIndices=new WeakMap(),billboardBulbMaterials=[],billboardScreenMaterials=[],billboardLights=[];
+    let billboardGlowMaterial=null,billboardBeamMaterial=null;
     const billboardPosterStatus=document.querySelector('#billboardPosterStatus');
     const billboardNextButton=document.querySelector('#nextBillboardPoster');
     const billboardUploadButton=document.querySelector('#uploadBillboardImage');
@@ -1773,8 +1854,12 @@
           '#include <map_fragment>',
           '#include <map_fragment>\nvec4 graffitiPaint = texture2D(graffitiOverlayMap, vGraffitiUv);\ndiffuseColor.rgb = mix(diffuseColor.rgb, graffitiPaint.rgb, graffitiPaint.a);'
         );
+        if(side==='billboard')shader.fragmentShader=shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, graffitiPaint.rgb * emissive, graffitiPaint.a);'
+        );
       };
-      copy.customProgramCacheKey=()=>`${originalCacheKey()}|graffiti-overlay-${side}-v1`;
+      copy.customProgramCacheKey=()=>`${originalCacheKey()}|graffiti-overlay-${side}-v2`;
       copy.needsUpdate=true;
       return copy;
     }
@@ -1820,12 +1905,21 @@
       }
     }
     function updateBillboardFloodlight(){
-      if(billboardLight)billboardLight.intensity=nightBlend*3.4*sceneBrightness();
+      billboardLights.forEach(light=>{light.intensity=nightBlend*12*sceneBrightness()});
       billboardBulbMaterials.forEach(state=>{state.material.emissiveIntensity=nightBlend*state.baseIntensity});
+      billboardScreenMaterials.forEach(material=>{material.emissiveIntensity=nightBlend*.32*sceneBrightness()});
+      if(billboardGlowMaterial){
+        billboardGlowMaterial.opacity=nightBlend*.62;
+        billboardGlowMaterial.visible=nightBlend>0;
+      }
+      if(billboardBeamMaterial){
+        billboardBeamMaterial.opacity=nightBlend*.09;
+        billboardBeamMaterial.visible=nightBlend>0;
+      }
     }
     function prepareBillboardScreen(model){
       let found=false;const screenBounds=new THREE.Box3(),screenNormal=new THREE.Vector3();let pointCount=0;
-      const normalMatrix=new THREE.Matrix3();
+      const normalMatrix=new THREE.Matrix3(),fixtureMeshes=[];
       model.traverse(mesh=>{
         if(!mesh.isMesh||!mesh.material)return;
         const materials=Array.isArray(mesh.material)?mesh.material.slice():[mesh.material];
@@ -1833,14 +1927,17 @@
         materials.forEach((source,index)=>{
           if(source?.name==='BillboardFloodlight'){
             const lamp=source.clone();lamp.name=source.name;
-            const baseIntensity=lamp.emissiveIntensity||.32;lamp.emissiveIntensity=0;
+            const baseIntensity=4;lamp.emissiveIntensity=0;
             billboardBulbMaterials.push({material:lamp,baseIntensity});materials[index]=lamp;
+            fixtureMeshes.push(mesh);
           }
           if(source?.name!=='BillboardScreen')return;
           const posterMaterial=source.clone();posterMaterial.name=source.name;
           posterMaterial.map=billboardTexture;posterMaterial.color.set('#ffffff');
-          posterMaterial.emissiveMap=null;posterMaterial.needsUpdate=true;
+          posterMaterial.emissive.set('#ffe0b0');posterMaterial.emissiveMap=billboardTexture;
+          posterMaterial.emissiveIntensity=0;posterMaterial.needsUpdate=true;
           materials[index]=addGraffitiOverlay(posterMaterial,'billboard');
+          billboardScreenMaterials.push(materials[index]);
           screenIndices.add(index);found=true;
           const groups=mesh.geometry.groups?.filter(group=>group.materialIndex===index)||[];
           const ranges=groups.length?groups:[{start:0,count:mesh.geometry.index?.count||mesh.geometry.attributes.position.count}];
@@ -1860,7 +1957,7 @@
           mesh.material=Array.isArray(mesh.material)?materials:materials[0];
           billboardScreenMeshes.push(mesh);billboardScreenMaterialIndices.set(mesh,screenIndices);
           graffitiSurfaces.billboard.meshes.push(mesh);graffitiMeshes.push(mesh);graffitiMeshSides.set(mesh,'billboard');
-        }else if(Array.isArray(mesh.material))mesh.material=materials;
+        }else mesh.material=Array.isArray(mesh.material)?materials:materials[0];
       });
       if(!found||!pointCount){
         console.error('BillboardScreen material or UV-mapped mesh is missing from underpass.glb.');
@@ -1869,12 +1966,117 @@
       billboardScreenCenter.copy(screenBounds.getCenter(new THREE.Vector3()));
       billboardScreenNormal.copy(screenNormal).normalize();
       if(billboardScreenNormal.lengthSq()<.5)billboardScreenNormal.set(0,0,-1);
+      const faceNormal=billboardScreenNormal.clone().setY(0).normalize();
+      const fixtureAxis=new THREE.Vector3(faceNormal.z,0,-faceNormal.x);
+      const fixtureVertices=[];
+      for(const mesh of fixtureMeshes){
+        const positions=mesh.geometry.attributes.position;
+        for(let i=0;i<positions.count;i++){
+          const point=new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld);
+          fixtureVertices.push({point,along:point.dot(fixtureAxis)});
+        }
+      }
+      fixtureVertices.sort((a,b)=>a.along-b.along);
+      const fixtures=[];
+      for(let i=0;i<fixtureVertices.length;i++){
+        if(!i||fixtureVertices[i].along-fixtureVertices[i-1].along>.8)fixtures.push({bounds:new THREE.Box3(),minAlong:Infinity,maxAlong:-Infinity,minDepth:Infinity,maxDepth:-Infinity});
+        const fixture=fixtures[fixtures.length-1],vertex=fixtureVertices[i];
+        fixture.bounds.expandByPoint(vertex.point);
+        fixture.minAlong=Math.min(fixture.minAlong,vertex.along);fixture.maxAlong=Math.max(fixture.maxAlong,vertex.along);
+        const depth=vertex.point.dot(faceNormal);
+        fixture.minDepth=Math.min(fixture.minDepth,depth);fixture.maxDepth=Math.max(fixture.maxDepth,depth);
+      }
+      // The opposite hoods and face share the billboard body material in this export.
+      const body=fixtureMeshes[0]?.parent?.children.find(mesh=>mesh.isMesh&&!Array.isArray(mesh.material)&&mesh.material?.name==='Material.002');
+      let midpoint=null,fixtureSide=0;
+      if(body?.geometry.index&&fixtures.length===3&&billboardBulbMaterials.length){
+        const positions=body.geometry.attributes.position,index=body.geometry.index,vertices=[];
+        let minDepth=Infinity,maxDepth=-Infinity;
+        for(let i=0;i<positions.count;i++){
+          const point=new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(body.matrixWorld);
+          const depth=point.dot(faceNormal);
+          vertices.push({point,depth,along:point.dot(fixtureAxis)});
+          minDepth=Math.min(minDepth,depth);maxDepth=Math.max(maxDepth,depth);
+        }
+        midpoint=(minDepth+maxDepth)/2;
+        fixtureSide=Math.sign((fixtures[0].minDepth+fixtures[0].maxDepth)/2-midpoint);
+        const faces=[],backFaces=[];
+        for(let i=0;i<index.count;i+=3){
+          const points=[vertices[index.getX(i)],vertices[index.getX(i+1)],vertices[index.getX(i+2)]];
+          const hood=fixtures.some(fixture=>points.every(vertex=>
+            vertex.along>=fixture.minAlong-.12&&vertex.along<=fixture.maxAlong+.12&&
+            vertex.depth>=2*midpoint-fixture.maxDepth-.12&&vertex.depth<=2*midpoint-fixture.minDepth+.12&&
+            vertex.point.y>=fixture.bounds.min.y-.05&&vertex.point.y<=fixture.bounds.min.y+.6
+          ));
+          const a=points[0].point,b=points[1].point,c=points[2].point;
+          const cross=new THREE.Vector3().subVectors(b,a).cross(new THREE.Vector3().subVectors(c,a));
+          const depth=(points[0].depth+points[1].depth+points[2].depth)/3;
+          if(!hood&&cross.length()>40&&Math.abs(cross.clone().normalize().dot(faceNormal))>.9&&
+            Math.sign(depth-midpoint)===-fixtureSide)backFaces.push({offset:i,depth});
+          faces.push(hood?1:0);
+        }
+        const materials=[body.material,billboardBulbMaterials[0].material];
+        if(backFaces.length){
+          const outerDepth=fixtureSide<0?Math.max(...backFaces.map(face=>face.depth)):Math.min(...backFaces.map(face=>face.depth));
+          for(const face of backFaces)if(Math.abs(face.depth-outerDepth)<.12)faces[face.offset/3]=2;
+          const backMaterial=body.material.clone();
+          backMaterial.emissive.set('#ffe0b0');backMaterial.emissiveMap=backMaterial.map;
+          backMaterial.emissiveIntensity=0;backMaterial.needsUpdate=true;
+          billboardScreenMaterials.push(backMaterial);materials.push(backMaterial);
+        }else console.error('Opposite billboard face could not be identified.');
+        if(!faces.includes(1))console.error('Opposite billboard floodlight hoods could not be identified.');
+        const indices=materials.map(()=>[]);
+        faces.forEach((materialIndex,face)=>{
+          for(let corner=0;corner<3;corner++)indices[materialIndex].push(index.getX(face*3+corner));
+        });
+        body.geometry=body.geometry.clone();body.geometry.clearGroups();
+        let start=0;
+        indices.forEach((group,materialIndex)=>{
+          if(group.length)body.geometry.addGroup(start,group.length,materialIndex);
+          start+=group.length;
+        });
+        body.geometry.setIndex(indices.flat());body.material=materials;
+      }else console.error('Opposite billboard fixtures could not be identified.');
+      if(fixtures.length){
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+        const context=canvas.getContext('2d');
+        if(context){
+          const gradient=context.createRadialGradient(32,32,1,32,32,32);
+          gradient.addColorStop(0,'rgba(255,244,215,.95)');gradient.addColorStop(.22,'rgba(255,195,112,.65)');
+          gradient.addColorStop(1,'rgba(255,165,65,0)');
+          context.fillStyle=gradient;context.fillRect(0,0,64,64);
+          const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+          billboardGlowMaterial=new THREE.SpriteMaterial({map:texture,color:'#ffe3ac',transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
+          billboardBeamMaterial=new THREE.MeshBasicMaterial({color:'#ffd59a',vertexColors:true,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending});
+          for(const fixture of fixtures){
+            for(const side of midpoint===null?[1]:[1,-1]){
+              const center=fixture.bounds.getCenter(new THREE.Vector3());center.y=fixture.bounds.min.y+.12;
+              if(side<0)center.addScaledVector(faceNormal,2*(midpoint-center.dot(faceNormal)));
+              const outward=midpoint===null?1:fixtureSide*side;
+              const glow=new THREE.Sprite(billboardGlowMaterial);
+              glow.position.copy(center).addScaledVector(faceNormal,outward*.15);glow.scale.set(1.7,1.7,1);world.add(glow);
+              const base=center.clone().addScaledVector(faceNormal,-outward*.8);base.y-=2.4;
+              const left=base.clone().addScaledVector(fixtureAxis,-.8),right=base.clone().addScaledVector(fixtureAxis,.8);
+              const geometry=new THREE.BufferGeometry();
+              geometry.setAttribute('position',new THREE.Float32BufferAttribute([...center.toArray(),...left.toArray(),...right.toArray()],3));
+              geometry.setAttribute('color',new THREE.Float32BufferAttribute([1,1,1,0,0,0,0,0,0],3));
+              world.add(new THREE.Mesh(geometry,billboardBeamMaterial));
+            }
+          }
+        }else console.error('Could not create billboard fixture glow');
+      }else console.error('No billboard floodlight fixtures found');
       billboardScreenReady=true;billboardNextButton.disabled=false;billboardUploadButton.disabled=false;
-      billboardLightTarget=new THREE.Object3D();billboardLightTarget.position.copy(billboardScreenCenter);world.add(billboardLightTarget);
-      billboardLight=new THREE.SpotLight('#FFE0AE',0,30,Math.PI/3,.72,2);
-      billboardLight.position.copy(billboardScreenCenter).addScaledVector(billboardScreenNormal,1.8);
-      billboardLight.position.y+=3.4;billboardLight.target=billboardLightTarget;
-      billboardLight.castShadow=false;world.add(billboardLight);
+      for(const side of midpoint===null?[1]:[1,-1]){
+        const center=billboardScreenCenter.clone();
+        if(side<0)center.addScaledVector(faceNormal,2*(midpoint-center.dot(faceNormal)));
+        const outward=midpoint===null?1:fixtureSide*side;
+        const target=new THREE.Object3D();target.position.copy(center);world.add(target);
+        const light=new THREE.SpotLight('#FFE0AE',0,30,Math.PI/3,.72,2);
+        light.position.copy(center).addScaledVector(faceNormal,outward*1.8);
+        light.position.y+=3.4;light.target=target;
+        light.castShadow=false;world.add(light);billboardLights.push(light);
+      }
+      billboardLight=billboardLights[0];billboardLightTarget=billboardLight.target;
       updateBillboardPosterStatus();updateBillboardFloodlight();updateSprayAvailability();
     }
     function saveGraffitiSurface(side){
@@ -4199,7 +4401,7 @@
       for(const mesh of meshes)mesh.visible=false;
       if(ufoLoaded)discardEmbeddedUfo();
     }
-    const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/underpass.glb?v=4',import.meta.url).href,{onLoaded:model=>{
+    const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/underpass.glb?v=5',import.meta.url).href,{onLoaded:model=>{
       suppressEmbeddedUfo(model);
       sceneObjectNames.length=0;
       model.traverse(object=>{if(object.name)sceneObjectNames.push(object.name)});
@@ -4209,10 +4411,13 @@
       model.position.set(1.8405389785766602,.34496140480041504,-.8429827690124512).multiplyScalar(-1/exportScale);
       model.updateMatrixWorld(true);sceneModelSlot.updateMatrixWorld(true);
       repairGrassUvs(model);
-      const worldBounds=new THREE.Box3().setFromObject(model);
-      tunnelWorldHeight=worldBounds.max.y-worldBounds.min.y;
-      blipTargetHeight=.22*tunnelWorldHeight;
-      catTargetHeight=.085*tunnelWorldHeight;
+      const tunnelRoof=findSceneObject(model,'Tunnel | concrete roof slab');
+      const tunnelFloor=findSceneObject(model,'Tunnel floor');
+      if(!tunnelRoof||!tunnelFloor)throw new Error('Tunnel roof or floor missing from environment');
+      const tunnelBounds=new THREE.Box3().setFromObject(tunnelRoof).union(new THREE.Box3().setFromObject(tunnelFloor));
+      tunnelWorldHeight=tunnelBounds.max.y-tunnelBounds.min.y;
+      blipTargetHeight=1.15;
+      catTargetHeight=.42;
       characterHeight=blipTargetHeight;
       characterPivotY=characterHeight*.5;
       characterMotion.position.y=characterPivotY;
@@ -4222,6 +4427,8 @@
       prepareGraffitiWalls(model);
       prepareBillboardScreen(model);
       registerNightGlowMaterials(model,'flats');
+      flatsLoaded=registerFlats2Windows(model);
+      registerShopWindowGlow(model);
       blueLedSourceObjects=['East blue emissive ceiling strip','West blue emissive ceiling strip'].map(name=>findSceneObject(model,name)).filter(Boolean);
       blueLedSourceObject=blueLedSourceObjects[0]||null;
       blueLedSourceObjects.forEach(prepareBlueLedSource);
@@ -4234,6 +4441,30 @@
       configureRainShelter(model);
       registerCollisionModel(model);
       registerGroundModel(model);
+      const grassland=findSceneObject(model,'UFO_Grassland');
+      if(grassland?.isMesh){
+        const bounds=new THREE.Box3().setFromObject(grassland);
+        const center=new THREE.Vector3(worldLandmarks.ufo.x,bounds.min.y,worldLandmarks.ufo.z);
+        const areaRadius=Math.min(20,center.x-bounds.min.x,bounds.max.x-center.x,center.z-bounds.min.z,bounds.max.z-center.z);
+        const grassRaycaster=new THREE.Raycaster(),grassDirection=new THREE.Vector3(0,-1,0),grassOrigin=new THREE.Vector3();
+        try{
+          stylizedTrees=createStylizedTrees(world,{
+            center,areaRadius,clearCenterRadius:8,
+            getGroundHeight:(x,z)=>{
+              grassOrigin.set(x,bounds.max.y+1,z);grassRaycaster.set(grassOrigin,grassDirection);
+              const hit=grassRaycaster.intersectObject(grassland,false)[0];
+              return hit?hit.point.y:null;
+            }
+          });
+          renderer.shadowMap.needsUpdate=true;
+        }catch(error){
+          console.error('Could not place trees on the UFO grassland:',error);
+          showToast('GRASSLAND TREES COULD NOT BE PLACED');
+        }
+      }else{
+        console.error('UFO grassland mesh is missing; trees cannot be placed.');
+        showToast('GRASSLAND TREES COULD NOT BE PLACED');
+      }
       updateBillboardAnchorGround();
       const benchObject=findSceneObject(model,'Park bench | seat slat 1');
       if(benchObject){
@@ -4248,15 +4479,6 @@
       updateShopAnchorGround();updateBoomboxGround();
     }}).catch(error=>{
       console.error('Underpass GLB failed to load:',error);showToast('Underpass model failed to load.');
-    });
-    const flatsLoad=loadGlbInto(flatsModelSlot,new URL('./assets/models/flats.glb?v=2',import.meta.url).href,{onLoaded:model=>{
-      placeAssetAt(model,flatsModelSlot,worldLandmarks.flats,{maxFootprint:34});
-      registerCollisionModel(model);
-      registerNightGlowMaterials(model,'flats');
-      model.traverse(object=>{if(object.name)sceneObjectNames.push(object.name)});
-      flatsLoaded=true;
-    }}).catch(error=>{
-      console.error('Council flats GLB failed to load:',error);showToast('Council flats model failed to load.');
     });
     const ufoLoad=loadGlbInto(ufoModelSlot,new URL('./assets/models/ufo.glb?v=2',import.meta.url).href,{onLoaded:model=>{
       ufoPlacement=placeUfoAtOrigin(model,ufoModelSlot,worldLandmarks.ufo,THREE.MathUtils.degToRad(15));
@@ -4305,7 +4527,7 @@
         showToast(`${companion.name} failed to load.`);
       });
     });
-    Promise.all([environmentLoad,flatsLoad,ufoLoad]).then(initializeCharacterNavigation).catch(error=>{
+    Promise.all([environmentLoad,ufoLoad]).then(initializeCharacterNavigation).catch(error=>{
       console.error('Character navigation initialization failed:',error);
       showToast('Character navigation could not be initialized.');
     });
@@ -7705,6 +7927,7 @@
       animationFrameId=null;
       if(tabHidden)return;
       const dt=Math.min(clock.getDelta(),.08),time=clock.elapsedTime;
+      if(stylizedTrees)stylizedTrees.update(time);
       if(!navigationReady){
         if(controls.enabled)controls.update();
         renderFrame();

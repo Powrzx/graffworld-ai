@@ -94,7 +94,7 @@ def write_network_links(port: int = 8765) -> None:
 
 def validate_asset_paths() -> list[str]:
     missing = []
-    for name in ("alien.glb","binx.glb","chip.glb","underpass.glb","flats.glb","ufo.glb","billboard.glb"):
+    for name in ("alien.glb","binx.glb","chip.glb","underpass.glb","ufo.glb","billboard.glb"):
         if not (MODELS_DIR / name).exists():
             missing.append(str(MODELS_DIR / name))
     return missing

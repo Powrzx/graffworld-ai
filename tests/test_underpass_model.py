@@ -17,6 +17,10 @@ class UnderpassModelTests(unittest.TestCase):
         self.assertEqual(json_type, b"JSON")
         json_end = 20 + json_size
         document = json.loads(data[20:json_end])
+        names = {node.get("name") for node in document["nodes"]}
+        self.assertIn("UFO_Grassland", names)
+        self.assertTrue({f"Flats2 | block {number}" for number in (1, 2, 3)} <= names)
+        self.assertFalse(document.get("extensionsRequired"))
         bin_size, bin_type = struct.unpack_from("<I4s", data, json_end)
         binary = data[json_end + 8:]
         self.assertEqual(bin_type, b"BIN\0")
@@ -34,6 +38,12 @@ class UnderpassModelTests(unittest.TestCase):
             self.assertEqual(image["mimeType"], "image/png")
             self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
             self.assertEqual(struct.unpack_from(">II", png, 16), (2048, 2048))
+        for image in document["images"]:
+            if image.get("mimeType") != "image/png":
+                continue
+            view = document["bufferViews"][image["bufferView"]]
+            start = view.get("byteOffset", 0)
+            self.assertLessEqual(max(struct.unpack_from(">II", binary, start + 16)), 2048)
 
 
 if __name__ == "__main__":

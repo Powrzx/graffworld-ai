@@ -13,19 +13,20 @@ Install Git, then use VS Code's Source Control view to initialize the
 repository, review and commit the files below, and publish the branch to
 GitHub. Enable Pages in the repository settings after publishing.
 
-The required `assets/models/underpass.glb` is approximately 10 MiB, below
-Cloudflare Pages' 25 MiB per-file limit. Its two large PNG textures were
-resized to 2048px without requiring a mesh-compression decoder. A local
-backup was created in `backups/`, which is not published. The optional
-`tools/optimize_underpass.py` script requires Pillow and refuses to overwrite a
-different existing backup.
+The required `assets/models/underpass.glb` is approximately 19 MiB, below
+Cloudflare Pages' 25 MiB per-file limit. Its large PNG textures were resized
+to 2048px without mesh compression. The three flats are embedded at their
+Blender positions; do not load a separate flats model on top of them. Local
+backups are kept in `backups/`, which is not published. The optional
+`tools/optimize_underpass.py` script is for the earlier two-texture export and
+requires Pillow; it cannot optimize the current five-texture export.
 
 The unused `assets/models/shop.glb` is excluded by `.gitignore`. If it was
 already tracked, remove it from the Git index without deleting the local file
 using `git rm --cached -- assets/models/shop.glb`; existing commits may still
 contain it. GitHub Pages does not have Cloudflare's 25 MiB asset limit.
 
-Commit `index.html`, `.nojekyll`, `vendor/`, the required `assets/`, and
+Commit `index.html`, `stylized-trees.js`, `.nojekyll`, `vendor/`, the required `assets/`, and
 `assets/audio/tracks.json`. Before publishing any music or other assets,
 ensure you have permission to distribute them. Raw Blender sources, local
 saves, backups and generated LAN links are excluded by `.gitignore`.
@@ -48,3 +49,30 @@ page URL's query string and fragment are excluded. When using the local server
 on localhost, PHONE LINK uses its LAN address; the phone must be on the same
 network. Opening the page directly as `file:` requires that local server for
 a shareable link.
+
+## Stylized trees
+
+The scene places a cluster on the UFO grassland, sampling the terrain height
+and leaving the crater clear. The trees are visual and do not add collisions.
+`stylized-trees.js` can also be reused with the existing `three` import map:
+
+```js
+import { createStylizedTrees } from './stylized-trees.js';
+
+const trees = createStylizedTrees(scene, {
+  center: { x: 0, y: 0, z: 0 }, // y is the ground height
+  count: 12, areaRadius: 20, clearCenterRadius: 6, minDistance: 3.5
+});
+// In the existing animation loop:
+trees.update(clock.elapsedTime);
+```
+
+Placement uses a horizontal annulus in the parent's local coordinates. Supply
+`getGroundHeight(x, z)` to return a height or `null` to reject a position; by
+default the cluster uses `center.y`. Placement does not detect collisions and
+throws if the requested trees cannot fit. Trunks and foliage use two draw
+calls in the main render pass; shadow passes require additional calls. When
+shadow-map auto-updates are disabled, set `renderer.shadowMap.needsUpdate`
+when animated shadows should be refreshed. When removing a cluster, dispose
+both geometries and visible materials, plus the shared `customDepthMaterial`
+and `customDistanceMaterial`.
