@@ -691,7 +691,7 @@
       return fileSaveInFlight;
     }
     async function initializeFileSave(){
-      if(location.protocol==='file:')return;
+      if(location.protocol==='file:'||location.hostname.toLowerCase().endsWith('.github.io'))return;
       try{
         const response=await fetch('./api/load',{cache:'no-store'});
         if(response.status===404||response.status===405||
@@ -1292,6 +1292,25 @@
 
     // Load the Blender-authored environment and the character asset.
     const gltfLoader=new GLTFLoader();
+    gltfLoader.register(parser=>{
+      const bitmapLoader=parser.textureLoader;
+      if(bitmapLoader.isImageBitmapLoader){
+        const imageLoader=new THREE.TextureLoader(parser.options.manager);
+        imageLoader.setCrossOrigin(parser.options.crossOrigin);
+        imageLoader.setRequestHeader(parser.options.requestHeader);
+        parser.textureLoader={
+          load(url,onLoad,onProgress,onError){
+            return bitmapLoader.load(url,bitmap=>{
+              const texture=new THREE.Texture(bitmap);texture.needsUpdate=true;onLoad(texture);
+            },onProgress,error=>{
+              console.warn('ImageBitmap texture decoding failed; retrying with an image element:',error);
+              queueMicrotask(()=>imageLoader.load(url,onLoad,onProgress,onError));
+            });
+          }
+        };
+      }
+      return{name:'texture-image-fallback'};
+    });
     let environmentLoaded=false,alienModelLoaded=false,alienModel=null,navigationReady=false,stylizedTrees=null;
     let entrancePortalObject=null,shelterRoofObject=null;
     const shelterRoofBounds=new THREE.Box3();
