@@ -1,0 +1,29 @@
+# Local data and generated links
+/saves/
+/backups/
+/iPhone_Link.txt
+/Launch_PC.url
+
+# Unused model, too large for Cloudflare Pages
+/assets/models/shop.glb
+# Local-only music; do not publish without distribution rights
+*.[mM][pP]3
+
+# Blender sources and backups
+/source_blender/
+/source blender/
+*.blend
+*.blend[0-9]*
+
+# Dependencies, caches, secrets and OS files
+node_modules/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+*.swp
+*~
