@@ -82,6 +82,12 @@ mouse; press Tab or Escape to release the cursor. WASD or arrow keys fly, Q/E
 move vertically, and the mouse wheel zooms. Click interactive objects directly
 to use them, or turn on the spray can to paint.
 
+After the world loads, a controls hint appears once per browser tab session;
+it closes after eight seconds, on dismissal, or when the view is clicked.
+The **?** button opens the controls and tips at any time. The hint uses
+sessionStorage rather than localStorage; if storage is unavailable, it may
+reappear after a reload.
+
 On a touch device, Walk Around shows a left thumbstick, right-side drag-to-look,
 and Jump and Spray / Use buttons. Turn on the spray can in the top bar, then
 hold Spray / Use while aiming at a nearby paintable surface; with the can off,

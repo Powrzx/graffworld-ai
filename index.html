@@ -272,6 +272,20 @@
     body.spray-mode #scene canvas{cursor:crosshair;touch-action:none}
     .toast{position:fixed;z-index:8;top:18px;left:50%;transform:translate(-50%,-8px);padding:8px 11px;border:1px solid var(--line);border-radius:4px;background:#151b20;color:var(--ink);font-size:9px;opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
     .toast.show{transform:translate(-50%,0);opacity:1}
+    .top-controls .controls-help-button{width:36px;height:36px;padding:0;border-radius:50%;font-size:16px}
+    .controls-guide,.welcome-controls{border:1px solid var(--hud-border);background:var(--hud-bg);color:var(--hud-text);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+    .controls-guide{position:fixed;z-index:17;top:50%;left:50%;transform:translate(-50%,-50%);width:min(350px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:14px;border-radius:9px;box-shadow:0 8px 24px #0007}
+    .controls-guide[hidden],.welcome-controls[hidden]{display:none}
+    .controls-guide-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .controls-guide h2{margin:0;color:var(--hud-accent-2);font:700 13px ui-monospace,monospace;letter-spacing:.07em}
+    .controls-guide h3{margin:13px 0 4px;color:var(--hud-accent);font:700 11px ui-monospace,monospace}
+    .controls-guide p{margin:0;color:var(--hud-text);font-size:12px;line-height:1.5}
+    .controls-guide-head button,.welcome-controls button{flex:none;padding:2px 6px;border:0;background:transparent;font:18px "Segoe UI",sans-serif;line-height:1}
+    .welcome-controls{position:fixed;z-index:17;left:50%;bottom:calc(45px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:4px;max-width:calc(100vw - 16px);transform:translateX(-50%);padding:6px 8px 6px 12px;border-radius:8px;white-space:nowrap;pointer-events:none;font-size:12px;box-shadow:0 4px 16px #0006}
+    .welcome-controls button{pointer-events:auto}
+    body.mobile-ui-hidden .controls-guide,body.mobile-ui-hidden .welcome-controls{display:none!important}
+    @media(max-width:900px){.welcome-controls{bottom:calc(150px + env(safe-area-inset-bottom));font-size:clamp(7px,1.9vw,11px)}}
+    @media(max-width:768px){.welcome-controls{bottom:calc(190px + env(safe-area-inset-bottom))}}
     @media(max-width:680px){.topbar{top:12px;left:12px}.top-controls{top:12px;right:12px;gap:4px}.settings{top:140px;right:12px}.needs{top:66px;left:10px;width:min(190px,calc(50vw - 18px));padding:8px}.memory{top:208px;left:10px;width:min(190px,calc(50vw - 18px));padding:8px}.need-row{grid-template-columns:42px 1fr 22px;gap:5px;margin:6px 0}.diary{left:9px;bottom:9px;width:calc(50vw - 14px);padding:9px}.diary-list{max-height:70px}.memory-list{max-height:58px}.hint{bottom:111px;font-size:6px}.panel-title{font-size:8px}.billboard-tools{right:10px;bottom:164px;gap:4px;padding:6px}}
     @media(max-width:430px){.brand{font-size:8px}.subtitle{font-size:7px}.top-controls button,.top-controls select{padding:7px 6px;font-size:7px}.modes{gap:2px;padding:6px}.modes button{padding:6px 5px;font-size:6px}.panel-title{font-size:7px}.tiny,.count{font-size:6px}.diary-list{max-height:58px}.hint{display:none}.billboard-tools{bottom:145px;right:8px;max-width:56vw;gap:3px;padding:5px}.billboard-tools button{padding:6px 5px;font-size:6px}.billboard-status{min-width:40px;font-size:6px}}
     @media(max-width:680px){.top-controls{top:48px;left:12px;right:12px;justify-content:flex-end}.settings{top:179px}.left-panel-stack{top:90px;left:10px;width:min(330px,calc(100vw - 20px))}}
@@ -324,6 +338,7 @@
   <main id="scene" aria-label="Low-poly dusk underpass"></main>
   <header class="topbar"><div class="mark">L.</div><div><div class="brand">Last Stop, Somewhere</div><div class="subtitle" id="environmentSubtitle">THE CUT-THROUGH · DUSK</div></div></header>
   <div class="top-controls">
+    <button class="controls-help-button" id="controlsHelpButton" type="button" aria-label="Controls and tips" aria-controls="controlsHelpPanel" aria-expanded="false" title="Controls and tips">?</button>
     <button id="blipMenuButton" type="button" aria-haspopup="true" aria-controls="blipMenu" aria-expanded="false">BLIP ▾</button>
     <select id="weatherSelect" aria-label="Weather">
       <option value="clear">CLEAR DUSK</option><option value="drizzle">LIGHT DRIZZLE</option><option value="rain">HEAVY RAIN</option><option value="snow">SNOW</option>
@@ -365,6 +380,16 @@
       <span class="spray-size" id="spraySizeReadout">18</span>
     </div>
   </div>
+  <section class="controls-guide" id="controlsHelpPanel" aria-labelledby="controlsHelpTitle" hidden>
+    <div class="controls-guide-head"><h2 id="controlsHelpTitle">CONTROLS &amp; TIPS</h2><button id="controlsHelpClose" type="button" aria-label="Close controls and tips">×</button></div>
+    <h3>CAMERA &amp; MOVEMENT</h3>
+    <p>Click the view to look around; TAB releases the cursor. WASD / arrows move, Q/E fly up or down in Orbit, and Space jumps in Walk. Switch Orbit → Walk to drop onto the estate.</p>
+    <h3>INTERACTIONS</h3>
+    <p>Spray paint walls, ramps and the billboard. Visit Bossman's 24/7 and the Late-Night Chippy, tune the broken ship radio, or press P for Photo Mode and the Polaroid Scrapbook.</p>
+    <h3>MOBILE</h3>
+    <p>Use the left thumbstick to walk, drag the right side to look, and tap JUMP or SPRAY / USE. Tap shops, ramps and Blip to explore.</p>
+  </section>
+  <div class="welcome-controls" id="welcomeControls" role="status" hidden><span id="welcomeControlsText"></span><button id="welcomeControlsClose" type="button" aria-label="Dismiss welcome controls">×</button></div>
   <div class="blip-menu" id="blipMenu" role="group" aria-label="Blip menu">
     <button type="button" data-blip-open="chat">CHAT</button>
     <button type="button" data-blip-open="requests">REQUESTS</button>
@@ -585,7 +610,7 @@
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke } from './src/blip-graffiti-studio.js';
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine } from './src/characters-ai.js';
-    import { createScrapbook,createDiary } from './src/ui-hud.js';
+    import { createScrapbook,createDiary,createControlsGuide } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry } from './src/poi-interactions.js';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
@@ -845,6 +870,7 @@
     renderer.domElement.style.imageRendering='pixelated';
     renderer.domElement.tabIndex=0;
     root.appendChild(renderer.domElement);
+    const controlsGuide=createControlsGuide({canvas:renderer.domElement});
     const scrapbook=createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,
       getAlienName:()=>alienIdentity?.displayName});
 
@@ -4998,23 +5024,26 @@
       }
       console.error('UFO GLB failed to load:',error);showToast('UFO crash-site model failed to load.');
     });
-    loadGlbInto(characterModelSlot,new URL('./assets/models/alien.glb?v=2',import.meta.url).href,{onLoaded:(model,clips)=>{
+    const alienLoad=loadGlbInto(characterModelSlot,new URL('./assets/models/alien.glb?v=2',import.meta.url).href,{onLoaded:(model,clips)=>{
       alienModel=model;alienModelLoaded=true;snowHeadBone=model.getObjectByName('Head')||null;
       setupAlienAnimations(clips);alienMixer?.update(0);
     }}).catch(error=>{
       console.error('Alien GLB failed to load:',error);showToast('Alien model failed to load.');
     });
-    companions.forEach(companion=>{
-      loadGlbInto(companion.modelSlot,new URL(`${companion.asset}?v=2`,import.meta.url).href,{onLoaded:model=>{
+    const companionLoads=companions.map(companion=>{
+      return loadGlbInto(companion.modelSlot,new URL(`${companion.asset}?v=2`,import.meta.url).href,{onLoaded:model=>{
         prepareCompanionModel(companion,model);
       }}).catch(error=>{
         console.error(`${companion.name} GLB failed to load:`,error);
         showToast(`${companion.name} failed to load.`);
       });
     });
-    Promise.all([environmentLoad,ufoLoad]).then(initializeCharacterNavigation).catch(error=>{
+    const navigationLoad=Promise.all([environmentLoad,ufoLoad]).then(initializeCharacterNavigation).catch(error=>{
       console.error('Character navigation initialization failed:',error);
       showToast('Character navigation could not be initialized.');
+    });
+    Promise.all([navigationLoad,alienLoad,...companionLoads]).then(()=>{
+      if(navigationReady)controlsGuide.showWelcome();
     });
 
     let routeIndex=0,atWaypoint=false,waypointPause=0,nextAlienDecisionAt=0;
@@ -7423,6 +7452,7 @@
     });
     document.addEventListener('keydown',event=>{
       if(document.querySelector('#blipDialog').open)return;
+      if(event.target instanceof HTMLElement&&event.target.closest('#controlsHelpButton,#controlsHelpPanel,#welcomeControlsClose'))return;
       if(cameraMode==='orbit'&&document.pointerLockElement===renderer.domElement&&
         (event.code==='Tab'||event.code==='Escape')){
         if(event.code==='Tab')event.preventDefault();

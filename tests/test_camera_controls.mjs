@@ -15,7 +15,7 @@ function section(start,end){
 
 function createCameraInput(){
   const listeners={};
-  class HTMLElement {matches(){return false}}
+  class HTMLElement {matches(){return false}closest(){return this.inControls?this:null}}
   const document={
     pointerLockElement:null,
     addEventListener:(type,handler)=>{listeners[type]=handler},
@@ -89,4 +89,14 @@ test('locked orbit mouse-look turns in place; Tab and Escape release the cursor'
   down(input.event());
   input.listeners.keydown(input.event({code:'Escape'}));
   assert.equal(input.document.pointerLockElement,null);
+});
+
+test('controls guide keeps Tab and Space available to focused help controls in Walk mode',()=>{
+  const input=createCameraInput();input.context.setMode('walk');
+  for(const code of ['Tab','Space']){
+    const target=input.event().target;target.inControls=true;
+    const event=input.event({code,target});input.listeners.keydown(event);
+    assert.equal(event.defaultPrevented,false);
+    assert.equal(input.requests(),0);
+  }
 });

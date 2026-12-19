@@ -1,3 +1,51 @@
+export function createControlsGuide({canvas}){
+  const button=document.querySelector('#controlsHelpButton'),panel=document.querySelector('#controlsHelpPanel');
+  const banner=document.querySelector('#welcomeControls'),message=document.querySelector('#welcomeControlsText');
+  const closeButton=document.querySelector('#controlsHelpClose');
+  const sessionKey='graffworldControlsHintSeen';
+  let welcomeShown=false,timer=null;
+  function closePanel(restoreFocus=false){
+    panel.hidden=true;button.setAttribute('aria-expanded','false');
+    if(restoreFocus)button.focus();
+  }
+  button.addEventListener('click',()=>{
+    panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));
+    if(!panel.hidden)closeButton.focus();
+  });
+  closeButton.addEventListener('click',()=>closePanel(true));
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!panel.hidden)closePanel(true);
+  });
+  document.addEventListener('pointerdown',event=>{
+    if(!panel.hidden&&!panel.contains(event.target)&&!button.contains(event.target))closePanel();
+  });
+  function dismissWelcome(){
+    banner.hidden=true;
+    if(timer!==null){clearTimeout(timer);timer=null}
+    document.removeEventListener('pointerdown',dismissOnCanvas,true);
+  }
+  function dismissOnCanvas(event){
+    if(event.target===canvas)dismissWelcome();
+  }
+  document.querySelector('#welcomeControlsClose').addEventListener('click',dismissWelcome);
+  function showWelcome(){
+    if(welcomeShown)return;
+    welcomeShown=true;
+    try{
+      if(window.sessionStorage.getItem(sessionKey))return;
+      window.sessionStorage.setItem(sessionKey,'1');
+    }catch(error){console.warn('Controls hint session preference is unavailable:',error)}
+    const touch='ontouchstart' in window||navigator.maxTouchPoints>0||window.innerWidth<=900;
+    message.textContent=touch
+      ?'Left thumb to walk · Drag right side to look · Tap shops, ramps & Blip to explore'
+      :'Click view to look around · TAB for cursor · WASD to move · P for Photo Mode';
+    banner.hidden=false;
+    document.addEventListener('pointerdown',dismissOnCanvas,true);
+    timer=setTimeout(dismissWelcome,8000);
+  }
+  return{showWelcome};
+}
+
 export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,getAlienName}){
   let photoModeActive=false,photoZoom=1,photoTilt=0,pendingPhotoCaptures=0;
   let scrapbookPhotos=[];
