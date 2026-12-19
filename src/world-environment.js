@@ -151,7 +151,7 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
 }
 
 export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,sceneBrightness,localMinuteOfDay,
-  getWinterShopLight,updateClockDisplay,updateClockSyncButton,updateTimeOfDayUI,applyHudTheme,setLightMode,updateNightGlowMaterials}){
+  getWinterShopLight,updateClockDisplay,updateClockSyncButton,updateTimeOfDayUI,applyHudTheme,updateTunnelLighting,updateNightGlowMaterials}){
   const winterFogColors=['#c7dce8','#b9afc5','#555d83'].map(color=>new THREE.Color(color));
   const winterAmbientColors=['#d8eaf3','#c8bed5','#858fb9'].map(color=>new THREE.Color(color));
   const winterGroundColors=['#b5cedd','#a9a4bb','#687398'].map(color=>new THREE.Color(color));
@@ -360,7 +360,7 @@ export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,s
     cloudLayer.position.copy(camera.position);cloudLayer.quaternion.copy(camera.quaternion);
     updateClockDisplay();updateClockSyncButton();updateTimeOfDayUI(phaseName);
     applyHudTheme(phaseName);
-    setLightMode(false);
+    updateTunnelLighting();
     updateNightGlowMaterials();
   }
   return {applyTimeOfDay,cloudGroups,winterWarmLight};

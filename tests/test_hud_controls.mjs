@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import test from 'node:test';
+
+const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+
+function section(start,end){
+  const first=source.indexOf(start),last=source.indexOf(end,first);
+  assert.ok(first>=0&&last>first,`Missing section: ${start}`);
+  return source.slice(first,last);
+}
+
+function element(){
+  return {textContent:'',title:'',attributes:{},handlers:{},
+    classList:{toggle(){}},
+    setAttribute(name,value){this.attributes[name]=value},
+    addEventListener(name,handler){this.handlers[name]=handler}};
+}
+
+test('clock pill retains all time modes and device clock synchronization',()=>{
+  const context={timeOfDayButton:element(),timeOfDayLabel:element(),sceneClock:element(),
+    syncClockToggle:element(),saved:[]};
+  runInNewContext(`
+    let syncRealClock=false,simulationMinutes=19*60,timeOfDayMode='auto';
+    const timeModeNames={auto:'AUTO',day:'DAY',dusk:'DUSK',night:'NIGHT'};
+    const timeModeDescriptions={auto:'Auto Cycle',day:'Day',dusk:'Dusk',night:'Retro Night'};
+    const timeModes=['auto','day','dusk','night'];
+    let displayedClockMinute=-1,displayedClockSync=null,lastTimeModeUI='',lastTimePhaseUI='',locationSubtitle=null;
+    function saveClockSyncPreference(){saved.push(syncRealClock)}
+    function localMinuteOfDay(){return 8*60+32}
+    ${section('    function updateClockDisplay(){','    function applyHudTheme(')}
+    function applyTimeOfDay(){updateClockDisplay();updateClockSyncButton();updateTimeOfDayUI('DUSK')}
+    ${section("    timeOfDayButton.addEventListener('click'",'    const world=new THREE.Group()')}
+    applyTimeOfDay();
+    globalThis.state=()=>({syncRealClock,timeOfDayMode,simulationMinutes});
+  `,context);
+  assert.equal(context.sceneClock.textContent,'19:00');
+  for(const mode of ['DAY','DUSK','NIGHT','AUTO']){
+    context.timeOfDayButton.handlers.click();
+    assert.equal(context.timeOfDayLabel.textContent,mode);
+    assert.equal(context.sceneClock.textContent,'19:00');
+  }
+  context.syncClockToggle.handlers.click();
+  assert.equal(context.state().syncRealClock,true);
+  assert.equal(context.sceneClock.textContent,'08:32');
+  assert.equal(context.syncClockToggle.attributes['aria-pressed'],'true');
+  context.timeOfDayButton.handlers.click();
+  assert.equal(context.state().syncRealClock,false);
+  assert.equal(context.state().timeOfDayMode,'day');
+  assert.equal(context.timeOfDayLabel.textContent,'DAY');
+  assert.match(context.timeOfDayButton.attributes['aria-label'],/08:32.*Day/);
+  assert.deepEqual(context.saved,[true,false]);
+});
+
+test('tunnel lighting retains authored color and responds to night and brightness',()=>{
+  const material={emissive:'authored blue',emissiveIntensity:0};
+  const context={blueLedMaterials:[{material,blueIntensity:.6}],nightBlend:0,brightness:1,
+    THREE:{MathUtils:{lerp:(start,end,amount)=>start+(end-start)*amount}}};
+  runInNewContext(`
+    function sceneBrightness(){return brightness}
+    ${section('    function updateTunnelLighting(){','    // Load the Blender-authored environment')}
+    globalThis.updateTunnelLighting=updateTunnelLighting;
+  `,context);
+  context.updateTunnelLighting();
+  assert.equal(material.emissiveIntensity,.6);
+  context.nightBlend=1;context.brightness=.5;
+  context.updateTunnelLighting();
+  assert.equal(material.emissiveIntensity,1.25);
+  assert.equal(material.emissive,'authored blue');
+});
+
+test('HUD preserves controls and mobile audio menus without the light toggle',()=>{
+  const hud=section('  <div class="top-hud">','  <section class="controls-guide"');
+  for(const id of ['environmentSubtitle','controlsHelpButton','liveSyncStatus','blipMenuButton',
+    'weatherSelect','sceneClock','timeOfDayToggle','syncClockToggle','soundToggle','trackSwitcher',
+    'photoModeButton','phoneLinkButton','scrapbookButton','tuneSignalButton','sprayModeToggle']){
+    assert.equal((hud.match(new RegExp(`id="${id}"`,'g'))||[]).length,1,id);
+  }
+  assert.match(hud,/<button id="timeOfDayToggle"[^>]*><time[^>]*id="sceneClock"/);
+  assert.doesNotMatch(source,/lightToggle|blueMode|blue_led_on|WARM WHITE/);
+  assert.match(source,/#trackSwitcher\{[^}]*text-overflow:ellipsis/);
+  assert.match(source,/#hudAudioGroup \.track-menu-list,#hudAudioGroup \.sound-menu-list\{position:fixed/);
+  assert.match(source,/body\.mobile-drawer-mode \.track-menu-list\{position:static/);
+  assert.match(source,/audioGroup\.append\(trackMenu\)/);
+  assert.match(source,/audioGroup\.prepend\(soundMenu\)/);
+});

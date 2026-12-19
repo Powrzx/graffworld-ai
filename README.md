@@ -150,6 +150,8 @@ current camera while keeping your horizontal facing. If there is no safe ground
 nearby, the camera stays in its current mode.
 The top-left subtitle follows your current area in Walk or Orbit mode and
 continues to show the time of day.
+Click the clock pill to cycle Auto, Day, Dusk, and Retro Night. Its **SYNC**
+action toggles synchronization with the local device clock.
 
 Press **P** to enter Photo Mode and use the shutter to save a high-resolution
 PNG card to the Scrapbook. **SAVE PNG** downloads the card, including its

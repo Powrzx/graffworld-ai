@@ -35,21 +35,29 @@
     *{box-sizing:border-box}
     html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#11181d;color:var(--ink);font-family:"Segoe UI",sans-serif}
     #scene{position:fixed;inset:0;transform:translateZ(0)}
-    .top-controls,.top-right-stack,.left-panel-stack,.bottom-right-stack,.diary{transform:translateZ(0)}
+    .top-right-stack,.left-panel-stack,.bottom-right-stack,.diary{transform:translateZ(0)}
     canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
     #scene canvas{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-    .topbar{position:fixed;z-index:3;top:20px;left:23px;display:flex;align-items:center;gap:10px;pointer-events:none;text-shadow:0 2px 6px #000}
+    .top-hud{position:fixed;z-index:5;top:18px;left:20px;right:20px;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;pointer-events:none}
+    .topbar{display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%;pointer-events:auto;text-shadow:0 2px 6px #000}
+    .brand-block{flex:0 0 auto;min-width:max-content}
     .mark{width:38px;height:38px;flex:0 0 38px;border:1px solid #c9a7ff80;border-radius:50%;display:grid;place-items:center;background:#291c38c9;pointer-events:auto;transition:border-color .2s,box-shadow .2s}
     .mark img{display:block;width:36px;height:36px;object-fit:contain;transition:transform .2s,filter .2s}
     .mark:hover{border-color:#d8b8ff;box-shadow:0 0 12px #b38cff80}
     .mark:hover img{transform:rotate(-8deg) scale(1.05);filter:drop-shadow(0 0 3px #8ee8ff99)}
     @media(prefers-reduced-motion:reduce){.mark,.mark img{transition:none}.mark:hover img{transform:none}}
     .brand{font-size:15px;font-weight:700;letter-spacing:.13em;text-transform:uppercase}
-    .subtitle{margin-top:3px;color:var(--hud-muted);font:12px ui-monospace,monospace;letter-spacing:.09em}
-    .top-controls{position:fixed;z-index:4;top:18px;right:20px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;align-items:center;max-width:calc(100vw - 40px)}
+    .subtitle{margin-top:3px;color:var(--hud-muted);font:12px ui-monospace,monospace;letter-spacing:.09em;white-space:nowrap}
+    .top-controls{position:relative;display:flex;flex:1 1 800px;min-width:0;max-width:100%;flex-wrap:wrap;justify-content:flex-end;gap:6px;align-items:center;pointer-events:auto}
+    .hud-group{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0;max-width:100%}
+    .top-controls button,.top-controls select{padding:5px 9px}
+    .clock-pill{display:flex;align-items:stretch;border:1px solid var(--hud-border);border-radius:14px;background:var(--hud-bg)}
+    .clock-pill button{border:0;background:transparent}
+    #timeOfDayToggle{display:flex;align-items:center;gap:5px;white-space:nowrap}
+    #syncClockToggle{border-left:1px solid var(--hud-border);border-radius:0 14px 14px 0}
+    #trackSwitcher{display:block;max-width:min(180px,55vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .scene-clock{min-width:42px;color:var(--hud-text);text-align:center;font:13px ui-monospace,monospace;letter-spacing:.04em}
     .sync-status{flex:none;padding:7px 9px;border:1px solid var(--hud-border);border-radius:14px;background:var(--hud-bg);color:var(--hud-text);font:10px ui-monospace,monospace;white-space:nowrap}
-    #timeOfDayToggle{min-width:48px}
     button,select{border:1px solid var(--hud-border);border-radius:4px;background:var(--hud-bg);color:var(--hud-text);padding:9px 11px;font:13px ui-monospace,monospace;letter-spacing:.035em;cursor:pointer;transition:background-color .35s,border-color .35s,color .35s}
     button:hover,select:hover{border-color:#ffffff70}
     button.active{border-color:var(--hud-accent);color:var(--hud-accent-2);background:color-mix(in srgb,var(--hud-bg) 72%,var(--hud-accent) 28%)}
@@ -57,18 +65,18 @@
     .modes{position:relative;display:flex;gap:4px;padding:8px;border:1px solid var(--hud-border);border-radius:5px;background:var(--hud-bg)}
     .modes button{padding:8px 10px;font-size:13px}
     .settings-trigger{position:relative}
-    .top-right-stack{position:fixed;z-index:4;top:72px;right:18px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;width:min(330px,calc(100vw - 36px))}
+    .top-right-stack{position:fixed;z-index:4;top:calc(var(--top-hud-bottom,62px) + 10px);right:18px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;width:min(330px,calc(100vw - 36px))}
     .top-right-stack .modes,.top-right-stack .settings-trigger,.top-right-stack .research-panel{position:relative!important;top:auto!important;right:auto!important;width:auto}
     .top-right-stack .research-panel{width:100%}
     .panel{border:1px solid var(--hud-border);border-radius:7px;background:var(--hud-bg);color:var(--hud-text);transition:background-color .45s,border-color .45s}
-    .settings{position:fixed;z-index:6;top:151px;right:20px;display:none;width:min(295px,calc(100vw - 32px));padding:13px}
+    .settings{position:fixed;z-index:6;top:calc(var(--top-hud-bottom,62px) + 89px);right:20px;display:none;width:min(295px,calc(100vw - 32px));padding:13px}
     .settings.open{display:block}
     .settings p{margin:7px 0 10px;color:#bbbdb5;font-size:9px;line-height:1.5}
     .visual-setting{margin:12px 0 9px;padding-top:9px;border-top:1px solid #ffffff18}
     .visual-setting-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#d4d4ca;font:7px ui-monospace,monospace;letter-spacing:.07em}
     .visual-setting-head output{color:var(--blue);white-space:nowrap}
     .visual-setting input[type=range]{width:100%;height:15px;margin:7px 0 2px;padding:0;border:0;border-radius:0;background:transparent;accent-color:var(--blue);cursor:pointer}
-    .left-panel-stack{position:fixed;z-index:4;top:76px;left:20px;display:flex;flex-direction:column;gap:12px;width:min(330px,calc(100vw - 40px));max-height:calc(100vh - 92px);overflow-y:auto;scrollbar-width:thin}
+    .left-panel-stack{position:fixed;z-index:4;top:calc(var(--top-hud-bottom,66px) + 10px);left:20px;display:flex;flex-direction:column;gap:12px;width:min(330px,calc(100vw - 40px));max-height:calc(100vh - var(--top-hud-bottom,66px) - 26px);overflow-y:auto;scrollbar-width:thin}
     .left-panel-stack .needs{position:relative;top:auto;left:auto;width:100%;flex-shrink:0}
     .needs{padding:13px 15px}
     .needs-heading{align-items:flex-start;flex-direction:column;gap:4px}
@@ -287,7 +295,7 @@
     body.spray-mode #scene canvas{cursor:crosshair;touch-action:none}
     .toast{position:fixed;z-index:8;top:18px;left:50%;transform:translate(-50%,-8px);padding:8px 11px;border:1px solid var(--line);border-radius:4px;background:#151b20;color:var(--ink);font-size:9px;opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
     .toast.show{transform:translate(-50%,0);opacity:1}
-    .top-controls .controls-help-button{width:36px;height:36px;padding:0;border-radius:50%;font-size:16px}
+    .topbar .controls-help-button{width:32px;height:32px;padding:0;border-radius:50%;font-size:16px}
     .controls-guide,.welcome-controls{border:1px solid var(--hud-border);background:var(--hud-bg);color:var(--hud-text);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
     .controls-guide{position:fixed;z-index:17;top:50%;left:50%;transform:translate(-50%,-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:16px;border-radius:12px;box-shadow:0 8px 24px #0007}
     .controls-guide[hidden],.welcome-controls[hidden]{display:none}
@@ -310,19 +318,18 @@
     body.mobile-ui-hidden .controls-guide,body.mobile-ui-hidden .welcome-controls{display:none!important}
     @media(max-width:900px){.welcome-controls{bottom:calc(150px + env(safe-area-inset-bottom));font-size:clamp(7px,1.9vw,11px)}}
     @media(max-width:768px){.welcome-controls{bottom:calc(190px + env(safe-area-inset-bottom))}}
-    @media(max-width:680px){.topbar{top:12px;left:12px}.top-controls{top:12px;right:12px;gap:4px}.settings{top:140px;right:12px}.needs{top:66px;left:10px;width:min(190px,calc(50vw - 18px));padding:8px}.need-row{grid-template-columns:66px 1fr 34px;gap:5px;margin:6px 0}.diary{left:9px;bottom:9px;width:calc(50vw - 14px);padding:9px}.diary-list{max-height:70px}.hint{bottom:111px;font-size:6px}.panel-title{font-size:8px}.billboard-tools{right:10px;bottom:164px;gap:4px;padding:6px}}
-    @media(max-width:430px){.brand{font-size:8px}.subtitle{font-size:7px}.top-controls button,.top-controls select{padding:7px 6px;font-size:7px}.modes{gap:2px;padding:6px}.modes button{padding:6px 5px;font-size:6px}.panel-title{font-size:7px}.tiny,.count{font-size:6px}.diary-list{max-height:58px}.hint{display:none}.billboard-tools{bottom:145px;right:8px;max-width:56vw;gap:3px;padding:5px}.billboard-tools button{padding:6px 5px;font-size:6px}.billboard-status{min-width:40px;font-size:6px}}
-    @media(max-width:680px){.top-controls{top:48px;left:12px;right:12px;justify-content:flex-end}.settings{top:179px}.left-panel-stack{top:90px;left:10px;width:min(330px,calc(100vw - 20px))}}
-    @media(max-width:430px){.top-controls{top:44px;flex-wrap:wrap;row-gap:3px}.modes{gap:1px;padding:5px}.modes button{padding:6px 7px;font-size:13px}.settings{top:204px}.left-panel-stack{top:117px;left:8px;width:calc(100vw - 16px)}.left-panel-stack .research-panel{display:none}.left-panel-stack.collapsed .panel-body{display:none}}
+    @media(max-width:680px){.settings{right:12px}.needs{top:66px;left:10px;width:min(190px,calc(50vw - 18px));padding:8px}.need-row{grid-template-columns:66px 1fr 34px;gap:5px;margin:6px 0}.diary{left:9px;bottom:9px;width:calc(50vw - 14px);padding:9px}.diary-list{max-height:70px}.hint{bottom:111px;font-size:6px}.panel-title{font-size:8px}.billboard-tools{right:10px;bottom:164px;gap:4px;padding:6px}}
+    @media(max-width:430px){.brand{font-size:12px}.subtitle{font-size:10px}.modes{gap:1px;padding:5px}.modes button{padding:6px 7px;font-size:13px}.panel-title{font-size:7px}.tiny,.count{font-size:6px}.diary-list{max-height:58px}.hint{display:none}.billboard-tools{bottom:145px;right:8px;max-width:56vw;gap:3px;padding:5px}.billboard-tools button{padding:6px 5px;font-size:6px}.billboard-status{min-width:40px;font-size:6px}.left-panel-stack .research-panel{display:none}.left-panel-stack.collapsed .panel-body{display:none}}
     @media(max-width:680px){.bottom-right-stack{right:10px;bottom:94px;width:min(330px,calc(100vw - 20px))}}
     @media(max-width:430px){.bottom-right-stack{right:8px;bottom:84px;width:calc(100vw - 16px)}.offering-row{gap:3px}.offering-row input,.guestbook-form input{padding:8px 7px;font-size:13px}.offering-row button{padding:8px 7px;font-size:13px}}
     @media(max-width:768px){
-      .top-controls{top:8px;left:8px;right:8px;width:auto;max-width:none;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;padding-bottom:3px}
-      .top-controls::-webkit-scrollbar{display:none}
-      .top-controls button,.top-controls select{flex:0 0 auto;padding:8px 10px;font-size:11px}
-      .topbar{top:54px}
+      .top-hud{top:8px;left:8px;right:8px;gap:4px}
+      .top-controls{flex-basis:100%;justify-content:flex-start;gap:4px}
+      .top-controls button,.top-controls select{padding:6px 8px;font-size:11px}
+      #hudAudioGroup .track-menu-list,#hudAudioGroup .sound-menu-list{position:fixed;top:calc(var(--top-hud-bottom,90px) + 6px);left:8px;right:8px;width:auto;max-height:min(60dvh,calc(100dvh - var(--top-hud-bottom,90px) - 16px));overflow-y:auto}
+      body.mobile-ui-hidden .topbar .controls-help-button,body.mobile-ui-hidden .topbar .sync-status{display:none}
       .modes,.settings-trigger,.settings,.diary,.bottom-right-stack,.top-right-stack,.research-panel{display:none!important}
-      .left-panel-stack,.left-panel-stack.collapsed{top:100px;left:8px;width:min(240px,calc(100vw - 16px));max-height:max(80px,calc(100dvh - 285px))}
+      .left-panel-stack,.left-panel-stack.collapsed{top:calc(var(--top-hud-bottom,90px) + 8px);left:8px;width:min(240px,calc(100vw - 16px));max-height:max(80px,calc(100dvh - var(--top-hud-bottom,90px) - 185px))}
       body.mobile-drawer-diary .left-panel-stack,body.mobile-drawer-shop .left-panel-stack,
       body.mobile-drawer-mode .left-panel-stack,body.mobile-drawer-audio .left-panel-stack{max-height:max(60px,calc(62dvh - 180px))}
       .memory-card{padding:16px}
@@ -345,7 +352,8 @@
       body.mobile-drawer-mode .modes button{font-size:11px}
       body.mobile-drawer-mode .top-right-stack .settings-trigger,
       body.mobile-drawer-mode .top-right-stack .research-panel{display:none!important}
-      body.mobile-drawer-mode .top-right-stack .track-menu{display:block!important}
+      body.mobile-drawer-mode .top-right-stack .track-menu{display:block!important;width:100%}
+      body.mobile-drawer-mode .track-menu-list{position:static;width:100%;max-height:24vh;margin-top:7px}
       body.mobile-drawer-audio .top-right-stack{align-items:stretch}
       body.mobile-drawer-audio .top-right-stack .modes,
       body.mobile-drawer-audio .top-right-stack .settings-trigger,
@@ -361,18 +369,23 @@
 </head>
 <body>
   <main id="scene" aria-label="Low-poly dusk underpass"></main>
-  <header class="topbar"><div class="mark"><img src="./assets/ufo_badge.png" alt="Blip's Crashed UFO"></div><div><div class="brand">Orbit Stray</div><div class="subtitle" id="environmentSubtitle">THE CUT-THROUGH · DUSK</div></div></header>
-  <div class="top-controls">
+  <div class="top-hud">
+  <header class="topbar"><div class="mark"><img src="./assets/ufo_badge.png" alt="Blip's Crashed UFO"></div><div class="brand-block"><div class="brand">Orbit Stray</div><div class="subtitle" id="environmentSubtitle">THE CUT-THROUGH · DUSK</div></div>
     <button class="controls-help-button" id="controlsHelpButton" type="button" aria-label="About and controls" aria-controls="controlsHelpPanel" aria-expanded="false" title="About and controls">?</button>
     <span class="sync-status" id="liveSyncStatus" role="status" hidden></span>
+  </header>
+  <div class="top-controls">
+    <div class="hud-group" aria-label="Atmosphere and clock">
     <button id="blipMenuButton" type="button" aria-haspopup="true" aria-controls="blipMenu" aria-expanded="false">BLIP ▾</button>
     <select id="weatherSelect" aria-label="Weather">
       <option value="clear">CLEAR DUSK</option><option value="drizzle">LIGHT DRIZZLE</option><option value="rain">HEAVY RAIN</option><option value="snow">SNOW</option>
     </select>
-    <time class="scene-clock" id="sceneClock" aria-label="Neighborhood clock" title="Accelerated neighborhood clock">19:00</time>
-    <button id="timeOfDayToggle" type="button" aria-label="Time of day: Auto Cycle" title="Time of day: Auto Cycle">AUTO</button>
-    <button class="sync-clock" id="syncClockToggle" type="button" aria-pressed="false" title="Use the local PC clock">SYNC CLOCK</button>
-    <button id="lightToggle" class="active" type="button">BLUE LED</button>
+    <div class="clock-pill" role="group" aria-label="Neighborhood clock controls">
+      <button id="timeOfDayToggle" type="button" aria-label="Time of day: Auto Cycle" title="Time of day: Auto Cycle"><time class="scene-clock" id="sceneClock" title="Accelerated neighborhood clock">19:00</time><span aria-hidden="true">·</span><span id="timeOfDayLabel">AUTO</span></button>
+      <button class="sync-clock" id="syncClockToggle" type="button" aria-pressed="false" aria-label="Sync local PC clock" title="Use the local PC clock">SYNC</button>
+    </div>
+    </div>
+    <div class="hud-group" id="hudAudioGroup" aria-label="Audio and boombox">
     <div class="sound-menu" id="soundMenu">
       <button id="soundToggle" type="button" aria-haspopup="true" aria-expanded="false">🔇 SOUND: MUTED ▾</button>
       <div class="sound-menu-list" id="soundMenuList">
@@ -385,10 +398,6 @@
         </label>
       </div>
     </div>
-    <button id="photoModeButton" class="photo-button" type="button">PHOTO MODE · P</button>
-    <button id="phoneLinkButton" class="photo-button" type="button">PHONE LINK</button>
-    <button id="scrapbookButton" class="photo-button" type="button">SCRAPBOOK</button>
-    <button id="tuneSignalButton" type="button" disabled title="Visit the UFO crash site or click the saucer">TUNE SIGNAL</button>
     <div class="track-menu" id="trackMenu">
       <button id="trackSwitcher" type="button" aria-haspopup="true" aria-expanded="false">TRACKS ▾</button>
       <div class="track-menu-list" id="trackMenuList">
@@ -400,12 +409,20 @@
         <button class="track-menu-item" type="button" data-track="mute"><span>Mute Boombox</span><span class="track-dot">●</span></button>
       </div>
     </div>
-    <button id="sprayModeToggle" type="button" aria-pressed="false" disabled>SPRAY CAN: OFF</button>
+    </div>
+    <div class="hud-group" aria-label="Tools and toys">
+    <button id="photoModeButton" class="photo-button" type="button">PHOTO · P</button>
+    <button id="phoneLinkButton" class="photo-button" type="button">PHONE</button>
+    <button id="scrapbookButton" class="photo-button" type="button">SCRAPBOOK</button>
+    <button id="tuneSignalButton" type="button" disabled title="Visit the UFO crash site or click the saucer">RADIO</button>
+    <button id="sprayModeToggle" type="button" aria-pressed="false" disabled>SPRAY: OFF</button>
     <div class="spray-tools" id="sprayTools" aria-label="Spray can settings">
       <input id="sprayColor" type="color" value="#f05a9d" aria-label="Spray paint color">
       <input id="spraySize" type="range" min="5" max="40" value="18" aria-label="Nozzle size">
       <span class="spray-size" id="spraySizeReadout">18</span>
     </div>
+    </div>
+  </div>
   </div>
   <section class="controls-guide" id="controlsHelpPanel" aria-labelledby="controlsHelpTitle" hidden>
     <div class="controls-guide-head"><h2 id="controlsHelpTitle">ABOUT &amp; CONTROLS</h2><button id="controlsHelpClose" type="button" aria-label="Close about and controls">×</button></div>
@@ -689,6 +706,14 @@
     import { createEstatePigeons } from './src/estate-pigeons.js';
     import { createWorldSync,isOnlineWorld } from './src/world-sync.js';
 
+    const topHud=document.querySelector('.top-hud');
+    function updateHudOffset(){
+      document.documentElement.style.setProperty('--top-hud-bottom',`${Math.ceil(topHud.getBoundingClientRect().bottom)}px`);
+    }
+    if('ResizeObserver' in window)new ResizeObserver(updateHudOffset).observe(topHud);
+    addEventListener('resize',updateHudOffset);
+    updateHudOffset();
+
     let worldSync=null,syncReady=false,liveSyncConnected=false,latestSyncPose=null,applySyncValue=()=>{},applySyncWall=()=>{};
     let applySyncShopAction=()=>({ok:false,message:'Shop is not ready'});
     let sharedWorld=null,worldLinkError=null;
@@ -921,7 +946,7 @@
         worldSync=createWorldSync({createClient:sdk.createClient,
           onStatus:state=>{liveSyncConnected=state.connected;updateFileSaveStatus();
             status.textContent=!state.connected?'LIVE SYNC · OFFLINE':state.host?'LIVE SYNC · HOST':
-              state.guest?`LIVE SYNC · GUEST (${state.count} online)`:'LIVE SYNC · CONNECTING'},
+              state.guest?`LIVE SYNC · ${state.count} ONLINE`:'LIVE SYNC · CONNECTING'},
           onValue:(name,value)=>applySyncValue(name,value),
           onShopAction:action=>applySyncShopAction(action),
           onWall:(side,image)=>applySyncWall(side,image),
@@ -1099,7 +1124,7 @@
     }
     let timeOfDayMode='auto',simulationMinutes=syncRealClock?localMinuteOfDay():19*60,nightBlend=.4,weatherFogFactor=1;
     let weatherMode='clear',snowBlend=0;
-    const timeModeNames={auto:'TIME AUTO',day:'TIME DAY',dusk:'TIME DUSK',night:'TIME NIGHT'};
+    const timeModeNames={auto:'AUTO',day:'DAY',dusk:'DUSK',night:'NIGHT'};
     const timeModeDescriptions={auto:'Auto Cycle',day:'Day',dusk:'Dusk',night:'Retro Night'};
     const timeModes=['auto','day','dusk','night'];
     const nightGlowMaterials=[];
@@ -1113,8 +1138,9 @@
     };
     const {applyTimeOfDay,cloudGroups,winterWarmLight}=createSkySystem({THREE,scene,camera,state:skyState,
       timeModeDescriptions,sceneBrightness,localMinuteOfDay,getWinterShopLight:()=>winterShopLight,
-      updateClockDisplay,updateClockSyncButton,updateTimeOfDayUI,applyHudTheme,setLightMode,updateNightGlowMaterials});
+      updateClockDisplay,updateClockSyncButton,updateTimeOfDayUI,applyHudTheme,updateTunnelLighting,updateNightGlowMaterials});
     const timeOfDayButton=document.querySelector('#timeOfDayToggle'),sceneClock=document.querySelector('#sceneClock');
+    const timeOfDayLabel=document.querySelector('#timeOfDayLabel');
     const syncClockToggle=document.querySelector('#syncClockToggle');
     const environmentSubtitle=document.querySelector('#environmentSubtitle');
     let locationSubtitle=null;
@@ -1127,6 +1153,7 @@
       displayedClockMinute=minute;
       const hours=String(Math.floor(minute/60)).padStart(2,'0'),minutes=String(minute%60).padStart(2,'0');
       sceneClock.textContent=`${hours}:${minutes}`;sceneClock.dateTime=`${hours}:${minutes}`;
+      timeOfDayButton.setAttribute('aria-label',`Neighborhood clock ${hours}:${minutes}; time of day: ${timeModeDescriptions[timeOfDayMode]}`);
     }
     function updateClockSyncButton(){
       if(displayedClockSync===syncRealClock)return;
@@ -1138,9 +1165,9 @@
     function updateTimeOfDayUI(phaseName){
       if(lastTimeModeUI===timeOfDayMode&&lastTimePhaseUI===phaseName)return;
       const description=timeModeDescriptions[timeOfDayMode],shortName=timeModeNames[timeOfDayMode];
-      timeOfDayButton.textContent=shortName;
+      timeOfDayLabel.textContent=shortName;
       timeOfDayButton.title=`Time of day: ${description} · click to change`;
-      timeOfDayButton.setAttribute('aria-label',`Time of day: ${description}`);
+      timeOfDayButton.setAttribute('aria-label',`Neighborhood clock ${sceneClock.textContent}; time of day: ${description}`);
       timeOfDayButton.classList.toggle('active',timeOfDayMode!=='auto');
       locationSubtitle?.setPhase(phaseName);
       lastTimeModeUI=timeOfDayMode;lastTimePhaseUI=phaseName;
@@ -1189,20 +1216,13 @@
     const ufoCrashCenter=new THREE.Vector3(worldLandmarks.ufo.x,0,worldLandmarks.ufo.z);
     const rainColor='#bad8e8';
     // Static architecture and terrain are authored in Blender and loaded from the GLB.
-    let blueMode=true,blueLedSourceObject=null,blueLedSourceObjects=[];
+    let blueLedSourceObject=null,blueLedSourceObjects=[];
     const blueLedMaterials=[];
-    const warmLedColor=new THREE.Color('#e7bd7d');
-    function setLightMode(updateButton=true){
+    function updateTunnelLighting(){
       blueLedMaterials.forEach(state=>{
-        state.material.emissive.copy(blueMode?state.blueColor:warmLedColor);
-        const baseIntensity=blueMode?state.blueIntensity:Math.max(.8,state.blueIntensity*.75);
-        state.material.emissiveIntensity=THREE.MathUtils.lerp(baseIntensity,2.5,nightBlend)*sceneBrightness();
+        state.material.emissiveIntensity=THREE.MathUtils.lerp(state.blueIntensity,2.5,nightBlend)*sceneBrightness();
       });
-      if(updateButton){
-        const button=document.querySelector('#lightToggle');button.textContent=blueMode?'BLUE LED':'WARM WHITE';button.classList.toggle('active',blueMode);
-      }
     }
-    document.querySelector('#lightToggle').addEventListener('click',()=>{blueMode=!blueMode;setLightMode();scheduleAlienFreeWill()});setLightMode();
 
     // Load the Blender-authored environment and the character asset.
     const gltfLoader=new GLTFLoader();
@@ -1236,12 +1256,12 @@
         if(!mesh.isMesh||!mesh.material)return;
         const cloneMaterial=material=>{
           const copy=material.clone();
-          if(copy.emissive)blueLedMaterials.push({material:copy,blueColor:copy.emissive.clone(),blueIntensity:copy.emissiveIntensity});
+          if(copy.emissive)blueLedMaterials.push({material:copy,blueIntensity:copy.emissiveIntensity});
           return copy;
         };
         mesh.material=Array.isArray(mesh.material)?mesh.material.map(cloneMaterial):cloneMaterial(mesh.material);
       });
-      setLightMode();
+      updateTunnelLighting();
     }
     function registerNightGlowMaterials(model,role){
       model.traverse(mesh=>{
@@ -2023,7 +2043,7 @@
       if(event&&renderer.domElement.hasPointerCapture(event.pointerId))renderer.domElement.releasePointerCapture(event.pointerId);
     }
     sprayModeToggle.addEventListener('click',()=>{
-      sprayMode=!sprayMode;sprayModeToggle.textContent=`SPRAY CAN: ${sprayMode?'ON':'OFF'}`;
+      sprayMode=!sprayMode;sprayModeToggle.textContent=`SPRAY: ${sprayMode?'ON':'OFF'}`;
       sprayModeToggle.setAttribute('aria-pressed',String(sprayMode));
       sprayModeToggle.classList.toggle('active',sprayMode);sprayTools.classList.toggle('active',sprayMode);
       document.body.classList.toggle('spray-mode',sprayMode);
@@ -5677,7 +5697,7 @@
       if(tuneSignalButton.disabled!==disabled)tuneSignalButton.disabled=disabled;
     }
     let lastSelectedAction=null;
-    let lastLocalObservedWeather='CLEAR DUSK',lastLocalObservedBlueLed=true,lastRainShelterNoted=false;
+    let lastLocalObservedWeather='CLEAR DUSK',lastRainShelterNoted=false;
     let localThoughtHistory=[];
     try{
       const history=JSON.parse(worldStore.getItem('underpassLocalThoughtHistory')||'[]');
@@ -5740,7 +5760,6 @@
       const point=value=>({x:Number(value.x.toFixed(2)),y:Number(value.y.toFixed(2)),z:Number(value.z.toFixed(2))});
       return {
         weather_mode:({clear:'CLEAR DUSK',drizzle:'LIGHT DRIZZLE',rain:'HEAVY RAIN',snow:'SNOW'})[weather.value]||'CLEAR DUSK',
-        blue_led_on:blueMode,
         current_action:alienDecisionTarget?.action||null,
         last_target_action:lastSelectedAction,
         current_vibe:novelty.vibe.label,
@@ -5865,8 +5884,7 @@
         default:["A quiet spot under the roof. I'll pause here a moment.","This covered bit feels calmer than the road above.","Taking the sheltered way through tonight.","The concrete keeps the sky at arm's length.","I'll stay under cover and let the evening settle."]
       },
       stare_at_blue_led:{
-        on:["That blue strip makes the tunnel feel like another world.","Blue light on wet concrete. Proper unreal.","Could watch that light hum for ages, honestly.","The blue glow gives this place a heartbeat.","A little slice of midnight, right above me."],
-        off:["The blue lights have gone quiet. The tunnel feels bigger now.","No glow overhead, just the soft hush of the passage.","Even switched off, I can still picture that blue line.","The dark has its own kind of colour down here.","I'll wait for the lights to come back on."]
+        default:["That blue strip makes the tunnel feel like another world.","Blue light on wet concrete. Proper unreal.","Could watch that light hum for ages, honestly.","The blue glow gives this place a heartbeat.","A little slice of midnight, right above me."]
       },
       wander:{
         'CLEAR DUSK':["Purple sky, empty path. I'll take the long way round.","The evening's holding still for a moment. Might as well wander.","No rush tonight. There's always another corner to see.","The road hums overhead; the path's all mine.","One more lap through the cut-through, then we'll see.","I woke up somewhere new, or so it feels. Every corner might explain why."],
@@ -5906,8 +5924,6 @@
         'LIGHT DRIZZLE':['A light drizzle settled over the courtyard.','The evening turned softly wet with drizzle.'],
         'CLEAR DUSK':['The rain eased and the dusk opened up again.','The sky cleared over the cut-through.']
       },
-      blueOn:['The blue LED strips came on above the tunnel.','Noticed the blue lights glowing over the path.'],
-      blueOff:['The blue LED strips went dark.','The tunnel lights shifted away from their blue glow.'],
       shelter:['Ducked under the tunnel roof as the rain came down.','Found shelter beneath the concrete while the rain passed.']
     };
     function chooseLocalText(pool){
@@ -5948,7 +5964,7 @@
       const recentlyNoticedBlueLed=recentDiaryText.some(text=>text.includes('blue led')||text.includes('blue lights'));
       if(worldState.weather_mode==='HEAVY RAIN')weights.shelter_from_rain+=recentlySheltered?7:13;
       else if(worldState.weather_mode==='LIGHT DRIZZLE')weights.shelter_from_rain+=2;
-      if(worldState.blue_led_on)weights.stare_at_blue_led+=recentlyNoticedBlueLed?2:5;
+      weights.stare_at_blue_led+=recentlyNoticedBlueLed?2:5;
       const previousAction=alienTargetActions.includes(worldState.current_action)?worldState.current_action:worldState.last_target_action;
       for(const action of alienTargetActions){
         if(action!==previousAction)continue;
@@ -5998,7 +6014,7 @@
       }else if(targetAction==='shelter_from_rain'){
         thoughtPool=localThoughtPools.shelter_from_rain[worldState.weather_mode]||localThoughtPools.shelter_from_rain.default;
       }else if(targetAction==='stare_at_blue_led'){
-        thoughtPool=localThoughtPools.stare_at_blue_led[worldState.blue_led_on?'on':'off'];
+        thoughtPool=localThoughtPools.stare_at_blue_led.default;
       }else if(targetAction==='visit_boombox'){
         thoughtPool=localThoughtPools.visit_boombox.default;
       }else{
@@ -6025,9 +6041,6 @@
       }else if(targetAction==='shelter_from_rain'&&worldState.weather_mode==='HEAVY RAIN'&&!lastRainShelterNoted){
         diaryEntries.push(chooseLocalText(localDiaryPools.shelter));
       }
-      if(worldState.blue_led_on!==lastLocalObservedBlueLed){
-        diaryEntries.push(chooseLocalText(worldState.blue_led_on?localDiaryPools.blueOn:localDiaryPools.blueOff));
-      }
       if(targetAction==='investigate_ufo_crash'){
         const nextFragment=nextAmbientMemoryFragment();
         if(nextFragment&&!worldState.alien_memory?.space_companions_reunited){
@@ -6042,7 +6055,6 @@
     }
     function observeLocalWorldState(worldState,action){
       lastLocalObservedWeather=worldState.weather_mode;
-      lastLocalObservedBlueLed=worldState.blue_led_on;
       if(worldState.weather_mode!=='HEAVY RAIN')lastRainShelterNoted=false;
       else if(action==='shelter_from_rain')lastRainShelterNoted=true;
     }
@@ -7789,13 +7801,13 @@
       const trackMenu=document.querySelector('#trackMenu');
       const soundMenu=document.querySelector('#soundMenu');
       const topRight=document.querySelector('#topRightStack');
-      const topControls=document.querySelector('.top-controls');
+      const audioGroup=document.querySelector('#hudAudioGroup');
       if(activeMobileDrawer==='mode'&&trackMenu&&topRight)topRight.append(trackMenu);
-      else if(trackMenu&&topControls)topControls.append(trackMenu);
+      else if(trackMenu&&audioGroup)audioGroup.append(trackMenu);
       if(activeMobileDrawer==='audio'&&soundMenu&&topRight){
         topRight.append(soundMenu);soundMenu.classList.add('open');
-      }else if(soundMenu&&topControls){
-        topControls.append(soundMenu);soundMenu.classList.remove('open');
+      }else if(soundMenu&&audioGroup){
+        audioGroup.prepend(soundMenu);soundMenu.classList.remove('open');
       }
       document.querySelectorAll('[data-mobile-drawer]').forEach(button=>{
         button.classList.toggle('active',button.dataset.mobileDrawer===activeMobileDrawer);

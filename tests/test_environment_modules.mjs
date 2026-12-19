@@ -14,11 +14,12 @@ test('sky presets and clock transitions retain their lighting and phase',()=>{
   const state={syncRealClock:false,simulationMinutes:720,timeOfDayMode:'day',nightBlend:0,
     weatherMode:'clear',snowBlend:0,weatherFogFactor:1};
   let phase='';
+  const tunnelBlends=[];
   const sky=createSkySystem({THREE,scene,camera,state,
     timeModeDescriptions:{day:'Day',dusk:'Dusk',night:'Retro Night'},
     sceneBrightness:()=>1,localMinuteOfDay:()=>120,getWinterShopLight:()=>winterLight,
     updateClockDisplay(){},updateClockSyncButton(){},updateTimeOfDayUI:value=>{phase=value},
-    applyHudTheme(){},setLightMode(){},updateNightGlowMaterials(){}});
+    applyHudTheme(){},updateTunnelLighting(){tunnelBlends.push(state.nightBlend)},updateNightGlowMaterials(){}});
   sky.applyTimeOfDay(0);
   assert.equal(phase,'DAY');
   assert.equal(scene.background.getHexString(),new THREE.Color('#8FAEC9').getHexString());
@@ -27,6 +28,7 @@ test('sky presets and clock transitions retain their lighting and phase',()=>{
   sky.applyTimeOfDay(1,1);
   assert.equal(phase,'RETRO NIGHT');
   assert.equal(state.nightBlend,1);
+  assert.deepEqual(tunnelBlends,[0,1]);
   assert.ok(state.snowBlend>0&&winterLight.visible);
   state.timeOfDayMode='auto';state.syncRealClock=true;
   sky.applyTimeOfDay(2);
