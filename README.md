@@ -109,7 +109,8 @@ to use them, or turn on the spray can to paint.
 
 After the world loads, a controls hint appears once per browser tab session;
 it closes after eight seconds, on dismissal, or when the view is clicked.
-The **?** button opens the controls and tips at any time. The hint uses
+The **?** button opens About & Controls at any time, with an overview, links,
+and desktop and touch controls. The hint uses
 sessionStorage rather than localStorage; if storage is unavailable, it may
 reappear after a reload.
 

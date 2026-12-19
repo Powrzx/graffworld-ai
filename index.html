@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#11181d">
   <title>Orbit Stray</title>
-  <link rel="icon" href="./assets/graffworld.ico" type="image/x-icon">
+  <link rel="icon" href="./assets/ufo_badge.ico" type="image/x-icon" sizes="any">
+  <link rel="icon" href="./assets/ufo_badge.png" type="image/png" sizes="128x128">
+  <link rel="apple-touch-icon" href="./assets/ufo_badge.png">
   <style>
     :root{
       color-scheme:dark;
@@ -280,12 +282,21 @@
     .toast.show{transform:translate(-50%,0);opacity:1}
     .top-controls .controls-help-button{width:36px;height:36px;padding:0;border-radius:50%;font-size:16px}
     .controls-guide,.welcome-controls{border:1px solid var(--hud-border);background:var(--hud-bg);color:var(--hud-text);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-    .controls-guide{position:fixed;z-index:17;top:50%;left:50%;transform:translate(-50%,-50%);width:min(350px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:14px;border-radius:9px;box-shadow:0 8px 24px #0007}
+    .controls-guide{position:fixed;z-index:17;top:50%;left:50%;transform:translate(-50%,-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:16px;border-radius:12px;box-shadow:0 8px 24px #0007}
     .controls-guide[hidden],.welcome-controls[hidden]{display:none}
     .controls-guide-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
     .controls-guide h2{margin:0;color:var(--hud-accent-2);font:700 13px ui-monospace,monospace;letter-spacing:.07em}
-    .controls-guide h3{margin:13px 0 4px;color:var(--hud-accent);font:700 11px ui-monospace,monospace}
+    .controls-guide h3{margin:0 0 5px;color:var(--hud-accent);font:700 11px ui-monospace,monospace;letter-spacing:.04em}
     .controls-guide p{margin:0;color:var(--hud-text);font-size:12px;line-height:1.5}
+    .controls-about-brand{display:flex;align-items:center;gap:10px;margin:12px 0 8px}
+    .controls-about-brand img{width:48px;height:48px;object-fit:contain;flex:none}
+    .controls-about-brand strong{color:var(--hud-text);font-size:16px;letter-spacing:.1em}
+    .controls-about-links{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+    .controls-about-links a{padding:5px 9px;border:1px solid var(--hud-border);border-radius:12px;color:var(--hud-accent-2);background:#ffffff0a;font:700 10px ui-monospace,monospace;text-decoration:none}
+    .controls-about-links a:hover,.controls-about-links a:focus-visible{background:#ffffff1a;outline:2px solid var(--hud-accent-2);outline-offset:2px}
+    .controls-guide-sections{display:grid;gap:11px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff24}
+    .controls-guide ul{margin:0;padding-left:17px;color:var(--hud-text);font-size:12px;line-height:1.5}
+    .controls-guide li+li{margin-top:3px}
     .controls-guide-head button,.welcome-controls button{flex:none;padding:2px 6px;border:0;background:transparent;font:18px "Segoe UI",sans-serif;line-height:1}
     .welcome-controls{position:fixed;z-index:17;left:50%;bottom:calc(45px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:4px;max-width:calc(100vw - 16px);transform:translateX(-50%);padding:6px 8px 6px 12px;border-radius:8px;white-space:nowrap;pointer-events:none;font-size:12px;box-shadow:0 4px 16px #0006}
     .welcome-controls button{pointer-events:auto}
@@ -344,7 +355,7 @@
   <main id="scene" aria-label="Low-poly dusk underpass"></main>
   <header class="topbar"><div class="mark"><img src="./assets/ufo_badge.png" alt="Blip's Crashed UFO"></div><div><div class="brand">Orbit Stray</div><div class="subtitle" id="environmentSubtitle">THE CUT-THROUGH · DUSK</div></div></header>
   <div class="top-controls">
-    <button class="controls-help-button" id="controlsHelpButton" type="button" aria-label="Controls and tips" aria-controls="controlsHelpPanel" aria-expanded="false" title="Controls and tips">?</button>
+    <button class="controls-help-button" id="controlsHelpButton" type="button" aria-label="About and controls" aria-controls="controlsHelpPanel" aria-expanded="false" title="About and controls">?</button>
     <span class="sync-status" id="liveSyncStatus" role="status" hidden></span>
     <button id="blipMenuButton" type="button" aria-haspopup="true" aria-controls="blipMenu" aria-expanded="false">BLIP ▾</button>
     <select id="weatherSelect" aria-label="Weather">
@@ -388,13 +399,39 @@
     </div>
   </div>
   <section class="controls-guide" id="controlsHelpPanel" aria-labelledby="controlsHelpTitle" hidden>
-    <div class="controls-guide-head"><h2 id="controlsHelpTitle">CONTROLS &amp; TIPS</h2><button id="controlsHelpClose" type="button" aria-label="Close controls and tips">×</button></div>
-    <h3>CAMERA &amp; MOVEMENT</h3>
-    <p>Click the view to look around; TAB releases the cursor. WASD / arrows move, Q/E fly up or down in Orbit, and Space jumps in Walk. Switch Orbit → Walk to drop onto the estate.</p>
-    <h3>INTERACTIONS</h3>
-    <p>Spray paint walls, ramps and the billboard. Visit Bossman's 24/7 and the Late-Night Chippy, tune the broken ship radio, or press P for Photo Mode and the Polaroid Scrapbook.</p>
-    <h3>MOBILE</h3>
-    <p>Use the left thumbstick to walk, drag the right side to look, and tap JUMP or SPRAY / USE. Tap shops, ramps and Blip to explore.</p>
+    <div class="controls-guide-head"><h2 id="controlsHelpTitle">ABOUT &amp; CONTROLS</h2><button id="controlsHelpClose" type="button" aria-label="Close about and controls">×</button></div>
+    <div class="controls-about-brand"><img src="./assets/ufo_badge.png" alt=""><strong>ORBIT STRAY</strong></div>
+    <p>A cozy low-poly sandbox for an alien, two cats, and graffiti hangouts. Hang out with Blip, Binx, and Chip—spray walls and skate ramps, collect Pocket Change for Bossman's 24/7 Counter and the Late-Night Chippy, tune the Broken Ship Radio, and explore together in a live shared world.</p>
+    <div class="controls-about-links">
+      <a href="https://powrzx.github.io/graffworld-ai/" target="_blank" rel="noopener noreferrer">LIVE SITE ↗</a>
+      <a href="https://github.com/Powrzx/graffworld-ai" target="_blank" rel="noopener noreferrer">GITHUB ↗</a>
+    </div>
+    <div class="controls-guide-sections">
+      <section>
+        <h3>CAMERA &amp; MOVEMENT</h3>
+        <ul>
+          <li>Click view for mouse-look · TAB / Esc for cursor</li>
+          <li>WASD / arrows move · Q/E fly height · Space jumps in Walk</li>
+          <li>Orbit → Walk drops onto ground · Face ladders to climb</li>
+        </ul>
+      </section>
+      <section>
+        <h3>MOBILE / TOUCH</h3>
+        <ul>
+          <li>Left thumbstick walks · Drag right side to look</li>
+          <li>Use JUMP and SPRAY / USE buttons</li>
+        </ul>
+      </section>
+      <section>
+        <h3>WORLD &amp; TOYS</h3>
+        <ul>
+          <li>Toggle Spray Can to tag walls, ramps &amp; billboard</li>
+          <li>P opens Photo Mode for the high-res Polaroid Scrapbook</li>
+          <li>Bossman's 24/7 Counter · Late-Night Chippy (dusk–4am)</li>
+          <li>Broken Ship Radio &amp; Beacons</li>
+        </ul>
+      </section>
+    </div>
   </section>
   <div class="welcome-controls" id="welcomeControls" role="status" hidden><span id="welcomeControlsText"></span><button id="welcomeControlsClose" type="button" aria-label="Dismiss welcome controls">×</button></div>
   <div class="blip-menu" id="blipMenu" role="group" aria-label="Blip menu">

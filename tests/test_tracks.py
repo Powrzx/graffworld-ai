@@ -95,7 +95,9 @@ class TracksEndpointTests(unittest.TestCase):
             with urlopen(page_url) as response:
                 html = response.read().decode("utf-8")
             self.assertIn("<title>Orbit Stray</title>", html)
-            self.assertIn('<link rel="icon" href="./assets/graffworld.ico"', html)
+            self.assertIn('<link rel="icon" href="./assets/ufo_badge.ico"', html)
+            self.assertIn('<link rel="icon" href="./assets/ufo_badge.png"', html)
+            self.assertIn('<link rel="apple-touch-icon" href="./assets/ufo_badge.png"', html)
             self.assertIn('<div class="brand">Orbit Stray</div>', html)
             self.assertIn('src="./assets/ufo_badge.png" alt="Blip\'s Crashed UFO"', html)
             imports = re.findall(r"\bfrom\s+['\"](\./[^'\"]+)['\"]", html)
@@ -115,7 +117,7 @@ class TracksEndpointTests(unittest.TestCase):
             self.assertTrue(any(url.endswith("/vendor/BufferGeometryUtils.js") for url in visited))
             for path in ("assets/models/underpass.glb", "assets/models/alien.glb",
                          "assets/models/binx.glb", "assets/models/chip.glb", "assets/models/ufo.glb",
-                         "assets/audio/tracks.json", "assets/graffworld.ico", "assets/ufo_badge.png"):
+                         "assets/audio/tracks.json", "assets/ufo_badge.ico", "assets/ufo_badge.png"):
                 with urlopen(Request(urljoin(page_url, path), method="HEAD")) as response:
                     self.assertEqual(response.status, 200)
         finally:

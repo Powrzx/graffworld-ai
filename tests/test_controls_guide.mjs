@@ -153,6 +153,8 @@ test('controls button, Escape, close and outside click keep panel state and focu
     assert.equal(s.panel.hidden,true);assert.equal(s.button.attributes['aria-expanded'],'false');assert.equal(s.button.focused,true);
     s.button.dispatch('click');s.close.dispatch('click');assert.equal(s.panel.hidden,true);
     s.button.dispatch('click');s.document.dispatch('pointerdown',{target:s.close});assert.equal(s.panel.hidden,false);
+    const link=new Target();s.panel.children.push(link);
+    s.document.dispatch('pointerdown',{target:link});assert.equal(s.panel.hidden,false);
     s.document.dispatch('pointerdown',{target:s.canvas});assert.equal(s.panel.hidden,true);
     s.button.dispatch('click');s.button.dispatch('click');assert.equal(s.panel.hidden,true);
   }finally{s.cleanup()}
