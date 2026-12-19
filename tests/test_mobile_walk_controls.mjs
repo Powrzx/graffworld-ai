@@ -23,19 +23,48 @@ class Target {
   }
 }
 const touch=(identifier,clientX,clientY)=>({identifier,clientX,clientY});
-function setup(){
+function setup(onLook=()=>{}){
   const previousWindow=globalThis.window;
   const windowTarget=new Target();globalThis.window=windowTarget;
   const canvas=new Target({left:0,top:0,width:400,height:800});
   const joystick=new Target(),nub=new Target(),jump=new Target(),action=new Target();
   const looks=[];let jumps=0,starts=0,ends=0;
   const controls=createMobileWalkControls({canvas,joystick,nub,jump,action,
-    onLook:(x,y)=>looks.push([x,y]),onJump:()=>jumps++,
+    onLook:(x,y)=>{looks.push([x,y]);onLook(x,y)},onJump:()=>jumps++,
     onActionStart:()=>starts++,onActionEnd:()=>ends++});
   globalThis.window=previousWindow;
   return {windowTarget,canvas,joystick,nub,jump,action,controls,looks,
     counts:()=>({jumps,starts,ends})};
 }
+
+test('right-side touch routes look to the follow camera instead of walk rotation',()=>{
+  const start=source.indexOf('    function handleMobileLook(dx,dy){');
+  const end=source.indexOf('    const mobileControls=createMobileWalkControls(',start);
+  assert.ok(start>=0&&end>start);
+  const looks=[],camera={rotation:{set(){throw new Error('Walk rotation changed while following')}}};
+  const context={THREE,camera,followCamera:{look:(x,y)=>looks.push([x,y])}};
+  runInNewContext(`let cameraMode='follow',walkYaw=0,walkPitch=0;
+    ${source.slice(start,end)} globalThis.look=handleMobileLook;`,context);
+  const s=setup(context.look);s.controls.setEnabled(true);
+  s.canvas.dispatch('touchstart',[touch(2,300,200)]);
+  s.windowTarget.dispatch('touchmove',[touch(2,320,190)]);
+  assert.deepEqual(looks,[[20,-10]]);
+});
+
+test('follow thumbstick requests Walk once until released if placement fails',()=>{
+  const start=source.indexOf('    function updateFollowMovement(){');
+  const end=source.indexOf('    const mobileVisibilityObserver=',start);
+  assert.ok(start>=0&&end>start);
+  const mobileControls={movement:{x:.5,y:0}},modes=[];
+  const context={mobileControls,setCameraMode:mode=>modes.push(mode)};
+  runInNewContext(`let followWalkAttempted=false;
+    ${source.slice(start,end)} globalThis.update=updateFollowMovement;`,context);
+  context.update();context.update();
+  assert.deepEqual(modes,['walk']);
+  mobileControls.movement.x=0;context.update();
+  mobileControls.movement.x=1;context.update();
+  assert.deepEqual(modes,['walk','walk']);
+});
 
 test('joystick and look track separate touches and release independently',()=>{
   const s=setup();s.controls.setEnabled(true);

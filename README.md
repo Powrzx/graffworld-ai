@@ -41,8 +41,8 @@ the corresponding audio is actually included and you have distribution rights.
 
 Run `python server.py` and open its HTTP URL for file saves in `saves/` and
 live track scanning. Local mode keeps its existing file saves and does not
-join the live world. Direct `file:` sessions remain in memory. Local startup
-removes the app's old `underpass` browser-storage keys.
+join the live world. Direct `file:` sessions remain in memory. The app does
+not access browser localStorage or delete old browser-storage keys.
 
 Public HTTP hosting connects to the `last-stop-somewhere` Supabase Realtime
 channel and loads `world_state` row `main` (`id text`, `data jsonb`,
@@ -52,7 +52,7 @@ visible tab hosts character AI; guests follow its updates, and another tab
 takes over when the host leaves or is hidden. Election uses client timestamps,
 so incorrect device clocks can affect host selection. Wall images, diary entries, guestbook entries,
 and track selection are shared. The host saves changes approximately every
-five seconds. No browser localStorage is used in online mode; the Supabase
+five seconds. The Supabase
 client has session persistence disabled. If the connection fails, the HUD
 reports offline and changes in that session are not saved to Supabase.
 
@@ -106,6 +106,12 @@ In Orbit mode, left-click an empty part of the view to look around with the
 mouse; press Tab or Escape to release the cursor. WASD or arrow keys fly, Q/E
 move vertically, and the mouse wheel zooms. Click interactive objects directly
 to use them, or turn on the spray can to paint.
+
+Use **Follow Trio** or press **F** to cycle through Blip, Binx, Chip, and free
+camera. Click the view and move the mouse or use the arrow keys to orbit; scroll
+to zoom, or use WASD or Q/E to return to flying. On touch devices, drag the
+right side to orbit, use + / − to zoom, and use the thumbstick to switch to
+Walk Around.
 
 After the world loads, a controls hint appears once per browser tab session;
 it closes after eight seconds, on dismissal, or when the view is clicked.

@@ -79,9 +79,10 @@ test('switching to walk preserves horizontal facing and does not teleport on fai
     walkEyeHeight:1.1,walkGrounded:false,walkJumpRequested:false,walkVerticalVelocity:0,walkBobOffset:0,
     draggingWalkLook:false,navigationReady:true,orbitLookDirection:new THREE.Vector3(),
     orbitLookEuler:new THREE.Euler(0,0,0,'YXZ'),playerPlacement:{find:(x,z,y)=>clear?{x,y:2,z}:null},
-    exitWalkPointerLock(){},walkLadders:{reset(){}},walkKeys:new Set(),orbitFlyKeys:new Set(),
+    exitWalkPointerLock(){},walkLadders:{reset(){}},walkKeys:new Set(),orbitFlyKeys:new Set(),followLookKeys:new Set(),
+    followTarget:null,followWalkAttempted:false,
     walkVelocity:new THREE.Vector3(),orbitFlyVelocity:new THREE.Vector3(),
-    document:{querySelectorAll:()=>[],body:{classList:{add(){},remove(){}}}},
+    document:{querySelectorAll:()=>[],querySelector:()=>({textContent:''}),body:{classList:{add(){},remove(){}}}},
     renderer:{domElement:{focus(){},classList:{remove(){}}}},controls:{},sprayMode:false,
     cameraHint:{},syncMobileControls(){},matchMedia:()=>({matches:false}),console,
     showToast:message=>{toast=message}};

@@ -109,6 +109,10 @@
     .cat-controls button{padding:8px 10px;font-size:13px}
     .mobile-controls{position:fixed;z-index:5;inset:auto 0 calc(18px + env(safe-area-inset-bottom)) 0;display:none;align-items:flex-end;justify-content:space-between;padding:0 18px;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
     .mobile-controls.active{display:flex}
+    .mobile-follow-zoom{display:none;gap:8px;pointer-events:auto}
+    .mobile-controls.following .mobile-follow-zoom{display:flex}
+    .mobile-controls.following .mobile-actions{display:none}
+    .mobile-follow-zoom button{width:52px;height:52px;border-radius:16px;background:#151b20c7;color:var(--hud-text);font-size:22px;touch-action:manipulation}
     .mobile-joystick{position:relative;width:110px;height:110px;flex:none;border:1px solid #ffffff50;border-radius:50%;background:#151b20a8;pointer-events:auto;touch-action:none}
     .mobile-joystick-nub{position:absolute;left:33px;top:33px;width:42px;height:42px;border:1px solid #ffffff80;border-radius:50%;background:#dcecf266;transition:transform .16s ease-out;pointer-events:none}
     .mobile-joystick.dragging .mobile-joystick-nub{transition:none}
@@ -415,13 +419,14 @@
         <ul>
           <li>Click view for mouse-look · TAB / Esc for cursor</li>
           <li>WASD / arrows move · Q/E fly height · Space jumps in Walk</li>
+          <li>F cycles Follow Trio · mouse or arrows orbit · scroll zooms · WASD exits</li>
           <li>Orbit → Walk drops onto ground · Face ladders to climb</li>
         </ul>
       </section>
       <section>
         <h3>MOBILE / TOUCH</h3>
         <ul>
-          <li>Left thumbstick walks · Drag right side to look</li>
+          <li>Left thumbstick walks · Drag right side to look or orbit · + / − zoom</li>
           <li>Use JUMP and SPRAY / USE buttons</li>
         </ul>
       </section>
@@ -464,7 +469,7 @@
     <nav class="modes" id="cameraModes" aria-label="Camera mode">
       <button type="button" class="active" aria-pressed="true" data-mode="orbit">ORBIT</button>
       <button type="button" aria-pressed="false" data-mode="walk">WALK AROUND</button>
-      <button type="button" aria-pressed="false" data-mode="follow">FOLLOW ALIEN</button>
+      <button type="button" aria-pressed="false" data-mode="follow">FOLLOW TRIO</button>
     </nav>
     <button class="settings-trigger" id="settingsTrigger" type="button">THOUGHT SETTINGS</button>
     <section class="research-panel panel" aria-label="Blip Earth Research">
@@ -571,6 +576,10 @@
       <button type="button" data-mobile-action="jump" aria-label="Jump">JUMP</button>
       <button type="button" data-mobile-action="use" aria-label="Spray or use">SPRAY / USE</button>
     </div>
+    <div class="mobile-follow-zoom">
+      <button type="button" data-follow-zoom="-1" aria-label="Zoom in">+</button>
+      <button type="button" data-follow-zoom="1" aria-label="Zoom out">−</button>
+    </div>
   </div>
   <nav class="mobile-dock" id="mobileDock" aria-label="Mobile HUD drawer tabs">
     <button type="button" data-mobile-drawer="stats">STATS</button>
@@ -661,6 +670,7 @@
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,parseGuestbook } from './src/poi-interactions.js';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
+    import { createFollowCamera } from './src/follow-camera.js';
     import { createWalkLadders } from './src/walk-ladders.js';
     import { createEstatePigeons } from './src/estate-pigeons.js';
     import { createWorldSync,isOnlineWorld } from './src/world-sync.js';
@@ -679,15 +689,6 @@
     const graffitiImages={};
     const graffitiStudioState={xp:sharedWorld?.x||0,sessions:0,motifs:[],lastWall:null,placements:{east:[],west:[]}};
     const isLegacyGraffitiKey=key=>key==='underpassGraffitiSkill'||key.startsWith('underpassGraffiti:');
-    if(!isOnlineWorld(location)){
-      try{
-        const browserStorage=window.localStorage;
-        for(let i=browserStorage.length-1;i>=0;i--){
-          const key=browserStorage.key(i);
-          if(key?.startsWith('underpass'))browserStorage.removeItem(key);
-        }
-      }catch(error){console.warn('Old app storage could not be cleared:',error)}
-    }
     let fileSaveAvailable=false,fileSaveSupported=false,fileSaveInFlight=null,fileSavePending=false;
     let worldSaveTimer=null;
     const setWorldValue=worldStore.setItem,removeWorldValue=worldStore.removeItem;
@@ -1978,7 +1979,7 @@
       if(typeof cameraHint!=='undefined')cameraHint.textContent=sprayMode
         ?'SPRAY ON · PAINT WALLS, BILLBOARD OR SKATE PROPS · TOGGLE OFF TO ORBIT'
         :cameraMode==='walk'?'WASD / ARROWS WALK · SHIFT SPRINT · SPACE JUMP · DRAG TO LOOK'
-          :cameraMode==='follow'?'FOLLOWING ALIEN · SWITCH MODES ANYTIME'
+          :cameraMode==='follow'?followCameraHint()
             :orbitCameraHint;
     });
     spraySizeInput.addEventListener('input',()=>{spraySizeReadout.textContent=spraySizeInput.value});
@@ -5500,7 +5501,7 @@
         objectName:'Buried Ship Part',waypoints:[],reached:false,pace:.9,
         lookAt:new THREE.Vector3(candidate.x,groundY+.35,candidate.z)
       };
-      setCameraMode('follow');
+      setFollowTarget('blip');
       updateSignalUi();
       thoughtBubble.textContent='A buried ship part is pinging beneath the estate. I should walk over and dig it up.';
       thoughtBubble.style.display='block';log(`Signal locked at X ${candidate.x.toFixed(1)}, Z ${candidate.z.toFixed(1)} — buried ship part located.`);
@@ -6369,7 +6370,7 @@
         objectName:'Blip Build Site',waypoints:[],reached:false,pace:.9,
         lookAt:new THREE.Vector3(placement.x,placement.y+.8,placement.z)
       };
-      setCameraMode('follow');
+      setFollowTarget('blip');
       thoughtBubble.textContent=`I have an idea for ${topic}. I am walking over to build it.`;
       thoughtBubble.style.display='block';
     }
@@ -7340,8 +7341,15 @@
       }
     }
 
-    let cameraMode='orbit',cameraGoal=new THREE.Vector3(),targetGoal=new THREE.Vector3();
+    let cameraMode='orbit',followTarget=null;
     const orbitCameraHint='CLICK VIEW TO LOOK · TAB FOR CURSOR · WASD / ARROWS FLY · Q/E UP/DOWN · SCROLL ZOOM';
+    const followTargets={
+      blip:{name:'Blip',actor:character,height:1.4,distance:7,loaded:()=>alienModelLoaded},
+      binx:{name:'Binx',actor:getCompanion('Binx').actor,height:.55,distance:4.8,loaded:()=>getCompanion('Binx').loaded},
+      chip:{name:'Chip',actor:getCompanion('Chip').actor,height:.55,distance:4.8,loaded:()=>getCompanion('Chip').loaded}
+    };
+    const followCameraHint=()=>`FOLLOWING ${followTargets[followTarget].name.toUpperCase()} · LOOK TO ORBIT · SCROLL ZOOMS · WASD TO FLY`;
+    const followCamera=createFollowCamera({THREE,camera,controls,findWalkableGround});
     const cameraHint=document.querySelector('#cameraHint'),walkKeys=new Set(),orbitFlyKeys=new Set();
     const walkVelocity=new THREE.Vector3(),walkForward=new THREE.Vector3(),walkRight=new THREE.Vector3(),walkMove=new THREE.Vector3();
     const orbitFlyVelocity=new THREE.Vector3(),orbitFlyForward=new THREE.Vector3(),orbitFlyRight=new THREE.Vector3();
@@ -7377,6 +7385,9 @@
     let walkGrounded=false,walkJumpRequested=false,walkVerticalVelocity=0,walkBobPhase=0,walkBobOffset=0;
     const walkKeyCodes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
     const orbitFlyKeyCodes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','ShiftLeft','ShiftRight']);
+    const followLookKeys=new Set(),followLookKeyCodes=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
+    const followExitKeyCodes=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE']);
+    let followWalkAttempted=false;
     function requestWalkPointerLock(){
       if(cameraMode==='walk'&&document.pointerLockElement!==renderer.domElement&&
         typeof renderer.domElement.requestPointerLock==='function'){
@@ -7426,12 +7437,13 @@
     function setCameraMode(mode){
       if(!['orbit','walk','follow'].includes(mode)||mode===cameraMode)return;
       cameraUserInteracted=true;
-      let walkStart=null,initialWalkYaw=walkYaw;
+      let walkStart=null,initialWalkYaw=walkYaw,initialWalkPitch=0;
       if(mode==='walk'){
         if(!navigationReady){
           showToast('ESTATE STILL LOADING');return;
         }
         camera.getWorldDirection(orbitLookDirection);
+        if(cameraMode==='follow')initialWalkPitch=orbitLookEuler.setFromQuaternion(camera.quaternion,'YXZ').x;
         initialWalkYaw=orbitLookDirection.x**2+orbitLookDirection.z**2>1e-8
           ?Math.atan2(-orbitLookDirection.x,-orbitLookDirection.z)
           :orbitLookEuler.setFromQuaternion(camera.quaternion,'YXZ').y;
@@ -7441,16 +7453,25 @@
           showToast('NO SAFE WALKABLE GROUND NEARBY');return;
         }
       }
+      if(mode==='follow'&&cameraMode==='orbit'){
+        const position=camera.position.clone(),rotation=camera.quaternion.clone(),target=controls.target.clone();
+        const damping=controls.enableDamping;controls.enableDamping=false;controls.update();
+        camera.position.copy(position);camera.quaternion.copy(rotation);controls.target.copy(target);
+        controls.enableDamping=damping;
+      }
       exitWalkPointerLock();
       cameraMode=mode;
+      if(mode!=='follow')followTarget=null;
+      followWalkAttempted=false;
       walkLadders.reset();
       document.querySelectorAll('#cameraModes button').forEach(button=>{
         const active=button.dataset.mode===mode;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
       });
-      walkKeys.clear();orbitFlyKeys.clear();walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);
+      updateFollowButton();
+      walkKeys.clear();orbitFlyKeys.clear();followLookKeys.clear();walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);
       walkJumpRequested=false;walkVerticalVelocity=0;walkBobOffset=0;
       if(mode==='walk'){
-        walkEyeHeight=1.1;walkYaw=initialWalkYaw;walkPitch=0;draggingWalkLook=false;
+        walkEyeHeight=1.1;walkYaw=initialWalkYaw;walkPitch=initialWalkPitch;draggingWalkLook=false;
         walkGrounded=true;
         camera.position.set(walkStart.x,walkStart.y+walkEyeHeight,walkStart.z);camera.rotation.order='YXZ';camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
         controls.enabled=false;document.body.classList.add('walk-mode');
@@ -7472,22 +7493,49 @@
           cameraHint.textContent=sprayMode?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT':orbitCameraHint;
           renderer.domElement.focus({preventScroll:true});
         }else{
-          controls.enabled=false;cameraHint.textContent=sprayMode?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT':'FOLLOWING ALIEN · SWITCH MODES ANYTIME';
+          controls.enabled=false;followCamera.start(followTargets[followTarget]);
+          cameraHint.textContent=sprayMode?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT':followCameraHint();
         }
       }
+    }
+    function updateFollowButton(){
+      const button=document.querySelector('#cameraModes [data-mode="follow"]');
+      button.textContent=followTarget?`FOLLOWING: ${followTargets[followTarget].name.toUpperCase()}`:'FOLLOW TRIO';
+    }
+    function setFollowTarget(targetId){
+      if(targetId===null){
+        if(cameraMode==='follow')setCameraMode('orbit');
+        return;
+      }
+      if(!Object.hasOwn(followTargets,targetId))throw new RangeError(`Unknown follow target: ${targetId}`);
+      const target=followTargets[targetId];
+      if(!target.loaded()){showToast(`${target.name.toUpperCase()} IS STILL LOADING`);return}
+      if(followTarget===targetId&&cameraMode==='follow')return;
+      followTarget=targetId;
+      if(cameraMode!=='follow')setCameraMode('follow');
+      else{
+        followCamera.setTarget(target);updateFollowButton();
+        if(!sprayMode)cameraHint.textContent=followCameraHint();
+      }
+    }
+    function cycleFollowTarget(){
+      const order=['blip','binx','chip'];
+      setFollowTarget(order[order.indexOf(followTarget)+1]??null);
     }
     let activeMobileDrawer=null;
     let mobileSpraying=false,nextMobileSprayAt=0;
     const mobileInteractionPosition=new THREE.Vector3(),mobileInteractionDirection=new THREE.Vector3();
     const mobileInteractionRaycaster=new THREE.Raycaster();
+    function handleMobileLook(dx,dy){
+      if(cameraMode==='follow'){followCamera.look(dx,dy);return}
+      walkYaw-=dx*.003;walkPitch=THREE.MathUtils.clamp(walkPitch-dy*.003,-Math.PI/2+.02,Math.PI/2-.02);
+      camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+    }
     const mobileControls=createMobileWalkControls({
       canvas:renderer.domElement,joystick:document.querySelector('#mobileJoystick'),
       nub:document.querySelector('#mobileJoystickNub'),jump:document.querySelector('[data-mobile-action="jump"]'),
       action:document.querySelector('[data-mobile-action="use"]'),
-      onLook:(dx,dy)=>{
-        walkYaw-=dx*.003;walkPitch=THREE.MathUtils.clamp(walkPitch-dy*.003,-Math.PI/2+.02,Math.PI/2-.02);
-        camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
-      },
+      onLook:handleMobileLook,
       onJump:()=>{walkJumpRequested=true},
       onActionStart:()=>{
         if(!sprayMode){useNearbyMobileInteraction();return}
@@ -7495,18 +7543,33 @@
       },
       onActionEnd:endMobileSpray
     });
+    document.querySelectorAll('[data-follow-zoom]').forEach(button=>{
+      button.addEventListener('click',()=>followCamera.zoom(Number(button.dataset.followZoom)*200));
+    });
+    renderer.domElement.addEventListener('wheel',event=>{
+      if(cameraMode!=='follow')return;
+      const unit=event.deltaMode===1?16:event.deltaMode===2?window.innerHeight:1;
+      followCamera.zoom(THREE.MathUtils.clamp(event.deltaY*unit,-300,300));
+      event.preventDefault();
+    },{passive:false});
     function syncMobileControls(){
       const controlsEl=document.querySelector('#mobileControls');
       const touchScreen='ontouchstart' in window||navigator.maxTouchPoints>0||window.innerWidth<=900;
       const modalOpen=document.body.classList.contains('photo-active')||
         document.body.classList.contains('mobile-ui-hidden')||
         !!document.querySelector('dialog[open],[role="dialog"].open,#scrapbook.open');
-      const enabled=cameraMode==='walk'&&touchScreen&&!modalOpen&&!activeMobileDrawer;
+      const enabled=(cameraMode==='walk'||cameraMode==='follow')&&touchScreen&&!modalOpen&&!activeMobileDrawer;
       if(!enabled&&controlsEl.classList.contains('active')){
         walkVelocity.set(0,0,0);walkJumpRequested=false;
       }
       controlsEl.classList.toggle('active',enabled);
+      controlsEl.classList.toggle('following',cameraMode==='follow');
       mobileControls.setEnabled(enabled);
+    }
+    function updateFollowMovement(){
+      const moving=Math.hypot(mobileControls.movement.x,mobileControls.movement.y)>.01;
+      if(moving&&!followWalkAttempted){followWalkAttempted=true;setCameraMode('walk')}
+      else if(!moving)followWalkAttempted=false;
     }
     const mobileVisibilityObserver=new MutationObserver(syncMobileControls);
     mobileVisibilityObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
@@ -7555,12 +7618,16 @@
     syncMobileControls();
     document.querySelector('#cameraModes').addEventListener('click',event=>{
       const button=event.target.closest('button[data-mode]');
-      if(button){setCameraMode(button.dataset.mode);if(activeMobileDrawer==='mode')setMobileDrawer('mode')}
+      if(button){
+        if(button.dataset.mode==='follow')cycleFollowTarget();
+        else setCameraMode(button.dataset.mode);
+        if(activeMobileDrawer==='mode')setMobileDrawer('mode');
+      }
     });
     document.addEventListener('keydown',event=>{
       if(document.querySelector('#blipDialog').open)return;
       if(event.target instanceof HTMLElement&&event.target.closest('#controlsHelpButton,#controlsHelpPanel,#welcomeControlsClose'))return;
-      if(cameraMode==='orbit'&&document.pointerLockElement===renderer.domElement&&
+      if((cameraMode==='orbit'||cameraMode==='follow')&&document.pointerLockElement===renderer.domElement&&
         (event.code==='Tab'||event.code==='Escape')){
         if(event.code==='Tab')event.preventDefault();
         if(!event.repeat)exitWalkPointerLock();
@@ -7573,17 +7640,28 @@
         else requestWalkPointerLock();
         return;
       }
+      if(event.target instanceof HTMLElement&&event.target.matches('input,textarea,select,[contenteditable="true"]'))return;
+      if(event.code==='KeyF'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&
+        !document.body.classList.contains('photo-active')&&!document.querySelector('dialog[open],[role="dialog"].open,#scrapbook.open')){
+        if(!event.repeat)cycleFollowTarget();
+        event.preventDefault();return;
+      }
+      if(cameraMode==='follow'){
+        if(followLookKeyCodes.has(event.code)){
+          followLookKeys.add(event.code);event.preventDefault();return;
+        }
+        if(followExitKeyCodes.has(event.code))setCameraMode('orbit');
+      }
       const activeKeys=cameraMode==='walk'?walkKeys:cameraMode==='orbit'?orbitFlyKeys:null;
       const acceptedKeys=cameraMode==='walk'?walkKeyCodes:cameraMode==='orbit'?orbitFlyKeyCodes:null;
       if(!activeKeys||!acceptedKeys.has(event.code))return;
-      if(event.target instanceof HTMLElement&&event.target.matches('input,textarea,select,[contenteditable="true"]'))return;
       activeKeys.add(event.code);
       if(cameraMode==='walk'&&event.code==='Space'&&!event.repeat)walkJumpRequested=true;
       event.preventDefault();
     });
-    document.addEventListener('keyup',event=>{walkKeys.delete(event.code);orbitFlyKeys.delete(event.code)});
+    document.addEventListener('keyup',event=>{walkKeys.delete(event.code);orbitFlyKeys.delete(event.code);followLookKeys.delete(event.code)});
     window.addEventListener('blur',()=>{
-      walkKeys.clear();orbitFlyKeys.clear();walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);walkJumpRequested=false;
+      walkKeys.clear();orbitFlyKeys.clear();followLookKeys.clear();walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);walkJumpRequested=false;
       mobileControls.reset();
     });
     function useNearbyMobileInteraction(){
@@ -7623,7 +7701,7 @@
     }
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel']){
       renderer.domElement.addEventListener(type,event=>{
-        if(cameraMode==='walk'&&!document.body.classList.contains('photo-active')&&event.pointerType==='touch'){
+        if((cameraMode==='walk'||cameraMode==='follow')&&!document.body.classList.contains('photo-active')&&event.pointerType==='touch'){
           event.preventDefault();event.stopImmediatePropagation();
         }
       },{capture:true});
@@ -7718,6 +7796,8 @@
         walkYaw-=event.movementX*.003;walkPitch-=event.movementY*.003;
         walkPitch=THREE.MathUtils.clamp(walkPitch,-Math.PI/2+.02,Math.PI/2-.02);
         camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+      }else if(cameraMode==='follow'&&!sprayMode){
+        followCamera.look(event.movementX,event.movementY);
       }else if(cameraMode==='orbit'&&!sprayMode){
         const distance=camera.position.distanceTo(controls.target);
         orbitLookEuler.setFromQuaternion(camera.quaternion,'YXZ');
@@ -8487,7 +8567,7 @@
       }
     },{capture:true});
     renderer.domElement.addEventListener('pointerdown',event=>{
-      if(cameraMode!=='orbit'||sprayMode||event.button!==0||event.pointerType!=='mouse')return;
+      if((cameraMode!=='orbit'&&cameraMode!=='follow')||sprayMode||event.button!==0||event.pointerType!=='mouse')return;
       event.preventDefault();event.stopImmediatePropagation();
       if(document.pointerLockElement===renderer.domElement)return;
       if(typeof renderer.domElement.requestPointerLock!=='function'){
@@ -8502,7 +8582,7 @@
       }
     },{capture:true});
     document.addEventListener('pointerlockerror',()=>{
-      if(cameraMode==='orbit')showToast('MOUSE LOOK COULD NOT BE ACTIVATED');
+      if(cameraMode==='orbit'||cameraMode==='follow')showToast('MOUSE LOOK COULD NOT BE ACTIVATED');
     });
     document.querySelector('#soundToggle').addEventListener('click',()=>{
       const menu=document.querySelector('#soundMenu');
@@ -9556,10 +9636,12 @@
       if(!syncGuest&&performance.now()<identityThoughtUntil&&thoughtBubble.textContent!==blipIdentityThought){
         thoughtBubble.textContent=blipIdentityThought;
       }
+      if(cameraMode==='follow')updateFollowMovement();
       if(cameraMode==='follow'){
-        cameraGoal.set(character.position.x,character.position.y+2.2,character.position.z+5.4);
-        targetGoal.set(character.position.x,character.position.y+1.05,character.position.z-1.3);
-        camera.position.lerp(cameraGoal,.055);controls.target.lerp(targetGoal,.055);controls.update();
+        const horizontal=Number(followLookKeys.has('ArrowRight'))-Number(followLookKeys.has('ArrowLeft'));
+        const vertical=Number(followLookKeys.has('ArrowDown'))-Number(followLookKeys.has('ArrowUp'));
+        followCamera.look(horizontal*600*dt,vertical*600*dt);
+        followCamera.update(dt);
       }else if(cameraMode==='walk'){
         updateWalkCamera(dt);updateMobileSpray();
       }else{
