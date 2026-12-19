@@ -544,7 +544,7 @@
     <div class="panel-head"><span class="panel-title" id="diaryTitle">Diary Log</span><span class="count" id="diaryCount">TODAY · 00</span><button class="collapse-button" id="diaryCollapse" type="button" aria-label="Collapse diary" title="Collapse diary">–</button></div>
     <ul class="diary-list" id="diaryList"></ul>
   </section>
-  <div class="hint" id="cameraHint">WASD / ARROWS FLY · Q/E UP/DOWN · SHIFT FAST · SCROLL ZOOM · CLICK BOOMBOX FOR LO-FI</div>
+  <div class="hint" id="cameraHint">CLICK VIEW TO LOOK · TAB FOR CURSOR · WASD / ARROWS FLY · Q/E UP/DOWN · SCROLL ZOOM</div>
   <div class="photo-mode" id="photoMode" aria-hidden="true">
     <div class="viewfinder"></div>
     <div class="photo-hint">CLICK TO SNAP · P OR ESC TO EXIT · +/- ZOOM · Q/E TILT</div>
@@ -2217,7 +2217,7 @@
     }
     function graffitiHitAt(event){
       const rect=renderer.domElement.getBoundingClientRect();
-      const pointerLocked=document.pointerLockElement===renderer.domElement&&cameraMode==='walk';
+      const pointerLocked=document.pointerLockElement===renderer.domElement;
       graffitiPointer.set(pointerLocked?0:((event.clientX-rect.left)/rect.width)*2-1,
         pointerLocked?0:-((event.clientY-rect.top)/rect.height)*2+1);
       graffitiRaycaster.setFromCamera(graffitiPointer,camera);graffitiHits.length=0;
@@ -2252,12 +2252,13 @@
       sprayModeToggle.setAttribute('aria-pressed',String(sprayMode));
       sprayModeToggle.classList.toggle('active',sprayMode);sprayTools.classList.toggle('active',sprayMode);
       document.body.classList.toggle('spray-mode',sprayMode);
+      if(sprayMode&&cameraMode==='orbit')exitWalkPointerLock();
       if(typeof cameraMode!=='undefined')controls.enabled=cameraMode==='orbit'&&!sprayMode;
       if(typeof cameraHint!=='undefined')cameraHint.textContent=sprayMode
         ?'SPRAY ON · PAINT WALLS, BILLBOARD OR SKATE PROPS · TOGGLE OFF TO ORBIT'
         :cameraMode==='walk'?'WASD / ARROWS WALK · SHIFT SPRINT · SPACE JUMP · DRAG TO LOOK'
           :cameraMode==='follow'?'FOLLOWING ALIEN · SWITCH MODES ANYTIME'
-            :'WASD / ARROWS FLY · Q/E UP/DOWN · SHIFT FAST · SCROLL ZOOM · RIGHT-DRAG PAN';
+            :orbitCameraHint;
     });
     spraySizeInput.addEventListener('input',()=>{spraySizeReadout.textContent=spraySizeInput.value});
     document.querySelector('#clearGraffiti').addEventListener('click',()=>{
@@ -7471,10 +7472,12 @@
     }
 
     let cameraMode='orbit',cameraGoal=new THREE.Vector3(),targetGoal=new THREE.Vector3();
+    const orbitCameraHint='CLICK VIEW TO LOOK · TAB FOR CURSOR · WASD / ARROWS FLY · Q/E UP/DOWN · SCROLL ZOOM';
     const cameraHint=document.querySelector('#cameraHint'),walkKeys=new Set(),orbitFlyKeys=new Set();
     const walkVelocity=new THREE.Vector3(),walkForward=new THREE.Vector3(),walkRight=new THREE.Vector3(),walkMove=new THREE.Vector3();
     const orbitFlyVelocity=new THREE.Vector3(),orbitFlyForward=new THREE.Vector3(),orbitFlyRight=new THREE.Vector3();
     const orbitFlyMove=new THREE.Vector3(),orbitFlyVertical=new THREE.Vector3(0,1,0),orbitFlyDelta=new THREE.Vector3();
+    const orbitLookEuler=new THREE.Euler(0,0,0,'YXZ'),orbitLookDirection=new THREE.Vector3();
     let walkEyeHeight=1.1,walkYaw=Math.PI,walkPitch=0,draggingWalkLook=false,lastPointerX=0,lastPointerY=0;
     let walkGrounded=false,walkJumpRequested=false,walkVerticalVelocity=0,walkBobPhase=0,walkBobOffset=0;
     const walkKeyCodes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
@@ -7492,6 +7495,7 @@
     }
     function setCameraMode(mode){
       if(!['orbit','walk','follow'].includes(mode)||mode===cameraMode)return;
+      exitWalkPointerLock();
       cameraMode=mode;
       document.querySelectorAll('#cameraModes button').forEach(button=>{
         const active=button.dataset.mode===mode;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
@@ -7519,7 +7523,7 @@
           controls.enabled=!sprayMode;
           const direction=new THREE.Vector3();camera.getWorldDirection(direction);
           controls.target.copy(camera.position).addScaledVector(direction,8);controls.update();
-          cameraHint.textContent=sprayMode?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT':'WASD / ARROWS FLY · Q/E UP/DOWN · SHIFT FAST · SCROLL ZOOM · RIGHT-DRAG PAN';
+          cameraHint.textContent=sprayMode?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT':orbitCameraHint;
           renderer.domElement.focus({preventScroll:true});
         }else{
           controls.enabled=false;cameraHint.textContent=sprayMode?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT':'FOLLOWING ALIEN · SWITCH MODES ANYTIME';
@@ -7577,6 +7581,12 @@
     });
     document.addEventListener('keydown',event=>{
       if(document.querySelector('#blipDialog').open)return;
+      if(cameraMode==='orbit'&&document.pointerLockElement===renderer.domElement&&
+        (event.code==='Tab'||event.code==='Escape')){
+        if(event.code==='Tab')event.preventDefault();
+        if(!event.repeat)exitWalkPointerLock();
+        return;
+      }
       if(cameraMode==='walk'&&event.code==='Tab'){
         event.preventDefault();
         if(event.repeat)return;
@@ -7613,6 +7623,7 @@
       sprayModeToggle.setAttribute('aria-pressed',String(sprayMode));
       sprayModeToggle.classList.toggle('active',sprayMode);sprayTools.classList.toggle('active',sprayMode);
       document.body.classList.toggle('spray-mode',sprayMode);
+      if(sprayMode&&cameraMode==='orbit')exitWalkPointerLock();
       controls.enabled=cameraMode==='orbit'&&!sprayMode;
     });
     window.addEventListener('blur',()=>{
@@ -7627,7 +7638,8 @@
       }
       if(cameraMode==='walk')return;
       const rect=renderer.domElement.getBoundingClientRect();
-      shopClickPointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
+      const locked=document.pointerLockElement===renderer.domElement;
+      shopClickPointer.set(locked?0:(event.clientX-rect.left)/rect.width*2-1,locked?0:-(event.clientY-rect.top)/rect.height*2+1);
       shopClickRaycaster.setFromCamera(shopClickPointer,camera);
       const hits=shopClickRaycaster.intersectObjects(collisionMeshes,false);
       if(hits[0]?.object===shopFrontMesh){
@@ -7684,10 +7696,20 @@
       camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
     });
     document.addEventListener('mousemove',event=>{
-      if(cameraMode!=='walk'||document.pointerLockElement!==renderer.domElement)return;
-      walkYaw-=event.movementX*.003;walkPitch-=event.movementY*.003;
-      walkPitch=THREE.MathUtils.clamp(walkPitch,-Math.PI/2+.02,Math.PI/2-.02);
-      camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+      if(document.pointerLockElement!==renderer.domElement)return;
+      if(cameraMode==='walk'){
+        walkYaw-=event.movementX*.003;walkPitch-=event.movementY*.003;
+        walkPitch=THREE.MathUtils.clamp(walkPitch,-Math.PI/2+.02,Math.PI/2-.02);
+        camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+      }else if(cameraMode==='orbit'&&!sprayMode){
+        const distance=camera.position.distanceTo(controls.target);
+        orbitLookEuler.setFromQuaternion(camera.quaternion,'YXZ');
+        orbitLookEuler.y-=event.movementX*.003;
+        orbitLookEuler.x=THREE.MathUtils.clamp(orbitLookEuler.x-event.movementY*.003,-Math.PI/2+.02,Math.PI/2-.02);
+        orbitLookDirection.set(0,0,-1).applyEuler(orbitLookEuler);
+        controls.target.copy(camera.position).addScaledVector(orbitLookDirection,distance);
+        controls.update();
+      }
     });
     function stopWalkLook(event){
       if(!draggingWalkLook)return;
@@ -8590,16 +8612,20 @@
     const boomboxPointer=new THREE.Vector2(),boomboxRaycaster=new THREE.Raycaster();
     const ufoPointer=new THREE.Vector2(),ufoRaycaster=new THREE.Raycaster();
     renderer.domElement.addEventListener('pointerdown',event=>{
-      if(event.button!==0||!ufoLoaded)return;
+      if(sprayMode||event.button!==0||!ufoLoaded)return;
       const rect=renderer.domElement.getBoundingClientRect();
-      ufoPointer.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+      const locked=document.pointerLockElement===renderer.domElement;
+      ufoPointer.set(locked?0:((event.clientX-rect.left)/rect.width)*2-1,locked?0:-((event.clientY-rect.top)/rect.height)*2+1);
       ufoRaycaster.setFromCamera(ufoPointer,camera);
-      if(ufoRaycaster.intersectObject(ufoModelSlot,true).length)openSignalTuner();
-    });
+      if(ufoRaycaster.intersectObject(ufoModelSlot,true).length){
+        event.preventDefault();event.stopImmediatePropagation();openSignalTuner();
+      }
+    },{capture:true});
     renderer.domElement.addEventListener('pointerdown',event=>{
-      if(event.button!==0)return;
+      if(sprayMode||event.button!==0)return;
       const rect=renderer.domElement.getBoundingClientRect();
-      boomboxPointer.set(((event.clientX-rect.left)/rect.width)*2-1,-((event.clientY-rect.top)/rect.height)*2+1);
+      const locked=document.pointerLockElement===renderer.domElement;
+      boomboxPointer.set(locked?0:((event.clientX-rect.left)/rect.width)*2-1,locked?0:-((event.clientY-rect.top)/rect.height)*2+1);
       boomboxRaycaster.setFromCamera(boomboxPointer,camera);
       if(boomboxRaycaster.intersectObject(boombox,true).length){
         if(draggingWalkLook){
@@ -8608,6 +8634,24 @@
         }
         event.preventDefault();event.stopImmediatePropagation();toggleBoomboxAudio();
       }
+    },{capture:true});
+    renderer.domElement.addEventListener('pointerdown',event=>{
+      if(cameraMode!=='orbit'||sprayMode||event.button!==0||event.pointerType!=='mouse')return;
+      event.preventDefault();event.stopImmediatePropagation();
+      if(document.pointerLockElement===renderer.domElement)return;
+      if(typeof renderer.domElement.requestPointerLock!=='function'){
+        showToast('MOUSE LOOK IS NOT SUPPORTED BY THIS BROWSER');return;
+      }
+      renderer.domElement.focus({preventScroll:true});
+      try{
+        const request=renderer.domElement.requestPointerLock();
+        if(request&&typeof request.catch==='function')request.catch(error=>console.warn('Mouse look could not be activated:',error));
+      }catch(error){
+        console.warn('Mouse look could not be activated:',error);showToast('MOUSE LOOK COULD NOT BE ACTIVATED');
+      }
+    },{capture:true});
+    document.addEventListener('pointerlockerror',()=>{
+      if(cameraMode==='orbit')showToast('MOUSE LOOK COULD NOT BE ACTIVATED');
     });
     document.querySelector('#soundToggle').addEventListener('click',()=>{
       const menu=document.querySelector('#soundMenu');

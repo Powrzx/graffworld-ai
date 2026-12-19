@@ -74,6 +74,11 @@ The Sheffield bus stop uses a simulated 52 service, not live transit data.
 Use **WAIT AT BUS STOP** to bring it forward; otherwise it arrives periodically.
 The door hiss follows the sound and ambient-volume settings.
 
+In Orbit mode, left-click an empty part of the view to look around with the
+mouse; press Tab or Escape to release the cursor. WASD or arrow keys fly, Q/E
+move vertically, and the mouse wheel zooms. Click interactive objects directly
+to use them, or turn on the spray can to paint.
+
 Bossman's counter is on the textured shopfront: click the shop in orbit mode,
 or click while standing near its entrance in Walk Around. Opening the counter
 offers a billboard commission based on the latest successful Earth research
