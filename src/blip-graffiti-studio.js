@@ -226,6 +226,12 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], ran
   return { strokes, learnedMotif };
 }
 
+export function captureSharedGraffiti(canvas) {
+  const image = canvas.toDataURL('image/webp', 0.8);
+  if (!image.startsWith('data:image/webp;')) throw new Error('WebP canvas encoding is unavailable');
+  return image;
+}
+
 /** Paint one mark without altering the caller's canvas state or transform. */
 export function drawBlipStroke(ctx, stroke) {
   ctx.save();

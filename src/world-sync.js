@@ -1,0 +1,302 @@
+const url='https://wuwttkylumdnzghejnps.supabase.co';
+const key='sb_publishable_TmBdedkb_5UA-7Nz4kgc6Q_mMN7waHC';
+const channelName='last-stop-somewhere';
+const chunkSize=64000,maxImageLength=4000000;
+const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds','underpassAlienMemory']);
+const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox']);
+
+export function isOnlineWorld(location,fileSaveSupported=false){
+  return /^https?:$/.test(location.protocol)&&!fileSaveSupported&&
+    !/^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(location.hostname);
+}
+
+export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,
+  now=()=>Date.now(),makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
+  const id=makeId();
+  let joinedAt=null;
+  let client,channel,connected=false,hostId=null,ready=false,onlineCount=0,saveTimer=null,saving=false,dirty=false,active=true;
+  let wallQueue=Promise.resolve();
+  let activityQueue=Promise.resolve();
+  let state={walls:{},values:{}};
+  const pending=[],transfers=new Map();
+  function report(error){
+    console.error('Live world sync:',error);
+    onError(error);
+  }
+  function status(){onStatus({connected,host:connected&&hostId===id,guest:connected&&!!hostId&&hostId!==id,count:onlineCount})}
+  function isHost(){return connected&&hostId===id}
+  function isGuest(){return connected&&!!hostId&&hostId!==id}
+  async function withTimeout(promise,message){
+    let timer;
+    try{
+      return await Promise.race([promise,new Promise((_,reject)=>{
+        timer=setTimer(()=>reject(new Error(message)),10000);
+      })]);
+    }finally{clearTimer(timer)}
+  }
+  function scheduleSave(){
+    if(!isHost())return;
+    dirty=true;
+    if(saveTimer!==null||saving)return;
+    saveTimer=setTimer(()=>{saveTimer=null;void flush()},5000);
+  }
+  async function flush(){
+    if(!isHost()||!dirty||saving)return;
+    dirty=false;saving=true;
+    try{
+      const {data,error}=await withTimeout(
+        client.from('world_state').update({data:structuredClone(state),updated_at:new Date().toISOString()})
+          .eq('id','main').select('id').single(),'Shared world save timed out');
+      if(error)throw error;
+      if(data?.id!=='main')throw new Error('Shared world save was not confirmed');
+    }catch(error){dirty=true;report(error)}
+    finally{
+      saving=false;
+      if(dirty&&isHost()&&saveTimer===null)saveTimer=setTimer(()=>{saveTimer=null;void flush()},5000);
+    }
+  }
+  async function send(event,payload){
+    if(!connected)throw new Error('Live world is disconnected');
+    const result=await withTimeout(channel.send({type:'broadcast',event,payload}),'Realtime broadcast timed out');
+    if(result!=='ok')throw new Error(`Realtime broadcast failed: ${result}`);
+  }
+  function publish(event,payload){
+    void send(event,payload).catch(report);
+  }
+  function validValue(name,value){
+    if(typeof value!=='string'||value.length>200000)return false;
+    if(name==='underpassBoomboxTrack')return value.length>0&&value.length<=256;
+    try{
+      const parsed=JSON.parse(value);
+      if(name==='underpassDiary')return Array.isArray(parsed)&&parsed.length<=80&&
+        parsed.every(entry=>entry&&typeof entry.time==='string'&&entry.time.length<=50&&
+          typeof entry.text==='string'&&entry.text.length<=2048);
+      if(name==='underpassGuestbook')return Array.isArray(parsed)&&parsed.length<=40&&
+        parsed.every(entry=>entry&&typeof entry.name==='string'&&entry.name.length<=24&&
+          typeof entry.message==='string'&&entry.message.length<=100&&
+          (entry.id===undefined||typeof entry.id==='string'&&entry.id.length<=128));
+      if(name==='underpassNeeds')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        Object.values(parsed).every(Number.isFinite);
+      if(name==='underpassAlienMemory')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed);
+    }catch(error){return false}
+    return false;
+  }
+  function applyValue(name,value,remote){
+    if(!allowedValues.has(name))return;
+    if(!validValue(name,value)){report(new Error(`Invalid shared value: ${name}`));return}
+    state.values[name]=value;
+    if(remote)onValue(name,value);
+    scheduleSave();
+  }
+  function mergeGuestbook(value){
+    const entries=JSON.parse(state.values.underpassGuestbook||'[]');
+    const seen=new Set(entries.map(entry=>entry.id||JSON.stringify([entry.name,entry.message])));
+    for(const entry of JSON.parse(value)){
+      const entryId=entry.id||JSON.stringify([entry.name,entry.message]);
+      if(!seen.has(entryId)){seen.add(entryId);entries.push(entry)}
+    }
+    return JSON.stringify(entries.slice(-40));
+  }
+  function applyWall(side,image,remote){
+    if(!allowedWalls.has(side)||typeof image!=='string'||!image.startsWith('data:image/webp;')||image.length>maxImageLength)return;
+    state.walls[side]=image;
+    if(remote)onWall(side,image);
+    scheduleSave();
+  }
+  function validPose(pose){
+    const actor=value=>value&&['x','y','z','yaw'].every(key=>Number.isFinite(value[key])&&Math.abs(value[key])<10000)&&
+      (value.bubble===null||typeof value.bubble==='string'&&value.bubble.length<=2048);
+    return pose&&actor(pose.blip)&&pose.cats&&actor(pose.cats.Binx)&&actor(pose.cats.Chip);
+  }
+  async function sendWall(side,image,target=null){
+    const transfer=makeId(),total=Math.ceil(image.length/chunkSize);
+    for(let part=0;part<total;part++){
+      await send('wall',{sender:id,target,transfer,side,part,total,data:image.slice(part*chunkSize,(part+1)*chunkSize)});
+    }
+  }
+  function queueWall(side,image,target=null){
+    wallQueue=wallQueue.then(()=>sendWall(side,image,target)).catch(report);
+  }
+  function broadcastState(target=null){
+    for(const [name,value] of Object.entries(state.values)){
+      if(allowedValues.has(name))publish('value',{sender:id,target,name,value});
+    }
+    for(const [side,image] of Object.entries(state.walls)){
+      if(allowedWalls.has(side))queueWall(side,image,target);
+    }
+  }
+  function receive(event,payload){
+    if(!payload||payload.sender===id||payload.target&&payload.target!==id)return;
+    if(!ready){pending.push([event,payload]);return}
+    if(event==='guestbook-add'){
+      if(!isHost())return;
+      const incoming=JSON.stringify([payload.entry]);
+      if(!validValue('underpassGuestbook',incoming)){report(new Error('Invalid shared guestbook entry'));return}
+      const value=mergeGuestbook(incoming);
+      applyValue('underpassGuestbook',value,true);
+      publish('value',{sender:id,name:'underpassGuestbook',value});
+    }else if(event==='value'){
+      if(!isHost()&&payload.sender!==hostId)return;
+      if(!allowedValues.has(payload.name)||!validValue(payload.name,payload.value)){
+        report(new Error('Invalid shared value'));return;
+      }
+      applyValue(payload.name,payload.value,true);
+      if(isHost()&&payload.sender!==id)publish('value',{sender:id,name:payload.name,value:payload.value});
+    }
+    else if(event==='pose'){
+      if(payload.sender===hostId){
+        if(validPose(payload.pose))onPose(payload.pose);
+        else report(new Error('Invalid shared character state'));
+      }
+    }else if(event==='sync-request'){
+      if(isHost())broadcastState(payload.sender);
+    }else if(event==='wall'){
+      const {sender,transfer,side,part,total,data}=payload;
+      if(!isHost()&&sender!==hostId)return;
+      if(typeof sender!=='string'||typeof transfer!=='string'||!allowedWalls.has(side)||
+        !Number.isInteger(total)||total<1||total>Math.ceil(maxImageLength/chunkSize)||
+        !Number.isInteger(part)||part<0||part>=total||typeof data!=='string'||data.length>chunkSize)return;
+      const transferKey=`${sender}:${transfer}`;
+      let item=transfers.get(transferKey);
+      if(!item){
+        if(transfers.size>=32){report(new Error('Too many incomplete wall snapshots'));return}
+        item={side,total,parts:new Array(total),count:0};
+        transfers.set(transferKey,item);
+      }
+      if(item.side!==side||item.total!==total||item.parts[part]!==undefined)return;
+      if(item.timer!==undefined)clearTimer(item.timer);
+      item.timer=setTimer(()=>{
+        transfers.delete(transferKey);report(new Error('Wall snapshot transfer timed out'));
+      },30000);
+      item.parts[part]=data;item.count++;
+      if(item.count===total){
+        clearTimer(item.timer);transfers.delete(transferKey);
+        const image=item.parts.join('');
+        if(!image.startsWith('data:image/webp;')||image.length>maxImageLength){
+          report(new Error('Invalid shared wall snapshot'));return;
+        }
+        applyWall(side,image,true);
+        if(isHost()&&sender!==id)queueWall(side,image);
+      }
+    }
+  }
+  function elect(){
+    const peers=Object.values(channel.presenceState()).flat().filter(peer=>
+      peer&&typeof peer.id==='string'&&Number.isFinite(peer.joinedAt));
+    peers.sort((a,b)=>a.joinedAt-b.joinedAt||a.id.localeCompare(b.id));
+    const previous=hostId;hostId=peers[0]?.id||null;onlineCount=peers.length;status();
+    if(isHost()&&previous!==id){
+      scheduleSave();
+      if(ready)broadcastState();
+    }
+  }
+  async function start(){
+    client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:true}}});
+    for(const event of ['value','guestbook-add','wall','pose','sync-request']){
+      channel.on('broadcast',{event},({payload})=>receive(event,payload));
+    }
+    channel.on('presence',{event:'sync'},elect);
+    try{
+      await new Promise((resolve,reject)=>{
+        const timer=setTimer(()=>reject(new Error('Realtime connection timed out')),10000);
+        channel.subscribe(async stateName=>{
+          if(stateName==='SUBSCRIBED'){
+            clearTimer(timer);connected=true;status();
+            if(ready&&active){
+              try{
+                joinedAt=now();
+                const tracked=await withTimeout(channel.track({id,joinedAt}),'Realtime presence timed out');
+                if(tracked!=='ok')throw new Error(`Realtime presence failed: ${tracked}`);
+                publish('sync-request',{sender:id});
+              }catch(error){report(error)}
+            }else if(!ready)resolve();
+          }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(stateName)){
+            clearTimer(timer);connected=false;hostId=null;status();
+            const error=new Error(`Realtime channel ${stateName.toLowerCase()}`);
+            if(!ready)reject(error);else report(error);
+          }
+        });
+      });
+      const {data,error}=await withTimeout(client.from('world_state').select('data').eq('id','main').single(),
+        'Shared world load timed out');
+      if(error)throw error;
+      if(!data||!data.data||typeof data.data!=='object'||Array.isArray(data.data))throw new Error('Invalid shared world row');
+      const values=data.data.values??{},walls=data.data.walls??{};
+      if(typeof values!=='object'||Array.isArray(values)||typeof walls!=='object'||Array.isArray(walls)){
+        throw new Error('Invalid shared world data');
+      }
+      if(Object.hasOwn(values,'underpassGeminiKey'))throw new Error('Shared world contains a private key');
+      state={...data.data,walls:{...walls},values:{...values}};
+      for(const [name,value] of Object.entries(values)){
+        if(allowedValues.has(name)&&!validValue(name,value))throw new Error(`Invalid saved shared value: ${name}`);
+      }
+      for(const [side,image] of Object.entries(walls)){
+        if(allowedWalls.has(side)&&(typeof image!=='string'||!image.startsWith('data:image/webp;')||image.length>maxImageLength)){
+          throw new Error(`Invalid saved wall snapshot: ${side}`);
+        }
+      }
+      joinedAt=now();
+      const tracked=await withTimeout(channel.track({id,joinedAt}),'Realtime presence timed out');
+      if(tracked!=='ok')throw new Error(`Realtime presence failed: ${tracked}`);
+      return {
+        walls:Object.fromEntries(Object.entries(state.walls).filter(([side])=>allowedWalls.has(side))),
+        values:Object.fromEntries(Object.entries(state.values).filter(([name])=>allowedValues.has(name)))
+      };
+    }catch(error){
+      connected=false;hostId=null;status();
+      if(channel)await client.removeChannel(channel);
+      throw error;
+    }
+  }
+  function activate(){
+    ready=true;
+    for(const [event,payload] of pending.splice(0))receive(event,payload);
+    publish('sync-request',{sender:id});
+  }
+  function setValue(name,value){
+    if(!connected||!allowedValues.has(name))return;
+    if((name==='underpassNeeds'||name==='underpassAlienMemory')&&!isHost())return;
+    if(!validValue(name,value)){report(new Error(`Invalid shared value: ${name}`));return}
+    if(name==='underpassGuestbook'&&isGuest()){
+      const entries=JSON.parse(value);
+      if(!entries.length){report(new Error('Cannot submit an empty guestbook entry'));return}
+      applyValue(name,value,false);
+      publish('guestbook-add',{sender:id,entry:entries[entries.length-1]});
+      return;
+    }
+    applyValue(name,value,false);publish('value',{sender:id,name,value});
+  }
+  function setWall(side,image){
+    if(!connected)return;
+    if(!allowedWalls.has(side)||typeof image!=='string'||!image.startsWith('data:image/webp;')||image.length>maxImageLength){
+      report(new Error('Wall snapshot is invalid or too large to synchronize'));return;
+    }
+    applyWall(side,image,false);
+    queueWall(side,image);
+  }
+  function sendPose(pose){if(isHost())publish('pose',{sender:id,pose})}
+  function setActive(next){
+    if(active===next)return activityQueue;
+    active=next;
+    activityQueue=activityQueue.then(async()=>{
+      if(!connected)return;
+      if(!next){
+        if(isHost()&&dirty){
+          if(saveTimer!==null){clearTimer(saveTimer);saveTimer=null}
+          await flush();
+        }
+        const result=await withTimeout(channel.untrack(),'Realtime presence timed out');
+        if(result!=='ok')throw new Error(`Realtime presence failed: ${result}`);
+      }else{
+        joinedAt=now();
+        const result=await withTimeout(channel.track({id,joinedAt}),'Realtime presence timed out');
+        if(result!=='ok')throw new Error(`Realtime presence failed: ${result}`);
+        publish('sync-request',{sender:id});
+      }
+    }).catch(report);
+    return activityQueue;
+  }
+  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,createEntryId:makeId};
+}

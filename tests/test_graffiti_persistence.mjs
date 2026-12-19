@@ -36,15 +36,17 @@ function harness(hostname,loadData){
   return context;
 }
 
-test('startup removes only this app’s old browser keys',()=>{
-  const first=source.indexOf('    try{\n      const browserStorage=window.localStorage;');
+test('local startup removes only this app’s old browser keys; online startup does not access storage',()=>{
+  const first=source.indexOf('    if(!isOnlineWorld(location)){');
   const last=source.indexOf('\n    let fileSaveAvailable=',first);
   assert.ok(first>=0&&last>first);
   const values=new Map([['underpassNeeds','old'],['underpassGraffiti:east','old'],['anotherApp','keep']]);
   const storage={get length(){return values.size},key:index=>[...values.keys()][index],
     removeItem:key=>values.delete(key)};
-  runInNewContext(source.slice(first,last),{window:{localStorage:storage},console});
+  runInNewContext(source.slice(first,last),{window:{localStorage:storage},location:{},isOnlineWorld:()=>false,console});
   assert.deepEqual([...values.keys()],['anotherApp']);
+  const window={get localStorage(){throw new Error('Online mode accessed localStorage')}};
+  runInNewContext(source.slice(first,last),{window,location:{},isOnlineWorld:()=>true,console});
 });
 
 test('GitHub Pages skips file API and does not read old browser graffiti',async()=>{

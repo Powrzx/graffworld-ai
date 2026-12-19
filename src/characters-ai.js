@@ -216,6 +216,18 @@ export function createPlayerPlacement({THREE,staticWalkableMeshes,collisionMeshe
   return {find,findClearView};
 }
 
+export function interpolateWorldActor(actor,pose,dt){
+  if(!actor||!pose||!Number.isFinite(dt)||dt<0||
+    !['x','y','z','yaw'].every(key=>Number.isFinite(pose[key])))return false;
+  const blend=1-Math.exp(-12*dt);
+  actor.position.x+=(pose.x-actor.position.x)*blend;
+  actor.position.y+=(pose.y-actor.position.y)*blend;
+  actor.position.z+=(pose.z-actor.position.z)*blend;
+  const angle=Math.atan2(Math.sin(pose.yaw-actor.rotation.y),Math.cos(pose.yaw-actor.rotation.y));
+  actor.rotation.y+=angle*blend;
+  return true;
+}
+
 export function createNoveltyEngine(){
   const memories=new Map();
   const vibes=[

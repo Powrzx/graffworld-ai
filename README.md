@@ -37,11 +37,34 @@ in the audio folder automatically on refresh. `python server.py --export-tracks`
 lists every local MP3, including ignored files: do not commit its output unless
 the corresponding audio is actually included and you have distribution rights.
 
-The app removes its old `underpass` browser-storage keys at startup and keeps
-all session state in memory. On static hosting, progress is lost on reload.
 Run `python server.py` and open its HTTP URL for file saves in `saves/` and
-live track scanning. A Gemini API key is kept only in memory and is never
-included in file saves.
+live track scanning. Local mode keeps its existing file saves and does not
+join the live world. Direct `file:` sessions remain in memory. Local startup
+removes the app's old `underpass` browser-storage keys.
+
+Public HTTP hosting connects to the `last-stop-somewhere` Supabase Realtime
+channel and loads `world_state` row `main` (`id text`, `data jsonb`,
+`updated_at timestamptz`). The row must exist, allow public select/update via
+RLS, and have public Realtime Presence and Broadcast enabled. The earliest
+visible tab hosts character AI; guests follow its updates, and another tab
+takes over when the host leaves or is hidden. Election uses client timestamps,
+so incorrect device clocks can affect host selection. Wall images, diary entries, guestbook entries,
+and track selection are shared. The host saves changes approximately every
+five seconds. No browser localStorage is used in online mode; the Supabase
+client has session persistence disabled. If the connection fails, the HUD
+reports offline and changes in that session are not saved to Supabase.
+
+Wall sync uses lossy WebP snapshots (up to 4 million data-URL characters).
+Concurrent edits to the same wall use the host's completion order: a later
+snapshot replaces the earlier whole wall, rather than merging strokes.
+Realtime messages and database storage are subject to Supabase quotas and
+network availability. Without a server-enforced lease, overlapping host saves
+during a handoff can overwrite newer state. The public publishable key and anonymous policies allow
+any visitor to modify shared data or impersonate a host; they do not prevent
+vandalism. Shared messages and guestbook names are visible to visitors.
+Music can play on another device only if that device has the selected track
+available and audio has been enabled there. A Gemini API key is kept only in
+memory and is never included in file saves or shared world state.
 Server backups are written to `backups/server/`; existing `saves/backups/`
 directories are moved to a separate `backups/legacy*` directory on startup.
 The stop launcher is in the root; generated PC/phone links are in `tools/`.

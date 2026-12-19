@@ -1,3 +1,10 @@
+export function parseGuestbook(value){
+  const entries=JSON.parse(value||'[]');
+  if(!Array.isArray(entries))throw new TypeError('Invalid guestbook');
+  return entries.filter(entry=>entry&&typeof entry.name==='string'&&entry.name.length<=24&&
+    typeof entry.message==='string'&&entry.message.length<=100).slice(-40);
+}
+
 export function createWorldZoneRegistry(THREE){
   const zones=new Map(),discovered=new WeakSet();
   function register({id,label,tags,position,radius=8}){

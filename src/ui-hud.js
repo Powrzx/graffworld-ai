@@ -210,6 +210,13 @@ export function createDiary({worldStore,diaryList,diaryCount,getAlienIdentity}){
     if(savedLogs.length>80)savedLogs.splice(0,savedLogs.length-80);
     worldStore.setItem('underpassDiary',JSON.stringify(savedLogs));renderLogs();
   }
+  function replaceLogs(value){
+    const entries=JSON.parse(value);
+    if(!Array.isArray(entries)||!entries.every(entry=>entry&&typeof entry.time==='string'&&typeof entry.text==='string')){
+      throw new TypeError('Invalid shared diary');
+    }
+    savedLogs.splice(0,savedLogs.length,...entries.slice(-80));renderLogs();
+  }
   renderLogs();
-  return {savedLogs,log};
+  return {savedLogs,log,replaceLogs};
 }
