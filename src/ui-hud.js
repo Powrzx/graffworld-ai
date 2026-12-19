@@ -1,3 +1,41 @@
+export function createLocationSubtitle({element,worldZones,tunnelBounds,moundBounds,landmarks=[]}){
+  const labels={skatepark:'DIY SKATEPARK',chippy:'LATE-NIGHT CHIPPY',shop:"BOSSMAN'S 24/7",
+    billboard:'THE BILLBOARD',ufo:'CRASH SITE',trees:'CRASH SITE'};
+  let location='THE CUT-THROUGH',phase='DUSK',nextUpdate=0;
+  function render(){
+    const text=`${location} · ${phase}`;
+    if(element.textContent!==text)element.textContent=text;
+  }
+  function distanceToBounds(position,bounds){
+    return Math.hypot(Math.max(bounds.min.x-position.x,0,position.x-bounds.max.x),
+      Math.max(bounds.min.z-position.z,0,position.z-bounds.max.z));
+  }
+  function update({time,mode,cameraPosition,focusPosition,eyeHeight}){
+    if(time<nextUpdate)return;
+    nextUpdate=time+.25;
+    const source=mode==='follow'?focusPosition:cameraPosition;
+    const position={x:source.x,y:source.y-eyeHeight,z:source.z};
+    let bestDistance=Infinity,next='THE CUT-THROUGH';
+    function consider(label,distance,radius){
+      if(distance<=radius&&distance<bestDistance){bestDistance=distance;next=label}
+    }
+    const hasTunnel=!tunnelBounds.isEmpty(),hasMound=!moundBounds.isEmpty();
+    const tunnelDistance=hasTunnel?distanceToBounds(position,tunnelBounds):Infinity;
+    if(hasMound&&distanceToBounds(position,moundBounds)===0&&position.y>=1.2&&
+      (tunnelDistance>1.5||position.y>=tunnelBounds.max.y-.5)){
+      consider('THE MOUND',0,0);
+    }
+    if(hasTunnel&&position.y<tunnelBounds.max.y-.5)consider('THE UNDERPASS',tunnelDistance,2);
+    for(const zone of [...worldZones.all(),...landmarks]){
+      const label=Object.hasOwn(labels,zone.id)?labels[zone.id]:null,center=label&&zone.position();
+      if(center)consider(label,Math.hypot(center.x-position.x,center.z-position.z),zone.radius);
+    }
+    location=next;render();
+  }
+  function setPhase(value){phase=value;render()}
+  return{update,setPhase};
+}
+
 export function createControlsGuide({canvas}){
   const button=document.querySelector('#controlsHelpButton'),panel=document.querySelector('#controlsHelpPanel');
   const banner=document.querySelector('#welcomeControls'),message=document.querySelector('#welcomeControlsText');

@@ -123,6 +123,8 @@ Each page load starts at a randomly selected safe estate viewpoint facing
 clear space. Switching to Walk Around drops you onto clear ground beneath the
 current camera while keeping your horizontal facing. If there is no safe ground
 nearby, the camera stays in its current mode.
+The top-left subtitle follows your current area in Walk or Orbit mode and
+continues to show the time of day.
 
 Press **P** to enter Photo Mode and use the shutter to save a high-resolution
 PNG card to the Scrapbook. **SAVE PNG** downloads the card, including its

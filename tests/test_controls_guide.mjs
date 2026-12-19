@@ -3,7 +3,70 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
-const {createControlsGuide}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
+const {createControlsGuide,createLocationSubtitle}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
+
+function locationSetup(){
+  const zones=[
+    ['shop',40,0,9],['skatepark',70,0,12],['chippy',100,0,9],
+    ['billboard',130,0,10],['ufo',160,0,8],['trees',168,0,12],['bus',200,0,7]
+  ].map(([id,x,z,radius])=>({id,radius,position:()=>({x,y:0,z})}));
+  const bounds=(min,max)=>({min,max,isEmpty:()=>false});
+  const tunnel=bounds({x:-3.24,z:-18},{x:3.24,y:4.36,z:18});
+  const mound=bounds({x:-10.8,z:-18},{x:10.8,y:5.36,z:18});
+  const landmarks=[
+    {id:'skatepark',radius:8,position:()=>({x:85,z:0})},
+    {id:'shop',radius:6,position:()=>({x:80,z:0})},
+    {id:'billboard',radius:12,position:()=>({x:138,z:0})}
+  ];
+  let text='',writes=0,time=0;
+  const element={get textContent(){return text},set textContent(value){text=value;writes++}};
+  const subtitle=createLocationSubtitle({element,worldZones:{all:()=>zones},
+    tunnelBounds:tunnel,moundBounds:mound,landmarks});
+  function move(x,z,y=1.1,mode='walk',focusPosition={x:999,y:1.1,z:999}){
+    time+=.3;subtitle.update({time,mode,cameraPosition:{x,y,z},focusPosition,eyeHeight:1.1});
+  }
+  return{subtitle,move,element,writes:()=>writes};
+}
+
+test('location subtitle identifies zone anchors, entrances, landmarks and the fallback',()=>{
+  const s=locationSetup();
+  for(const [x,z,y,label] of [
+    [0,0,1.1,'THE UNDERPASS'],[0,19,1.1,'THE UNDERPASS'],
+    [0,0,6.46,'THE MOUND'],[8,0,3.1,'THE MOUND'],
+    [40,0,1.1,"BOSSMAN'S 24/7"],[70,0,1.1,'DIY SKATEPARK'],
+    [85,0,1.1,'DIY SKATEPARK'],[100,0,1.1,'LATE-NIGHT CHIPPY'],
+    [138,0,12,'THE BILLBOARD'],[160,0,1.1,'CRASH SITE'],
+    [168,0,1.1,'CRASH SITE'],[200,0,1.1,'THE CUT-THROUGH']
+  ]){
+    s.move(x,z,y);
+    assert.equal(s.element.textContent,`${label} · DUSK`);
+  }
+});
+
+test('location subtitle picks the nearest zone and uses the active camera position',()=>{
+  const s=locationSetup();
+  s.move(78,0);
+  assert.equal(s.element.textContent,"BOSSMAN'S 24/7 · DUSK");
+  s.move(96,0,1.1,'walk',{x:40,y:1.1,z:0});
+  assert.equal(s.element.textContent,'LATE-NIGHT CHIPPY · DUSK');
+  s.move(40,0,1.1,'orbit',{x:100,y:1.1,z:0});
+  assert.equal(s.element.textContent,"BOSSMAN'S 24/7 · DUSK");
+  s.move(40,0,1.1,'follow',{x:100,y:1.1,z:0});
+  assert.equal(s.element.textContent,'LATE-NIGHT CHIPPY · DUSK');
+});
+
+test('location checks are throttled and the DOM changes only for a new zone or phase',()=>{
+  const s=locationSetup();
+  s.move(40,0);assert.equal(s.writes(),1);
+  s.subtitle.update({time:.4,mode:'walk',cameraPosition:{x:100,y:1.1,z:0},eyeHeight:1.1});
+  assert.equal(s.writes(),1);
+  s.subtitle.setPhase('RETRO NIGHT');
+  assert.equal(s.element.textContent,"BOSSMAN'S 24/7 · RETRO NIGHT");
+  s.subtitle.setPhase('RETRO NIGHT');assert.equal(s.writes(),2);
+  s.move(40,0);assert.equal(s.writes(),2);
+  s.move(100,0);assert.equal(s.element.textContent,'LATE-NIGHT CHIPPY · RETRO NIGHT');
+  assert.equal(s.writes(),3);
+});
 
 class Target{
   constructor(){this.listeners=new Map();this.attributes={};this.hidden=false;this.children=[];this.focused=false}

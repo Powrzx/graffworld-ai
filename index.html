@@ -613,7 +613,7 @@
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti } from './src/blip-graffiti-studio.js';
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor } from './src/characters-ai.js';
-    import { createScrapbook,createDiary,createControlsGuide } from './src/ui-hud.js';
+    import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,parseGuestbook } from './src/poi-interactions.js';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
@@ -1052,6 +1052,7 @@
     const timeOfDayButton=document.querySelector('#timeOfDayToggle'),sceneClock=document.querySelector('#sceneClock');
     const syncClockToggle=document.querySelector('#syncClockToggle');
     const environmentSubtitle=document.querySelector('#environmentSubtitle');
+    let locationSubtitle=null;
     let displayedClockMinute=-1,displayedClockSync=null;
     function updateClockDisplay(){
       const title=syncRealClock?'Synchronized with the local PC clock':'Accelerated neighborhood clock';
@@ -1076,7 +1077,7 @@
       timeOfDayButton.title=`Time of day: ${description} · click to change`;
       timeOfDayButton.setAttribute('aria-label',`Time of day: ${description}`);
       timeOfDayButton.classList.toggle('active',timeOfDayMode!=='auto');
-      environmentSubtitle.textContent=`THE CUT-THROUGH · ${phaseName}`;
+      locationSubtitle?.setPhase(phaseName);
       lastTimeModeUI=timeOfDayMode;lastTimePhaseUI=phaseName;
     }
     function applyHudTheme(phaseName){
@@ -1161,7 +1162,7 @@
     let environmentLoaded=false,alienModelLoaded=false,alienModel=null,navigationReady=false,stylizedTrees=null;
     let gravityLeak=null;
     let entrancePortalObject=null,shelterRoofObject=null;
-    const shelterRoofBounds=new THREE.Box3();
+    const shelterRoofBounds=new THREE.Box3(),tunnelZoneBounds=new THREE.Box3(),moundZoneBounds=new THREE.Box3();
     const sceneObjectNames=[];
     function prepareBlueLedSource(object){
       if(!object)return;
@@ -2228,6 +2229,16 @@
       position:()=>environmentLoaded?targetAnchors.ufoCrash.position:null,radius:8});
     worldZones.register({id:'bus',label:'Bus Shelter',tags:['shade'],
       position:()=>busStop?targetAnchors.busStop.position:null,radius:7});
+    locationSubtitle=createLocationSubtitle({element:environmentSubtitle,worldZones,tunnelBounds:tunnelZoneBounds,
+      moundBounds:moundZoneBounds,landmarks:[
+        {id:'skatepark',radius:8,position:()=>halfpipe?.center},
+        {id:'skatepark',radius:8,position:()=>skateLedge?.ledge.position},
+        {id:'skatepark',radius:8,position:()=>skateArea?.funboxCenter},
+        {id:'skatepark',radius:8,position:()=>skateArea?.railCenter},
+        {id:'billboard',radius:12,position:()=>billboardScreenReady?billboardScreenCenter:null},
+        {id:'ufo',radius:14,position:()=>environmentLoaded?ufoCrashCenter:null}
+      ]});
+    locationSubtitle.setPhase(lastTimePhaseUI||'DUSK');
     function updateShopAnchorGround(){
       if(!shopFrontMesh)return;
       const bounds=new THREE.Box3().setFromObject(shopFrontMesh),center=bounds.getCenter(new THREE.Vector3());
@@ -4933,6 +4944,12 @@
       const tunnelFloor=findSceneObject(model,'Tunnel floor');
       if(!tunnelRoof||!tunnelFloor)throw new Error('Tunnel roof or floor missing from environment');
       const tunnelBounds=new THREE.Box3().setFromObject(tunnelRoof).union(new THREE.Box3().setFromObject(tunnelFloor));
+      tunnelZoneBounds.copy(tunnelBounds);
+      moundZoneBounds.makeEmpty();
+      for(const name of ['Grass cap | flat over tunnel roof','Grass bank | left slope','Grass bank | right slope']){
+        const part=findSceneObject(model,name);
+        if(part)moundZoneBounds.expandByObject(part);
+      }
       tunnelWorldHeight=tunnelBounds.max.y-tunnelBounds.min.y;
       blipTargetHeight=1.15;
       catTargetHeight=.42;
@@ -9504,6 +9521,7 @@
       }else{
         updateOrbitCamera(dt);
       }
+      locationSubtitle.update({time,mode:cameraMode,cameraPosition:camera.position,focusPosition:controls.target,eyeHeight:walkEyeHeight});
       if(rain.visible)updateRainParticles(dt,time);
       updateAmbientSoundscape(false,dt);
       updateCourtyardFootball(dt,time,isWalking);
