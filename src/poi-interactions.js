@@ -289,10 +289,11 @@ export function createSkatepark({THREE,world,renderer,findSceneObject,findWalkab
       if(fallen)prop.rotation.z=Math.PI/2;
       const base=new THREE.Mesh(new THREE.BoxGeometry(.46,.055,.46),orange);base.position.y=.0275;prop.add(base);
       const body=new THREE.Mesh(new THREE.CylinderGeometry(.045,.2,.48,8),orange);body.position.y=.29;prop.add(body);
-      const band=new THREE.Mesh(new THREE.CylinderGeometry(.095,.135,.12,8),white);band.position.y=.31;prop.add(band);
+      const band=new THREE.Mesh(new THREE.CylinderGeometry(.115,.155,.12,8),white);band.position.y=.31;prop.add(band);
       world.add(prop);
+      return prop;
     };
-    cone(x-1.6,z+2.7,false);cone(railX+1.1,z-2.8,true);
+    const cones=[cone(x-1.6,z+2.7,false),cone(railX+1.1,z-2.8,true)];
     const crates=new THREE.Group();crates.name='Stacked skate spot crates';crates.position.set(crateX,ground,crateZ);
     for(let i=0;i<2;i++){
       const crate=new THREE.Mesh(new THREE.BoxGeometry(.62,.28,.62),crateMaterial);
@@ -347,7 +348,7 @@ export function createSkatepark({THREE,world,renderer,findSceneObject,findWalkab
     const sparkMaterial=new THREE.MeshBasicMaterial({color:'#ffd27a'});
     for(let i=0;i<9;i++)sparks.add(new THREE.Mesh(new THREE.IcosahedronGeometry(.025+(i%3)*.008,0),sparkMaterial));
     world.add(sparks);
-    skateArea={funbox,panels,rail,lamp,spotlight,fillLight,glow,sparks,groundY:ground,
+    skateArea={funbox,panels,rail,lamp,spotlight,fillLight,glow,sparks,cones,groundY:ground,
       funboxCenter:new THREE.Vector3(x,ground,z),railCenter:new THREE.Vector3(railX,ground,z),
       graffitiApproach:new THREE.Vector3(x+1.8,ground,z),
       crateLookout:new THREE.Vector3(crateX,ground+.56,crateZ),

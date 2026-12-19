@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
@@ -126,9 +127,9 @@ test('street props are grounded, avoid the main pavement, and register usable co
   collision.registerGroundModel(ground);collision.registerGroundHeightProvider(road.groundHeight);
   const zones=createWorldZoneRegistry(THREE);
   registerWorldDressingInteractions(dressing,collision.registerCollisionModel,zones);
-  assert.deepEqual(zones.all().map(zone=>zone.id),['phone-box','vending-machine']);
-  assert.equal(collision.collisionMeshes.length,2);
-  for(const [index,target] of dressing.curiosityTargets.entries()){
+  assert.deepEqual(zones.all().map(zone=>zone.id),['phone-box','vending-machine','roadworks-cones']);
+  assert.equal(collision.collisionMeshes.length,3);
+  for(const [index,target] of dressing.curiosityTargets.slice(0,2).entries()){
     const collider=dressing.colliders[index],box=new THREE.Box3().setFromObject(collider);
     assert.ok(Math.abs(box.min.y-(.044+.08))<1e-5);
     assert.ok(road.distanceToRoad(box.getCenter(new THREE.Vector3()).x,box.getCenter(new THREE.Vector3()).z)>4.2);
@@ -168,6 +169,145 @@ test('phone and vending lights soften by day, brighten by night, and the tube fl
   dressing.update(0,Math.PI/(2*1.17),{nightBlend:1});
   assert.ok(tube.emissiveIntensity<night[0]);
   assert.ok(phoneLight.intensity<night[2]);
+});
+
+test('existing model and skatepark cones join the same pool without static collisions',()=>{
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(294,240),new THREE.MeshBasicMaterial());
+  ground.rotation.x=-Math.PI/2;ground.position.y=.044;
+  const scene=new THREE.Scene();scene.add(ground);
+  const collision=createCharacterCollision(THREE,()=>{},()=>0);
+  collision.registerGroundModel(ground);
+  const dressing=createWorldDressing(scene,{bounds,groundSurfaces:[ground],
+    unregisterCollisionModel:collision.unregisterCollisionModel,unregisterGroundModel:collision.unregisterGroundModel});
+  const model=new THREE.Group(),parent=new THREE.Group(),existing=new THREE.Group();
+  model.position.set(20,.044,12);parent.rotation.y=.4;parent.scale.setScalar(1.2);
+  existing.name='Traffic cone';existing.position.set(2,0,1);
+  const body=new THREE.Mesh(new THREE.BoxGeometry(.4,.6,.4),new THREE.MeshBasicMaterial());
+  body.position.y=.3;body.name='Cone body';existing.add(body);parent.add(existing);model.add(parent);scene.add(model);
+  model.updateMatrixWorld(true);
+  const before=new THREE.Box3().setFromObject(existing);
+  collision.registerCollisionModel(model);collision.registerGroundModel(model);
+  const [entry]=dressing.registerConesIn(model);
+  assert.equal(dressing.kickableCones.length,6);
+  assert.equal(dressing.registerConesIn(model).length,0);
+  assert.equal(dressing.registerCone(existing),entry);
+  assert.equal(collision.collisionMeshes.includes(body),false);
+  assert.equal(collision.staticWalkableMeshes.includes(body),false);
+  const after=new THREE.Box3().setFromObject(existing);
+  assert.ok(after.min.distanceTo(before.min)<1e-6&&after.max.distanceTo(before.max)<1e-6);
+  assert.ok(entry.homePosition.distanceTo(entry.pivot.position)<1e-8);
+  assert.equal(dressing.unregisterCone(existing),true);
+  assert.equal(dressing.kickableCones.length,5);
+  assert.equal(dressing.unregisterCone(existing),false);
+  assert.equal(existing.parent,scene);
+});
+
+test('consuming a cone-shaped food offering removes it from the physics pool',()=>{
+  const {dressing}=makeRoadFixture(),world=dressing.group.parent;
+  const prop=new THREE.Mesh(new THREE.BoxGeometry(.4,.6,.4),new THREE.MeshBasicMaterial());
+  prop.position.set(20,.4,20);world.add(prop);dressing.registerCone(prop);
+  const offering={id:'food-cone',group:prop,eating:true,eatStartedAt:0,eatUntil:1,originalScale:prop.scale.clone()};
+  const offerings=[offering],offeringQueue=[offering];
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=html.indexOf('    function updateEatingTreatPiles(time){');
+  const end=html.indexOf('    let cassetteTapeProp=',start);
+  assert.ok(start>=0&&end>start);
+  const context={THREE,worldDressing:dressing,world,offerings,offeringQueue,
+    collisionMeshSet:new WeakSet(),collisionMeshes:[],companions:[]};
+  runInNewContext(`${html.slice(start,end)}\nupdateEatingTreatPiles(2);`,context);
+  assert.equal(dressing.kickableCones.length,5);
+  assert.equal(prop.parent,null);
+  assert.equal(offerings.length,0);
+  assert.equal(offeringQueue.length,0);
+});
+
+test('all four moving actors kick cones, which topple, remain grounded and settle',()=>{
+  for(const name of ['player','blip','binx','chip']){
+    const {dressing}=makeRoadFixture(),cone=dressing.kickableCones[0];
+    const home=cone.homePosition.clone(),actor=new THREE.Vector3(home.x-.9,home.y,home.z);
+    dressing.update(.1,0,{nightBlend:0},{[name]:actor});
+    dressing.update(.1,.1,{nightBlend:0},{[name]:actor});
+    assert.equal(cone.active,false,`${name} kicked while stationary`);
+    actor.x=home.x-.35;
+    dressing.update(.1,.2,{nightBlend:0},{[name]:actor});
+    assert.ok(cone.velocity.length()>0,`${name} did not kick`);
+    for(let i=1;i<=100;i++)dressing.update(.05,.2+i*.05,{nightBlend:0},{[name]:actor});
+    const box=new THREE.Box3().setFromObject(cone.pivot);
+    assert.ok(Math.abs(box.min.y-.044)<1e-4,`${name} cone not grounded`);
+    assert.ok(cone.tilt>1.5,`${name} cone did not topple`);
+    assert.equal(cone.active,false,`${name} cone did not settle`);
+    assert.ok(cone.pivot.position.distanceTo(home)>.1);
+  }
+});
+
+test('roadworks cones have visible white bands and stronger kicks at higher speed',()=>{
+  const velocities=[];
+  for(const end of [-.6,-.4]){
+    const {dressing}=makeRoadFixture(),cone=dressing.kickableCones[0];
+    const home=cone.homePosition.clone(),ray=new THREE.Raycaster(
+      new THREE.Vector3(home.x+2,home.y+.31,home.z),new THREE.Vector3(-1,0,0));
+    const hit=ray.intersectObject(cone.object)[0];
+    assert.ok(hit);
+    assert.ok(hit.object.geometry.attributes.color.getY(hit.face.a)>.7);
+    const actor=new THREE.Vector3(home.x-.8,home.y,home.z);
+    dressing.update(.1,0,{nightBlend:0},{player:actor});
+    actor.x=home.x+end;dressing.update(.1,.1,{nightBlend:0},{player:actor});
+    velocities.push(cone.velocity.length());
+  }
+  assert.ok(velocities[1]>velocities[0]);
+});
+
+test('cones reset gently from map boundaries and ignore airborne actors',()=>{
+  const {dressing}=makeRoadFixture(),cone=dressing.kickableCones[0],home=cone.homePosition.clone();
+  const actor=new THREE.Vector3(home.x-.9,home.y+3,home.z);
+  dressing.update(.1,0,{nightBlend:0},{player:actor});
+  actor.x=home.x-.3;dressing.update(.1,.1,{nightBlend:0},{player:actor});
+  assert.equal(cone.active,false);
+  cone.pivot.position.x=bounds.max.x+2;
+  dressing.update(.1,.2,{nightBlend:0});
+  assert.equal(cone.resetting,true);
+  assert.ok(cone.pivot.position.x<=bounds.max.x-cone.radius);
+  assert.ok(cone.pivot.position.distanceTo(home)>1);
+  for(let i=1;i<=100;i++)dressing.update(.1,.2+i*.1,{nightBlend:0});
+  assert.equal(cone.resetting,false);
+  assert.ok(cone.pivot.position.distanceTo(home)<1e-6);
+});
+
+test('new and reset cones remain grounded across a sloping footprint',()=>{
+  const scene=new THREE.Scene();
+  const dressing=createWorldDressing(scene,{bounds,getGroundHeight:x=>x*.1});
+  const cone=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial());
+  cone.position.set(10,1.5,0);scene.add(cone);
+  const entry=dressing.registerCone(cone);
+  const assertGrounded=()=>{
+    const box=new THREE.Box3().setFromObject(cone);
+    assert.ok(Math.abs(box.min.y-box.max.x*.1)<1e-6);
+  };
+  assertGrounded();
+  entry.pivot.position.x=bounds.max.x+2;
+  for(let i=0;i<120;i++)dressing.update(.1,i*.1,{nightBlend:0});
+  assert.equal(entry.resetting,false);
+  assertGrounded();
+});
+
+test('moths respond to night while instanced litter and the barrier animate',()=>{
+  const {dressing}=makeRoadFixture(),group=dressing.group;
+  const moths=group.getObjectByName('Night moths'),litter=group.getObjectByName('Drifting litter');
+  const hazard=group.getObjectByName('Barrier hazard light').material;
+  assert.equal(litter.count,20);assert.ok(moths.count>0);
+  dressing.update(10,0,{nightBlend:0});
+  assert.equal(moths.visible,false);
+  const before=new THREE.Matrix4();litter.getMatrixAt(0,before);
+  const initialHazard=hazard.emissiveIntensity;
+  dressing.update(10,1,{nightBlend:1});
+  const after=new THREE.Matrix4();litter.getMatrixAt(0,after);
+  assert.equal(moths.visible,true);
+  assert.notDeepEqual(before.elements,after.elements);
+  assert.notEqual(hazard.emissiveIntensity,initialHazard);
+  dressing.update(10,2,{nightBlend:0});
+  assert.equal(moths.visible,false);
+  assert.equal(group.getObjectByName('Tipped shopping trolley'),undefined);
+  assert.equal(group.getObjectByName('Trolley collider'),undefined);
 });
 
 test('road paths connect the loop, bus route and all pavement destinations',()=>{
@@ -313,5 +453,5 @@ test('sky and camera provide room for the horizon from the playable boundary',()
   const maxDistance=Math.hypot(bounds.max.x-bounds.min.x+108,bounds.max.z-bounds.min.z+108,40);
   assert.ok(radius>maxDistance);
   assert.ok(far>radius);
-  assert.match(html,/worldDressing\?\.update\(dt,time,skyState\)/);
+  assert.match(html,/worldDressing\?\.update\(dt,time,skyState,\{/);
 });

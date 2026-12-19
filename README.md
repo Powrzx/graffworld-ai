@@ -8,6 +8,8 @@ and lights that respond to the time of day. Its unified road and pavement
 network follows the terrain around the central green and connects the bus stop,
 shop, flats, billboard, skatepark, and chippy. A glowing phone box near the
 flats and a drinks machine outside the shop give Blip more places to inspect.
+Roadworks cones can be kicked by the player and trio, while moths and drifting
+litter bring small movements to the estate.
 
 ## Static deployment
 

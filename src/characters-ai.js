@@ -30,11 +30,28 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
     });
   }
 
+  function unregisterCollisionModel(model){
+    model.traverse(object=>{
+      if(!collisionMeshSet.has(object))return;
+      collisionMeshSet.delete(object);
+      const index=collisionMeshes.indexOf(object);
+      if(index>=0)collisionMeshes.splice(index,1);
+    });
+  }
+
   function registerGroundModel(model){
     model.updateMatrixWorld(true);
     model.traverse(object=>{
       if(!object.isMesh||!object.geometry||!object.visible||groundMeshSet.has(object))return;
       groundMeshSet.add(object);staticWalkableMeshes.push(object);
+    });
+  }
+  function unregisterGroundModel(model){
+    model.traverse(object=>{
+      if(!groundMeshSet.has(object))return;
+      groundMeshSet.delete(object);
+      const index=staticWalkableMeshes.indexOf(object);
+      if(index>=0)staticWalkableMeshes.splice(index,1);
     });
   }
   function registerGroundHeightProvider(provider){
@@ -181,7 +198,8 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
   }
   function resetAlienSteering(){alienSteeringInitialized=false}
   return {collisionMeshes,collisionMeshSet,staticWalkableMeshes,groundMeshSet,collisionRadius,
-    registerCollisionModel,registerGroundModel,registerGroundHeightProvider,radialWallCollision,findWalkableGround,walkableHeight,
+    registerCollisionModel,unregisterCollisionModel,registerGroundModel,unregisterGroundModel,
+    registerGroundHeightProvider,radialWallCollision,findWalkableGround,walkableHeight,
     alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering};
 }
 

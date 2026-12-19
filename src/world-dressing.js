@@ -429,6 +429,222 @@ function buildVendingMachine(group,groundY,colliders,curiosityTargets,boxGeometr
   return {display,trim,light};
 }
 
+function buildAmbientMicroLife(group,road,colliders,curiosityTargets,streetlampHeads){
+  const surface=(x,z)=>road.groundAt(x,z)+(road.heightOffset(x,z)??0);
+  const invisible=new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide});
+
+  const barrierGround=Math.max(...[[9.25,-32.46],[9.25,-31.94],[11.15,-32.46],[11.15,-31.94]]
+    .map(([x,z])=>surface(x,z)));
+  const barrier=new THREE.Group();barrier.name='Roadworks barrier';barrier.position.set(10.2,barrierGround,-32.2);
+  group.add(barrier);
+  const box=new THREE.BoxGeometry(1,1,1);
+  const red=new THREE.MeshStandardMaterial({color:'#b63832',roughness:.85});
+  const white=new THREE.MeshStandardMaterial({color:'#e4ddc9',roughness:.9});
+  const steel=new THREE.MeshStandardMaterial({color:'#50585b',roughness:.8,metalness:.3});
+  const amber=new THREE.MeshStandardMaterial({color:'#ffc66d',emissive:'#ff9d22',emissiveIntensity:.2});
+  addBoxBatch(barrier,'Barrier supports',steel,[[-.85,.38,0,.09,.76,.09],[.85,.38,0,.09,.76,.09],
+    [-.85,.04,0,.38,.08,.52],[.85,.04,0,.38,.08,.52]],box);
+  addBoxBatch(barrier,'Barrier white',white,[[0,.61,0,2,.25,.1]],box);
+  const stripes=[];
+  for(let i=0;i<5;i++)stripes.push([-.8+i*.4,.61,.056,.2,.24,.015]);
+  addBoxBatch(barrier,'Barrier red stripes',red,stripes,box);
+  addBoxBatch(barrier,'Barrier hazard light',amber,[[.85,.88,0,.21,.2,.17]],box);
+  const barrierCollider=new THREE.Mesh(new THREE.BoxGeometry(2,.8,.2),invisible);
+  barrierCollider.position.y=.4;barrierCollider.name='Barrier collider';barrier.add(barrierCollider);colliders.push(barrierCollider);
+  const newCones=[],coneGeometryParts=[
+    new THREE.BoxGeometry(.46,.055,.46).translate(0,.0275,0),
+    new THREE.CylinderGeometry(.045,.2,.48,8).translate(0,.29,0),
+    new THREE.CylinderGeometry(.115,.155,.12,8).translate(0,.31,0)
+  ];
+  for(const [index,geometry] of coneGeometryParts.entries()){
+    const color=new THREE.Color(index===2?'#eee6d4':'#e87531'),count=geometry.attributes.position.count,colors=[];
+    for(let i=0;i<count;i++)colors.push(color.r,color.g,color.b);
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  }
+  const coneGeometry=mergeGeometries(coneGeometryParts);
+  coneGeometryParts.forEach(geometry=>geometry.dispose());
+  const coneMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,flatShading:true});
+  for(let i=0;i<5;i++){
+    const x=8.6+i*.8,z=-30.9+(i%2)*.35;
+    const cone=new THREE.Mesh(coneGeometry,coneMaterial);
+    cone.name='Roadworks traffic cone';cone.position.set(x,surface(x,z),z);group.add(cone);newCones.push(cone);
+  }
+  curiosityTargets.push({id:'roadworks-cones',label:'Roadworks cones',tags:['signal'],
+    position:new THREE.Vector3(13,surface(13,-30),-30),lookAt:new THREE.Vector3(10.2,surface(10.2,-32.2)+.5,-32.2),radius:2});
+
+  const horizon=group.getObjectByName('Horizon streetlights'),matrix=new THREE.Matrix4();
+  const heads=streetlampHeads.map(point=>point.clone());
+  for(const index of [8,40]){
+    horizon.getMatrixAt(index,matrix);heads.push(new THREE.Vector3().setFromMatrixPosition(matrix));
+  }
+  const mothMaterial=new THREE.MeshBasicMaterial({color:'#e6ddb5',transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});
+  const moths=new THREE.InstancedMesh(new THREE.PlaneGeometry(.14,.08),mothMaterial,heads.length*4);
+  moths.name='Night moths';moths.visible=false;group.add(moths);
+  const litterMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:false,roughness:1,side:THREE.DoubleSide});
+  const litter=new THREE.InstancedMesh(new THREE.PlaneGeometry(.18,.12),litterMaterial,20);
+  litter.name='Drifting litter';group.add(litter);
+  const anchors=[[0,21],[14,-31],[32,31],[48,-41],[71,43]];
+  const litterData=Array.from({length:20},(_,i)=>{
+    const [x,z]=anchors[i%anchors.length],radius=.55+(i%4)*.22;
+    const height=Math.max(...[[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]]
+      .map(([dx,dz])=>surface(x+dx,z+dz)));
+    litter.setColorAt(i,new THREE.Color(['#b9a77d','#d5d0bc','#7c8a58','#c1ab84'][i%4]));
+    return {x,z,height,radius,phase:i*2.4};
+  });
+  litter.instanceColor.needsUpdate=true;
+  const dummy=new THREE.Object3D();
+  function update(elapsed,glow){
+    amber.emissiveIntensity=.2+(.55+glow*.8)*(.5+.5*Math.sin(elapsed*5));
+    moths.visible=glow>.03;mothMaterial.opacity=Math.min(.85,glow);
+    if(moths.visible){
+      for(let i=0;i<moths.count;i++){
+        const head=heads[Math.floor(i/4)],phase=elapsed*(1.8+i%3*.2)+i*2.3;
+        dummy.position.set(head.x+Math.cos(phase)*(.3+(i%4)*.08),
+          head.y+.12+Math.sin(phase*1.7)*.18,head.z+Math.sin(phase)*(.3+(i%4)*.08));
+        dummy.rotation.set(0,phase,Math.sin(elapsed*18+i)*.45);dummy.scale.set(1,1,1);dummy.updateMatrix();
+        moths.setMatrixAt(i,dummy.matrix);
+      }
+      moths.instanceMatrix.needsUpdate=true;
+    }
+    litterData.forEach((item,i)=>{
+      const phase=elapsed*(.25+i%3*.06)+item.phase;
+      dummy.position.set(item.x+Math.cos(phase)*item.radius,item.height+.035+.1*(.5+.5*Math.sin(phase*2)),
+        item.z+Math.sin(phase)*item.radius);
+      dummy.rotation.set(-Math.PI/2+.18*Math.sin(phase),0,phase);dummy.scale.set(1,1,1);dummy.updateMatrix();
+      litter.setMatrixAt(i,dummy.matrix);
+    });
+    litter.instanceMatrix.needsUpdate=true;
+  }
+  return {newCones,update};
+}
+
+function createConePool(group,bounds,groundAt,unregisterCollision,unregisterGround,solidCollision){
+  const kickableCones=[],byObject=new Map(),previousActors=new Map();
+  const box=new THREE.Box3(),size=new THREE.Vector3(),center=new THREE.Vector3();
+  const axis=new THREE.Vector3(),worldRotation=new THREE.Quaternion();
+  function registerCone(object){
+    if(byObject.has(object))return byObject.get(object);
+    if(!object?.isObject3D||!object.parent)throw new TypeError('A cone must be attached to the scene');
+    object.updateWorldMatrix(true,true);box.setFromObject(object);
+    if(box.isEmpty())throw new Error(`Cone has no geometry: ${object.name}`);
+    box.getCenter(center);box.getSize(size);object.getWorldQuaternion(worldRotation);
+    const homeRotation=new THREE.Euler().setFromQuaternion(worldRotation);
+    const pivot=new THREE.Group();pivot.name='Kickable cone pivot';
+    group.add(pivot);pivot.position.copy(group.worldToLocal(new THREE.Vector3(center.x,box.min.y,center.z)));
+    pivot.updateWorldMatrix(true,false);
+    unregisterCollision(object);unregisterGround(object);
+    pivot.attach(object);pivot.updateWorldMatrix(true,true);
+    const entry={object,pivot,homePosition:pivot.position.clone(),homeRotation,
+      radius:Math.max(.12,Math.min(1,Math.max(size.x,size.z)/2)),
+      fallen:Math.abs(new THREE.Vector3(0,1,0).applyQuaternion(worldRotation).y)<.5,
+      velocity:new THREE.Vector3(),axis:new THREE.Vector3(0,0,1),tilt:0,active:false,resetting:false,nextKickAt:0};
+    if(!groundCone(entry))throw new Error(`No walkable ground beneath cone: ${object.name}`);
+    entry.homePosition.copy(pivot.position);kickableCones.push(entry);byObject.set(object,entry);return entry;
+  }
+  function registerConesIn(root){
+    const matches=[];
+    root.traverse(object=>{
+      if(!/cone/i.test(object.name)||byObject.has(object))return;
+      for(let parent=object.parent;parent&&parent!==root.parent;parent=parent.parent){
+        if(/cone/i.test(parent.name))return;
+      }
+      let hasGeometry=false;
+      object.traverse(child=>{if(child.isMesh&&child.geometry)hasGeometry=true});
+      if(hasGeometry)matches.push(object);
+    });
+    return matches.map(registerCone);
+  }
+  function unregisterCone(object){
+    const entry=byObject.get(object);if(!entry)return false;
+    group.parent.attach(object);entry.pivot.removeFromParent();
+    kickableCones.splice(kickableCones.indexOf(entry),1);byObject.delete(object);return true;
+  }
+  function groundCone(entry){
+    entry.pivot.updateWorldMatrix(true,true);box.setFromObject(entry.pivot);
+    const points=[[entry.pivot.position.x,entry.pivot.position.z],[box.min.x,box.min.z],[box.min.x,box.max.z],
+      [box.max.x,box.min.z],[box.max.x,box.max.z]];
+    let floor=null;
+    for(const [x,z] of points){
+      const height=groundAt(x,z,entry.pivot.position.y);
+      if(height!==null)floor=floor===null?height:Math.max(floor,height);
+    }
+    if(floor===null)return false;
+    entry.pivot.position.y+=floor-box.min.y;entry.pivot.updateWorldMatrix(true,true);
+    return true;
+  }
+  function update(dt,elapsed,actors){
+    const motion=[];
+    for(const [name,radius] of [['player',.45],['blip',.42],['binx',.24],['chip',.24]]){
+      const position=actors?.[name];
+      if(!position){previousActors.delete(name);continue}
+      const previous=previousActors.get(name);
+      if(previous&&dt>0){
+        const dx=position.x-previous.x,dz=position.z-previous.z,distance=Math.hypot(dx,dz);
+        if(distance>.001&&distance<3){
+          motion.push({position,previous:previous.clone(),dx,dz,distance,speed:Math.min(distance/dt,8),radius});
+        }
+      }
+      if(previous)previous.copy(position);else previousActors.set(name,position.clone());
+    }
+    for(const cone of kickableCones){
+      if(!cone.resetting&&(cone.pivot.position.x<bounds.min.x+cone.radius||
+        cone.pivot.position.x>bounds.max.x-cone.radius||cone.pivot.position.z<bounds.min.z+cone.radius||
+        cone.pivot.position.z>bounds.max.z-cone.radius)){
+        cone.pivot.position.x=THREE.MathUtils.clamp(cone.pivot.position.x,bounds.min.x+cone.radius,bounds.max.x-cone.radius);
+        cone.pivot.position.z=THREE.MathUtils.clamp(cone.pivot.position.z,bounds.min.z+cone.radius,bounds.max.z-cone.radius);
+        cone.velocity.set(0,0,0);cone.resetting=true;cone.active=true;
+      }
+      if(!cone.resetting&&elapsed>=cone.nextKickAt){
+        for(const actor of motion){
+          if(Math.abs(actor.position.y-cone.pivot.position.y)>1.1)continue;
+          const x=cone.pivot.position.x-actor.previous.x,z=cone.pivot.position.z-actor.previous.z;
+          const along=THREE.MathUtils.clamp((x*actor.dx+z*actor.dz)/(actor.distance*actor.distance),0,1);
+          let awayX=x-actor.dx*along,awayZ=z-actor.dz*along;
+          const separation=Math.hypot(awayX,awayZ);
+          if(separation>cone.radius+actor.radius)continue;
+          if(separation<.001){awayX=actor.dx/actor.distance;awayZ=actor.dz/actor.distance}
+          else{awayX/=separation;awayZ/=separation}
+          const impulse=Math.min(4,.3+actor.speed*.65);
+          cone.velocity.set(awayX*impulse,0,awayZ*impulse);
+          cone.axis.set(awayZ,0,-awayX);cone.active=true;cone.nextKickAt=elapsed+.3;break;
+        }
+      }
+      if(!cone.active)continue;
+      if(cone.resetting){
+        cone.pivot.position.lerp(cone.homePosition,1-Math.exp(-2*dt));
+        cone.tilt=THREE.MathUtils.damp(cone.tilt,0,4,dt);
+        if(Math.hypot(cone.pivot.position.x-cone.homePosition.x,cone.pivot.position.z-cone.homePosition.z)<.02&&cone.tilt<.02){
+          cone.pivot.position.copy(cone.homePosition);cone.pivot.quaternion.identity();
+          cone.velocity.set(0,0,0);cone.tilt=0;cone.active=false;cone.resetting=false;
+          cone.pivot.updateWorldMatrix(true,true);continue;
+        }
+      }else{
+        let x=cone.pivot.position.x+cone.velocity.x*dt,z=cone.pivot.position.z+cone.velocity.z*dt;
+        if(x<bounds.min.x+cone.radius||x>bounds.max.x-cone.radius||
+          z<bounds.min.z+cone.radius||z>bounds.max.z-cone.radius){
+          x=THREE.MathUtils.clamp(x,bounds.min.x+cone.radius,bounds.max.x-cone.radius);
+          z=THREE.MathUtils.clamp(z,bounds.min.z+cone.radius,bounds.max.z-cone.radius);
+          cone.resetting=true;cone.velocity.set(0,0,0);
+        }else if(solidCollision&&solidCollision(cone.pivot.position.x,cone.pivot.position.z,
+          x-cone.pivot.position.x,z-cone.pivot.position.z,cone.pivot.position.y,cone.radius)){
+          x=cone.pivot.position.x;z=cone.pivot.position.z;cone.velocity.multiplyScalar(-.2);
+        }
+        x=THREE.MathUtils.clamp(x,bounds.min.x+cone.radius,bounds.max.x-cone.radius);
+        z=THREE.MathUtils.clamp(z,bounds.min.z+cone.radius,bounds.max.z-cone.radius);
+        cone.pivot.position.x=x;cone.pivot.position.z=z;
+        cone.velocity.multiplyScalar(Math.exp(-2.2*dt));
+        cone.tilt=THREE.MathUtils.damp(cone.tilt,cone.fallen?0:Math.PI/2,7,dt);
+      }
+      cone.pivot.quaternion.setFromAxisAngle(cone.axis,cone.tilt);
+      if(!groundCone(cone)){cone.resetting=true;cone.velocity.set(0,0,0)}
+      if(!cone.resetting&&cone.velocity.lengthSq()<.0004&&(cone.fallen||Math.PI/2-cone.tilt<.01)){
+        cone.velocity.set(0,0,0);cone.active=false;
+      }
+    }
+  }
+  return {kickableCones,registerCone,registerConesIn,unregisterCone,update};
+}
+
 export function createWorldDressing(scene,options={}){
   if(!scene?.isObject3D)throw new TypeError('scene must be a Three.js Object3D');
   const bounds=options.bounds??new THREE.Box3(new THREE.Vector3(-147,0,-121),new THREE.Vector3(147,0,121));
@@ -441,15 +657,28 @@ export function createWorldDressing(scene,options={}){
   const colliders=[],comfySpots=[],curiosityTargets=[];
   const materials=buildHorizonSkyline(group,bounds,bounds.max.y);
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
-  let phone=null,vending=null;
+  let phone=null,vending=null,ambient=null;
   if(roadNetwork){
     const boxGeometry=new THREE.BoxGeometry(1,1,1);
     phone=buildPhoneBox(group,roadNetwork.groundAt(54,-42.37)+.08,colliders,curiosityTargets,boxGeometry);
     vending=buildVendingMachine(group,roadNetwork.groundAt(76.15,42.1)+.08,colliders,curiosityTargets,boxGeometry);
+    ambient=buildAmbientMicroLife(group,roadNetwork,colliders,curiosityTargets,options.streetlampHeads??[]);
   }
   scene.add(group);group.updateMatrixWorld(true);
+  const groundAt=(x,z,referenceY)=>{
+    if(x<bounds.min.x||x>bounds.max.x||z<bounds.min.z||z>bounds.max.z)return null;
+    if(options.getGroundHeight){
+      const height=options.getGroundHeight(x,z,referenceY);
+      if(height!==null&&!Number.isFinite(height))throw new TypeError('Cone ground height must be finite or null');
+      return height;
+    }
+    return roadNetwork?roadNetwork.groundAt(x,z)+(roadNetwork.heightOffset(x,z)??0):null;
+  };
+  const conePool=createConePool(group,bounds,groundAt,options.unregisterCollisionModel??(()=>{}),
+    options.unregisterGroundModel??(()=>{}),options.solidCollision);
+  if(ambient)for(const cone of ambient.newCones)conePool.registerCone(cone);
   let glow=0;
-  function update(dt,elapsed,timeState){
+  function update(dt,elapsed,timeState,actors){
     if(!Number.isFinite(dt)||dt<0||!Number.isFinite(elapsed)||!Number.isFinite(timeState?.nightBlend)){
       throw new TypeError('update requires non-negative dt, elapsed time, and nightBlend');
     }
@@ -468,6 +697,10 @@ export function createWorldDressing(scene,options={}){
       vending.trim.emissiveIntensity=.25+glow*1.4;
       vending.light.intensity=glow*1.8;
     }
+    if(ambient)ambient.update(elapsed,glow);
+    conePool.update(dt,elapsed,actors);
   }
-  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,update};
+  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,update,
+    kickableCones:conePool.kickableCones,registerCone:conePool.registerCone,
+    registerConesIn:conePool.registerConesIn,unregisterCone:conePool.unregisterCone};
 }

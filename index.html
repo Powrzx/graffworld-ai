@@ -1413,7 +1413,8 @@
     let courtyardFootball=null,cardboardBox=null,skateLedge=null,halfpipe=null,skateArea=null,skateRide=null,nextCourtyardToyRetry=0;
     let nextSkateVisitAt=25;
     const {collisionMeshes,collisionMeshSet,staticWalkableMeshes,groundMeshSet,collisionRadius,
-      registerCollisionModel,registerGroundModel,registerGroundHeightProvider,radialWallCollision,findWalkableGround,walkableHeight,
+      registerCollisionModel,unregisterCollisionModel,registerGroundModel,unregisterGroundModel,
+      registerGroundHeightProvider,radialWallCollision,findWalkableGround,walkableHeight,
       alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering}=
       createCharacterCollision(THREE,setDoubleSided,pathHeight);
     const playerGroundSurfaces=new WeakSet();
@@ -5090,8 +5091,17 @@
       }
       try{
         if(!grassland?.isMesh)throw new Error('The oval grassland mesh is missing');
-        worldDressing=createWorldDressing(world,{bounds:estateBounds,groundSurfaces:[estateGround,grassland]});
+        worldDressing=createWorldDressing(world,{bounds:estateBounds,groundSurfaces:[estateGround,grassland],
+          streetlampHeads:skateArea?[skateArea.fillLight.getWorldPosition(new THREE.Vector3())]:[],
+          getGroundHeight:(x,z,y)=>findWalkableGround(x,z,y,2,.55),
+          unregisterCollisionModel,unregisterGroundModel,
+          solidCollision:(x,z,dx,dz,y,radius)=>hasSolidCollision(x,z,dx,dz,y,.6,radius)});
         registerGroundHeightProvider(worldDressing.roadNetwork.groundHeight);
+        worldDressing.registerConesIn(model);
+        for(const cone of skateArea?.cones||[])worldDressing.registerCone(cone);
+        for(const offering of offerings){
+          if(/cone|traffic/i.test(offering.label))offering.position=worldDressing.registerCone(offering.group).pivot.position;
+        }
         registerWorldDressingInteractions(worldDressing,registerCollisionModel,worldZones);
         for(const node of worldDressing.roadNetwork.pavementNodes){
           const ground=findWalkableGround(node.x,node.z,3);
@@ -5696,6 +5706,7 @@
           shop_entrance_position:point(anchorPosition(targetAnchors.shop)),
           ufo_dirt_parts:ufoDirtParts,
           collision_mesh_count:collisionMeshes.length,
+          kickable_cones:worldDressing?.kickableCones.length??0,
           character_loaded:alienModelLoaded,
           named_scene_objects:sceneObjectNames.slice(),
           blue_led_object:blueLedSourceObject?.name||null,
@@ -6487,11 +6498,12 @@
       }
       const group=createOfferingProp(label);
       group.position.set(placement.x,placement.y+.01,placement.z);world.add(group);group.updateMatrixWorld(true);
-      registerCollisionModel(group);
       const offering={id:`offering-${++offeringSequence}`,label,group,position:new THREE.Vector3(placement.x,placement.y,placement.z),inspected:false};
+      if(worldDressing&&/cone|traffic/i.test(label))offering.position=worldDressing.registerCone(group).pivot.position;
+      else registerCollisionModel(group);
       offerings.push(offering);offeringQueue.push(offering);
       while(offerings.length>12){
-        const removed=offerings.shift();world.remove(removed.group);
+        const removed=offerings.shift();worldDressing?.unregisterCone(removed.group);world.remove(removed.group);
         removed.group.traverse(object=>{if(collisionMeshSet.has(object)){collisionMeshSet.delete(object);const index=collisionMeshes.indexOf(object);if(index>=0)collisionMeshes.splice(index,1)}});
         const queueIndex=offeringQueue.indexOf(removed);if(queueIndex>=0)offeringQueue.splice(queueIndex,1);
       }
@@ -6518,6 +6530,7 @@
       for(const offering of [...offerings]){
         if(!offering.eating)continue;
         const progress=THREE.MathUtils.clamp((time-offering.eatStartedAt)/(offering.eatUntil-offering.eatStartedAt),0,1);
+        if(progress>=1)worldDressing?.unregisterCone(offering.group);
         offering.group.scale.copy(offering.originalScale).multiplyScalar(1-progress);
         if(progress<1)continue;
         world.remove(offering.group);
@@ -9325,7 +9338,7 @@
         sceneCooldowns.set(zone.id,time+180);
       }
     }
-    const clock=new THREE.Clock(),headProjection=new THREE.Vector3(),routeTarget=new THREE.Vector3();
+    const clock=new THREE.Clock(),headProjection=new THREE.Vector3(),routeTarget=new THREE.Vector3(),conePlayerPosition=new THREE.Vector3();
     if(!sharedWorld&&!worldSync)log('The estate is waking up around us.');
     let animationFrameId=null,tabHidden=false,hudInteractionElapsed=0,lastSyncBroadcast=0;
     function renderFrame(){
@@ -9344,7 +9357,6 @@
         return;
       }
       applyTimeOfDay(time,dt);
-      worldDressing?.update(dt,time,skyState);
       updateSkateAreaLighting(skateArea,nightBlend,sceneBrightness);
       updateChippyVan(time,dt);
       const syncGuest=worldSync?.isGuest()===true;
@@ -9681,6 +9693,11 @@
       if(rain.visible)updateRainParticles(dt,time);
       updateAmbientSoundscape(false,dt);
       updateCourtyardFootball(dt,time,isWalking);
+      if(cameraMode==='walk')conePlayerPosition.set(camera.position.x,camera.position.y-walkEyeHeight,camera.position.z);
+      const binx=getCompanion('Binx'),chip=getCompanion('Chip');
+      worldDressing?.update(dt,time,skyState,{player:cameraMode==='walk'?conePlayerPosition:null,
+        blip:alienModelLoaded?character.position:null,binx:binx?.loaded?binx.actor.position:null,
+        chip:chip?.loaded?chip.actor.position:null});
       const sleepPose=(syncGuest?latestSyncPose?.blip?.sleeping===true:isSleeping) ? .78 : 1;
       characterMotion.rotation.z=brainFreeze?Math.sin(time*32)*.1:THREE.MathUtils.damp(characterMotion.rotation.z,0,10,dt);
       if(skateRide?.phase==='roll'){
