@@ -1,4 +1,6 @@
-# Last Stop, Somewhere
+# Orbit Stray
+
+A cozy low-poly sandbox for an alien, two cats, and graffiti hangouts.
 
 ## Static deployment
 

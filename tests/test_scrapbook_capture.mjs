@@ -67,10 +67,11 @@ test('capture renders once at high resolution, saves a captioned PNG, and restor
     assert.equal(card.width,1920);assert.equal(card.height,1704);
     assert.equal(card.context.imageSmoothingQuality,'high');
     assert.deepEqual(card.context.draws[0],[s.renderer.domElement,72,72,1776,1332]);
-    assert.match(card.context.texts[0][0],/at the estate/);
+    assert.equal(card.context.texts[0][0],'Blip, Binx & Chip · Blip at ORBIT STRAY');
     assert.ok(card.context.texts[1][0]);
     const photos=JSON.parse(s.values.get('underpassScrapbook'));
     assert.equal(photos[0].dataUrl,'data:image/png;base64,cG5n');
+    assert.equal(photos[0].caption,'Blip, Binx & Chip · Blip at ORBIT STRAY');
     assert.equal(photos[0].cardComposited,true);assert.equal(s.fileSaves(),1);
     assert.ok(s.toasts.includes('POLAROID SAVED · SCRAPBOOK'));
     const button=s.nodes.get('#scrapbookGrid').children[0].children.at(-1);

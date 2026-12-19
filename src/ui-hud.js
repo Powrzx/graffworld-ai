@@ -138,7 +138,7 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
     }finally{
       renderer.setPixelRatio(pixelRatio);renderer.setSize(size.x,size.y,false);renderer.setRenderTarget(target);
     }
-    const now=new Date(),caption=`Blip, Binx & Chip · ${getAlienName()||'Blip'} at the estate`;
+    const now=new Date(),caption=`Blip, Binx & Chip · ${getAlienName()||'Blip'} at ORBIT STRAY`;
     const time=now.toLocaleString();
     context.fillStyle='#252927';context.font='44px ui-monospace, monospace';
     context.fillText(caption,78,photoHeight+171,1764);
