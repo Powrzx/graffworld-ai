@@ -424,7 +424,7 @@
     </div>
     <div class="memory-subhead">GRAFFITI CANVASES · SAVED LOCALLY</div>
     <div class="clear-wall-controls">
-      <select id="clearGraffitiSide" aria-label="Wall to clear"><option value="east">EAST WALL</option><option value="west">WEST WALL</option><option value="billboard">BILLBOARD</option></select>
+      <select id="clearGraffitiSide" aria-label="Wall to clear"><option value="east">EAST WALL</option><option value="west">WEST WALL</option><option value="billboard">BILLBOARD</option><option value="skate">SKATE LEDGE</option></select>
       <button id="clearGraffiti" type="button">CLEAR WALL</button>
     </div>
   </section>
@@ -1542,7 +1542,8 @@
     }
     const collisionMeshes=[],collisionMeshSet=new WeakSet();
     const groundMeshes=[],groundMeshSet=new WeakSet();
-    let courtyardFootball=null,cardboardBox=null,nextCourtyardToyRetry=0;
+    let courtyardFootball=null,cardboardBox=null,skateLedge=null,skateRide=null,nextCourtyardToyRetry=0;
+    let nextSkateVisitAt=25;
     const collisionRaycaster=new THREE.Raycaster(),collisionIntersections=[];
     const collisionDown=new THREE.Vector3(0,-1,0),collisionDirection=new THREE.Vector3();
     const collisionOrigin=new THREE.Vector3(),collisionNormal=new THREE.Vector3();
@@ -1862,11 +1863,11 @@
       event.preventDefault();loadCustomBillboardFile(file);
     });
     const graffitiSurfaces={};
-    for(const side of ['east','west','billboard']){
+    for(const side of ['east','west','billboard','skate']){
       const canvas=document.createElement('canvas');canvas.width=graffitiWidth;canvas.height=graffitiHeight;
       const context=canvas.getContext('2d');
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
-      if(side!=='billboard'){texture.flipY=false;texture.needsUpdate=true}
+      if(side==='east'||side==='west'){texture.flipY=false;texture.needsUpdate=true}
       texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;
       graffitiSurfaces[side]={canvas,context,texture,meshes:[]};
     }
@@ -1883,7 +1884,7 @@
     function updateSprayAvailability(){
       const ready=graffitiWallsReady&&graffitiDataReady;
       sprayModeToggle.disabled=!ready;
-      sprayModeToggle.title=ready?'Toggle drag-to-paint on the tunnel walls and billboard':'Waiting for the underpass wall canvases';
+      sprayModeToggle.title=ready?'Toggle drag-to-paint on the walls, billboard and skate ledge':'Waiting for the underpass wall canvases';
       billboardNextButton.disabled=!billboardScreenReady;
       billboardUploadButton.disabled=!billboardScreenReady;
       if(!billboardScreenReady)billboardPosterStatus.textContent='NO BILLBOARD';
@@ -1900,7 +1901,7 @@
         image.src=savedData;
       });
     }
-    Promise.all(['east','west','billboard'].map(restoreGraffitiSurface)).then(()=>{
+    Promise.all(['east','west','billboard','skate'].map(restoreGraffitiSurface)).then(()=>{
       graffitiDataReady=true;updateSprayAvailability();
     });
     function addGraffitiOverlay(material,side){
@@ -2153,7 +2154,7 @@
     }
     function graffitiPixel(side,uv){
       return{x:THREE.MathUtils.clamp(uv.x*graffitiWidth,0,graffitiWidth),
-        y:THREE.MathUtils.clamp((side==='billboard'?1-uv.y:uv.y)*graffitiHeight,0,graffitiHeight)};
+        y:THREE.MathUtils.clamp((side==='billboard'||side==='skate'?1-uv.y:uv.y)*graffitiHeight,0,graffitiHeight)};
     }
     function selectedPaintRgb(){
       const color=sprayColorInput.value;
@@ -2232,7 +2233,7 @@
       document.body.classList.toggle('spray-mode',sprayMode);
       if(typeof cameraMode!=='undefined')controls.enabled=cameraMode==='orbit'&&!sprayMode;
       if(typeof cameraHint!=='undefined')cameraHint.textContent=sprayMode
-        ?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT'
+        ?'SPRAY ON · CLICK AND DRAG ON WALLS, BILLBOARD OR SKATE LEDGE · TOGGLE OFF TO ORBIT'
         :cameraMode==='walk'?'WASD / ARROWS WALK · SHIFT SPRINT · SPACE JUMP · DRAG TO LOOK'
           :cameraMode==='follow'?'FOLLOWING ALIEN · SWITCH MODES ANYTIME'
             :'WASD / ARROWS FLY · Q/E UP/DOWN · SHIFT FAST · SCROLL ZOOM · RIGHT-DRAG PAN';
@@ -2721,6 +2722,7 @@
         nextPlayAt:14+Math.random()*18,nextTailBatAt:45+Math.random()*45,nextStartleAt:0,nextVocalAt:0,nextTraitLogAt:0,
         nextFootballChaseAt:18+Math.random()*18,footballChaseStartedAt:0,
         nextBoxVisitAt:45+Math.random()*40,boxNapState:null,nextSnowPounceAt:0,nextSnowShelterAt:0,
+        nextLedgeVisitAt:25+Math.random()*20,ledgeVisit:null,
         specialUntil:0,shopRun:false,foodOfferingId:null,roamMode:'wander',hopOffset:0,
         lastGraffitiSession:null,lastCuddleSession:-1,cuddleStartedAt:0,isNapping:false,
         restSession:-1,peekUntil:0,playTargetKind:null,tailBatDone:false,playOfferingId:null,
@@ -2766,6 +2768,7 @@
       return null;
     }
     function setCompanionTarget(companion,position,mode='wander'){
+      if(companion.ledgeVisit&&mode!=='ledge-watch')companion.ledgeVisit=null;
       if(companion.boxNapState&&!['box-hop','box-nap'].includes(mode)){
         if(cardboardBox?.occupant===companion.name)cardboardBox.occupant=null;
         companion.boxNapState=null;
@@ -2812,6 +2815,12 @@
     function chooseCompanionRoamCandidate(companion,time){
       if(!collisionMeshes.length)return null;
       companion.roamMode='wander';
+      if(companion.name==='Binx'&&skateLedge&&time>=companion.nextLedgeVisitAt){
+        companion.nextLedgeVisitAt=time+THREE.MathUtils.randFloat(65,100);
+        const point=skateLedge.lookoutApproach;
+        const target=companionGroundTarget(companion,point.x,point.z,point.y,true);
+        if(target){companion.roamMode='ledge-approach';return target}
+      }
       if(companion.name==='Chip'&&time>=companion.nextShopVisit&&Math.random()<.72){
         companion.nextShopVisit=time+THREE.MathUtils.randFloat(42,72);
         const target=nearbyCompanionTarget(companion,anchorPosition(targetAnchors.shop),false,'shop');
@@ -3081,7 +3090,7 @@
     const companionParentRotation=new THREE.Quaternion();
     function updateCompanionPose(companion,dt,time,moving){
       const isChip=companion.name==='Chip',gait=time*(isChip?12.4:8.6)+companion.gaitPhase;
-      const boxNapping=companion.mode==='box-nap';
+      const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch';
       const skyWatching=companion.mode==='gravity-leak';
       let hop=moving?Math.pow(Math.max(0,Math.sin(gait)),1.6)*(isChip?.075:.052):0;
       if(companion.mode==='box-hop')hop+=Math.abs(Math.sin(time*12))* .18;
@@ -3135,6 +3144,30 @@
       }
       if(companion.bubble.until<=time)companion.bubble.sprite.visible=false;
     }
+    function updateBinxLedgeVisit(companion,dt,time){
+      const visit=companion.ledgeVisit,actor=companion.actor;
+      if(visit.phase==='watch'&&time>=visit.until){
+        const point=visit.start;
+        if(isOpenGroundSpot(point.x,point.z,point.y)){
+          visit.phase='down';visit.started=time;
+        }
+      }
+      if(visit.phase==='watch'){
+        actor.position.copy(skateLedge.lookout);
+      }else{
+        const progress=THREE.MathUtils.clamp((time-visit.started)/.9,0,1);
+        const up=visit.phase==='up',from=up?visit.start:skateLedge.lookout,to=up?skateLedge.lookout:visit.start;
+        actor.position.lerpVectors(from,to,THREE.MathUtils.smoothstep(progress,0,1));
+        actor.position.y+=Math.sin(Math.PI*progress)*.3;
+        if(progress>=1){
+          if(up){visit.phase='watch';visit.until=time+8;setCompanionBubble(companion,'...',time,2)}
+          else{companion.ledgeVisit=null;setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+2}
+        }
+      }
+      companion.cachedGroundY=actor.position.y;
+      updateCompanionPose(companion,dt,time,false);
+      normalizeCharacter(actor,companion.model,catTargetHeight,actor.position.y,0);
+    }
     let companionRaycastFrame=0;
     function updateCompanions(dt,time){
       companionRaycastFrame++;
@@ -3142,6 +3175,7 @@
       for(const companion of companions){
         if(!companion.loaded)continue;
         const actor=companion.actor;
+        if(companion.ledgeVisit&&!gravityLeak){updateBinxLedgeVisit(companion,dt,time);continue}
         const raycastNow=companionRaycastFrame%2===0;
         if(raycastNow){
           const currentGround=findWalkableGround(actor.position.x,actor.position.z,actor.position.y,2,.55);
@@ -3398,7 +3432,7 @@
           }
         }else if(!companion.escortUfo&&companion.name==='Binx'&&
           !['startled','peek','cuddle','shy-rest','shy-cuddle','graffiti-watch','pounce','zoomies','tail-bat',
-            'football-chase','football-bat','box-hop','box-nap'].includes(companion.mode)&&
+            'football-chase','football-bat','box-hop','box-nap','ledge-approach','ledge-watch'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(34,58);
           if(!isSleeping&&Math.random()<.13){
@@ -3438,6 +3472,11 @@
               rememberRoamSpot(companion.recentSpots,actor.position);
             }
             companion.target=null;companion.stuckElapsed=0;companion.pauseUntil=time+THREE.MathUtils.randFloat(1.4,3.6);
+            if(companion.mode==='ledge-approach'&&skateLedge){
+              companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone()};
+              companion.mode='ledge-watch';actor.rotation.y=Math.PI/2;
+              log('Binx hopped onto the skate ledge to watch the plaza.');
+            }
             if(companion.mode==='box-hop'&&companion.boxNapState==='approach'){
               companion.boxNapState='inside';companion.mode='box-nap';companion.pauseUntil=time+THREE.MathUtils.randFloat(5,8);
               companion.actor.rotation.y=0;setCompanionBubble(companion,'...',time,2.2);
@@ -3695,8 +3734,10 @@
       alienSprayCanGroup.visible=true;
       thoughtBubble.textContent=side==='billboard'
         ?"That advert's got more space than me... let's borrow some."
-        :'Easy does it... a little colour for this grey old tunnel.';
-      thoughtBubble.style.display='block';log(`Started spraying a new piece on the ${side==='billboard'?'estate billboard':`${side} tunnel wall`}.`);
+        :side==='skate'?'This little concrete ledge could use a splash of colour.'
+          :'Easy does it... a little colour for this grey old tunnel.';
+      const location=side==='billboard'?'estate billboard':side==='skate'?'skate ledge':`${side} tunnel wall`;
+      thoughtBubble.style.display='block';log(`Started spraying a new piece on the ${location}.`);
     }
     function updateAlienGraffiti(dt,time){
       const session=activeAlienGraffiti;if(!session)return;
@@ -3714,14 +3755,14 @@
       }
       saveGraffitiSurface(session.side);alienSprayCanGroup.visible=false;
       const label=`Alien graffiti · ${session.phrase}`;
-      const location=session.side==='billboard'?'estate billboard':`${session.side} tunnel wall`;
+      const location=session.side==='billboard'?'estate billboard':session.side==='skate'?'skate ledge':`${session.side} tunnel wall`;
       const opinion=`Painted a bright ${session.phrase} throw-up and a little alien glyph on the ${location}.`;
       recordDiscovery(`alien-graffiti:${session.side}:${Date.now()}`,label,opinion,2);
       recordWallGraffitiXp(session.side);
       billboardState.graffitiSessions++;saveBillboardState();updateBillboardPosterStatus();
       thoughtBubble.textContent=session.side==='billboard'
         ?"There. A bit of me right over the chicken advert."
-        :'There. That wall needed a bit of me on it.';
+        :session.side==='skate'?'A little colour for the skate ledge.':'There. That wall needed a bit of me on it.';
       thoughtBubble.style.display='block';
       lastAlienGraffitiAt=Date.now();activeAlienGraffiti=null;atWaypoint=true;waypointPause=time+2.2;
       if(session.inspiration&&personality.lastResearch?.title===session.inspiration){
@@ -4652,6 +4693,64 @@
       page.position.set(0,1.6,.081);board.add(page);
       world.add(board);guestbookDisplay={context,texture};renderGuestbook();renderer.shadowMap.needsUpdate=true;
     }
+    function createSkateLedge(model){
+      const wall=findSceneObject(model,'billboardwall');
+      if(!wall)throw new Error('Plaza perimeter wall is missing');
+      const bounds=new THREE.Box3().setFromObject(wall);
+      let placement=null;
+      for(const z of [bounds.max.z-5,bounds.max.z-9,bounds.min.z+5]){
+        const x=bounds.max.x+3.2,ground=findWalkableGround(x,z,5.5,2,.55);
+        if(ground===null)continue;
+        const samples=[[0,0],[0,-1.5],[0,1.5],[1.3,0],[2.5,2],[2.5,5],[2.5,-2]];
+        if(samples.every(([dx,dz])=>{
+          const y=findWalkableGround(x+dx,z+dz,5.5,2,.55);
+          return y!==null&&Math.abs(y-ground)<.08&&isOpenGroundSpot(x+dx,z+dz,y);
+        })){placement={x,z,ground};break}
+      }
+      if(!placement)throw new Error('No clear, level space beside the plaza wall');
+      const concrete=new THREE.MeshStandardMaterial({color:'#8a8b83',roughness:1,flatShading:true});
+      const worn=new THREE.MeshStandardMaterial({color:'#626962',roughness:1,flatShading:true});
+      const metal=new THREE.MeshStandardMaterial({color:'#a9afb0',metalness:.8,roughness:.4,flatShading:true});
+      const wood=new THREE.MeshStandardMaterial({color:'#a16e42',roughness:.9,flatShading:true});
+      const grip=new THREE.MeshStandardMaterial({color:'#333533',roughness:1,flatShading:true});
+      const wheelsMaterial=new THREE.MeshStandardMaterial({color:'#d2c8a9',roughness:.85,flatShading:true});
+      const ledge=new THREE.Group();ledge.name='DIY Concrete Skate Ledge';
+      ledge.position.set(placement.x,placement.ground,placement.z);ledge.rotation.y=Math.PI/2;
+      const body=new THREE.Mesh(new THREE.BoxGeometry(3.2,.52,.8),concrete);
+      body.position.y=.26;body.castShadow=true;body.receiveShadow=true;ledge.add(body);
+      for(const [x,z] of [[-1.1,-.18],[-.25,.1],[.8,-.25],[1.3,.16]]){
+        const scratch=new THREE.Mesh(new THREE.BoxGeometry(.4,.006,.035),worn);
+        scratch.position.set(x,.524,z);ledge.add(scratch);
+      }
+      const coping=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,3.3,8),metal);
+      coping.rotation.z=Math.PI/2;coping.position.set(0,.54,.39);coping.castShadow=true;ledge.add(coping);
+      const face=new THREE.Mesh(new THREE.PlaneGeometry(3.16,.48),addGraffitiOverlay(concrete,'skate'));
+      face.name='Skate Ledge Graffiti';face.position.set(0,.26,.401);face.receiveShadow=true;ledge.add(face);
+      world.add(ledge);ledge.updateMatrixWorld(true);registerCollisionModel(body);
+      graffitiSurfaces.skate.meshes.push(face);graffitiMeshes.push(face);graffitiMeshSides.set(face,'skate');
+      const board=new THREE.Group();board.name='Scavenged Skateboard';
+      board.position.set(placement.x+2.5,placement.ground,placement.z+2);
+      const addBoardPart=(geometry,material,x,y,z)=>{
+        const part=new THREE.Mesh(geometry,material);part.position.set(x,y,z);part.receiveShadow=true;board.add(part);return part;
+      };
+      addBoardPart(new THREE.BoxGeometry(.55,.08,1.35),wood,0,.19,0);
+      addBoardPart(new THREE.BoxGeometry(.51,.012,1.15),grip,0,.236,0);
+      const wheels=[];
+      for(const z of [-.42,.42]){
+        const axle=addBoardPart(new THREE.CylinderGeometry(.035,.035,.68,8),metal,0,.11,z);axle.rotation.z=Math.PI/2;
+        for(const x of [-.36,.36]){
+          const wheel=addBoardPart(new THREE.CylinderGeometry(.085,.085,.12,10),wheelsMaterial,x,.085,z);
+          wheel.rotation.z=Math.PI/2;wheels.push(wheel);
+        }
+      }
+      world.add(board);board.updateMatrixWorld(true);
+      skateLedge={ledge,body,face,board,wheels,groundY:placement.ground,deckHeight:.242,
+        lane:{minZ:bounds.min.z+2,maxZ:bounds.max.z+8},
+        approach:new THREE.Vector3(placement.x+1.3,placement.ground,placement.z),
+        lookout:new THREE.Vector3(placement.x,placement.ground+.52,placement.z),
+        lookoutApproach:new THREE.Vector3(placement.x+1.3,placement.ground,placement.z)};
+      renderer.shadowMap.needsUpdate=true;
+    }
     let busStop=null;
     function createBusStop(){
       const groundAt=(x,z)=>findWalkableGround(x,z,3);
@@ -4773,7 +4872,8 @@
       source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};
     }
     function assignBusVisit(){
-      if(!busStop||busStop.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||getNeedsGoal()||offeringQueue.length)return;
+      if(!busStop||busStop.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||skateRide||
+        alienDecisionTarget?.action==='skate_approach'||getNeedsGoal()||offeringQueue.length)return;
       const position=anchorPosition(targetAnchors.busStop);
       if(!isOpenGroundSpot(position.x,position.z,position.y))return;
       const waypoints=underpassAccessWaypoints(position).concat([{position,objectName:'Bus shelter timetable'}]);
@@ -4868,6 +4968,8 @@
       configureRainShelter(model);
       registerCollisionModel(model);
       registerGroundModel(model);
+      try{createSkateLedge(model)}
+      catch(error){console.error('Skate ledge could not be created:',error);showToast('SKATE LEDGE COULD NOT BE PLACED')}
       try{createGuestbookNoticeboard()}
       catch(error){console.error('Guestbook noticeboard could not be created:',error);showToast('NOTICEBOARD COULD NOT BE PLACED')}
       shopFrontMesh=findSceneObject(model,'geometry_0.002');
@@ -5088,6 +5190,7 @@
     }
     function startGravityLeak(signal){
       if(gravityLeak)return;
+      if(skateRide){showToast('WAIT FOR BLIP TO FINISH SKATING');return}
       if(!navigationReady||!alienModelLoaded||companions.some(companion=>!companion.loaded)){
         showToast('WAIT FOR BLIP AND BOTH CATS TO LOAD');return;
       }
@@ -6552,6 +6655,11 @@
       handleAlienDecision(generateLocalDecision(worldState,true),worldState);
     }
     function recoverAlienFromStuck(){
+      if(alienDecisionTarget?.action==='skate_approach'){
+        alienDecisionTarget=null;nextAlienDecisionAt=clock.elapsedTime+3;
+        alienSteeringInitialized=false;alienStuckAnchor.copy(character.position);alienStuckElapsed=0;
+        return;
+      }
       if(alienDecisionTarget&&alienTargetActions.includes(alienDecisionTarget.action)){
         const finalTarget=alienDecisionTarget.waypoints[alienDecisionTarget.waypoints.length-1];
         rememberRoamSpot(alienBlockedSpots,finalTarget?.position||alienDecisionTarget.position);
@@ -6637,6 +6745,101 @@
       observeLocalWorldState(worldState,needsGoal?`needs_${needsGoal}`:selectedAction);
       if(selectedAction===decision.target_action&&decision.diary_entry?.trim())log(decision.diary_entry.trim());
     }
+    function skateDismountAt(position){
+      for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const x=position.x+dx,z=position.z+dz,y=findWalkableGround(x,z,position.y,2,.55);
+        if(y!==null&&Math.abs(y-position.y)<.15&&isOpenGroundSpot(x,z,y)&&
+          !hasSolidCollision(position.x,position.z,dx,dz,position.y,characterHeight,.36)){
+          return new THREE.Vector3(x,y,z);
+        }
+      }
+      return null;
+    }
+    function findSkateRoute(){
+      if(!skateLedge)return null;
+      const start=skateLedge.board.position,lane=skateLedge.lane;
+      let best=null;
+      for(const direction of [1,-1]){
+        let length=0;
+        for(let distance=.5;distance<=6;distance+=.5){
+          const z=start.z+direction*distance,y=findWalkableGround(start.x,z,start.y,2,.55);
+          if(z<lane.minZ||z>lane.maxZ||y===null||Math.abs(y-start.y)>.15||
+            hasSolidCollision(start.x,z-direction*.5,0,direction*.5,start.y,characterHeight,.36)||
+            !isOpenGroundSpot(start.x,z,y)||!skateDismountAt(new THREE.Vector3(start.x,y,z)))break;
+          length=distance;
+        }
+        if(length>=3&&(!best||length>best.length))best={direction,length};
+      }
+      return best;
+    }
+    function maybeAssignSkateVisit(time){
+      if(!skateLedge||skateRide||gravityLeak||busStop?.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||
+        needs.energy<70||needs.wonder<70||getNeedsGoal()||offeringQueue.length||
+        time<nextSkateVisitAt||(alienDecisionTarget&&!alienDecisionTarget.reached))return;
+      nextSkateVisitAt=time+90;
+      if(!findSkateRoute())return;
+      const position=skateLedge.board.position.clone();
+      const waypoints=shopAccessWaypoints(position),first=waypoints.shift();
+      alienDecisionTarget={action:'skate_approach',position:first.position.clone(),objectName:first.objectName,
+        waypoints,lookAt:null,reached:false,pace:1.35};
+      atWaypoint=false;waypointPause=0;
+      thoughtBubble.textContent='That tiny wheeled plank looks worth a try.';thoughtBubble.style.display='block';
+      playAlienAnimation('walk');
+    }
+    function startSkateRide(time){
+      if(!skateLedge||gravityLeak||needs.energy<70||needs.wonder<70)return false;
+      const route=findSkateRoute(),board=skateLedge.board;
+      if(!route||!skateDismountAt(board.position))return false;
+      skateRide={phase:'mount',started:time,route,distance:0,from:character.position.clone(),dismount:null};
+      nextAlienDecisionAt=Infinity;playAlienAnimation('idle');
+      return true;
+    }
+    function updateSkateRide(dt,time){
+      const ride=skateRide,board=skateLedge.board;
+      if(ride.phase==='mount'){
+        const progress=THREE.MathUtils.clamp((time-ride.started)/.9,0,1);
+        character.position.lerpVectors(ride.from,board.position,THREE.MathUtils.smoothstep(progress,0,1));
+        character.position.y=board.position.y+skateLedge.deckHeight*progress+Math.sin(Math.PI*progress)*.2;
+        if(progress>=1){ride.phase='roll';ride.started=time}
+      }else if(ride.phase==='roll'){
+        const distance=Math.min(1.5*dt,ride.route.length-ride.distance),dz=ride.route.direction*distance;
+        const y=findWalkableGround(board.position.x,board.position.z+dz,board.position.y,2,.55);
+        const next=new THREE.Vector3(board.position.x,y===null?board.position.y:y,board.position.z+dz);
+        if(y===null||Math.abs(y-board.position.y)>.15||
+          hasSolidCollision(board.position.x,board.position.z,0,dz,board.position.y,characterHeight,.36)||
+          !isOpenGroundSpot(next.x,next.z,next.y)||!skateDismountAt(next)){
+          ride.phase='dismount';ride.started=time;ride.dismount=skateDismountAt(board.position);
+        }else{
+          board.position.copy(next);ride.distance+=distance;
+          for(const wheel of skateLedge.wheels)wheel.rotateY(distance/.085*ride.route.direction);
+          if(ride.distance>=ride.route.length-.001){
+            ride.phase='dismount';ride.started=time;ride.dismount=skateDismountAt(board.position);
+          }
+        }
+        character.position.copy(board.position);character.position.y+=skateLedge.deckHeight;
+        character.rotation.y=ride.route.direction>0?0:Math.PI;
+      }else{
+        if(!ride.dismount){
+          ride.dismount=skateDismountAt(board.position);ride.started=time;
+          if(!ride.dismount){character.position.copy(board.position);character.position.y+=skateLedge.deckHeight;return}
+        }
+        const progress=THREE.MathUtils.clamp((time-ride.started)/.9,0,1);
+        character.position.lerpVectors(board.position,ride.dismount,THREE.MathUtils.smoothstep(progress,0,1));
+        character.position.y+=skateLedge.deckHeight*(1-progress)+Math.sin(Math.PI*progress)*.2;
+        if(progress>=1){
+          character.position.copy(ride.dismount);
+          skateRide=null;board.rotation.y=0;alienDecisionTarget=null;nextAlienDecisionAt=time+5;
+          if(ride.distance>=1){
+            changeNeed('joy',10);renderNeeds();saveNeeds();
+            thoughtBubble.textContent='Wobbly wheels! That was brilliant.';thoughtBubble.style.display='block';
+            log('I rode the scavenged skateboard across the plaza and hopped off grinning.');
+            showToast('SKATEBOARD RIDE · JOY +10');
+          }else{
+            thoughtBubble.textContent='A bit crowded for skating. I will try again later.';thoughtBubble.style.display='block';
+          }
+        }
+      }
+    }
     window.getWorldState=getWorldState;
     function assignAlienTarget(action){
       if(action==='paint_graffiti'&&(!graffitiWallsReady||Math.max(needs.wonder,needs.joy)<=60))action='wander';
@@ -6646,11 +6849,15 @@
       if(action==='paint_graffiti'){
         const commissionActive=shopCommission&&!shopCommission.completedAt;
         const canControlReady=commissionActive||billboardState.graffitiSessions>=3||needs.wonder>=82;
-        graffitiSide=billboardScreenReady&&canControlReady&&Math.random()<(commissionActive ? .65 : .28)?'billboard':Math.random()<.5?'east':'west';
+        graffitiSide=!commissionActive&&skateLedge&&Math.random()<.25?'skate':
+          billboardScreenReady&&canControlReady&&Math.random()<(commissionActive ? .65 : .28)?'billboard':Math.random()<.5?'east':'west';
         const anchor=targetAnchors[graffitiSide==='east'?'graffitiEast':'graffitiWest'];
         if(graffitiSide==='billboard'){
           position=anchorPosition(targetAnchors.billboard);objectName='BillboardScreen';
           lookAt=billboardScreenCenter;
+        }else if(graffitiSide==='skate'){
+          position=skateLedge.approach.clone();objectName='Skate Ledge Graffiti';
+          lookAt=graffitiWallCenter('skate');
         }else{
           position=anchorPosition(anchor);objectName=`GraffitiWall${graffitiSide==='east'?'East':'West'}`;
           lookAt=graffitiWallCenter(graffitiSide);
@@ -6705,7 +6912,8 @@
       }
       const tunnelAction=['inspect_entrance','explore_underpass','shelter_from_rain','stare_at_blue_led','paint_graffiti','visit_boombox'].includes(action);
       const hillWaypoints=action==='wander'?hillAccessWaypoints(position):[];
-      const shopWaypoints=action==='wander'&&/Bossman/i.test(objectName)?shopAccessWaypoints(position).slice(0,-1):[];
+      const shopWaypoints=(action==='wander'&&/Bossman/i.test(objectName)||graffitiSide==='skate')
+        ?shopAccessWaypoints(position).slice(0,-1):[];
       const tunnelWaypoints=underpassAccessWaypoints(position);
       const waypoints=(hillWaypoints.length?hillWaypoints:shopWaypoints.length?shopWaypoints:
         tunnelWaypoints.length?tunnelWaypoints:tunnelAction?tunnelAccessWaypoints(position):[])
@@ -6804,7 +7012,7 @@
     }
     async function triggerAlienFreeWill(force=false){
       if(!navigationReady)return;
-      if(isThinking||activeAlienGraffiti)return;
+      if(isThinking||activeAlienGraffiti||skateRide||alienDecisionTarget?.action==='skate_approach')return;
       if(!force&&alienDecisionTarget&&!alienDecisionTarget.reached)return;
       if(!force&&alienDecisionTarget?.reached&&clock.elapsedTime<nextAlienDecisionAt)return;
       isThinking=true;
@@ -7029,7 +7237,7 @@
       event.preventDefault();event.stopImmediatePropagation();
       requestWalkPointerLock();
       const hit=graffitiHitAt(event);
-      if(!hit){showToast('Spray Can is on · paint either tunnel wall or the billboard screen.');return}
+      if(!hit){showToast('Spray Can is on · paint a tunnel wall, billboard or skate ledge.');return}
       sprayDrawing=true;activeSpraySide=hit.side;previousSprayUv=hit.uv;
       paintSpraySegment(hit.side,hit.uv,hit.uv);
       if(document.pointerLockElement!==renderer.domElement)renderer.domElement.setPointerCapture(event.pointerId);
@@ -8582,7 +8790,7 @@
       const destination=followingDecision?alienDecisionTarget.position:routeTarget.copy(routeTargetObjects[routeIndex].position);
       const dx=destination.x-character.position.x,dz=destination.z-character.position.z,distance=Math.hypot(dx,dz);
       const brainFreeze=time<snackBuffs.freezeUntil;
-      const isWalking=!brainFreeze&&distance>.12&&(followingDecision||time>=waypointPause);
+      const isWalking=!skateRide&&!brainFreeze&&distance>.12&&(followingDecision||time>=waypointPause);
       if(isWalking){
         atWaypoint=false;
         const speed=(followingDecision?(alienDecisionTarget.pace||.98):.92)*
@@ -8630,7 +8838,12 @@
           alienDecisionTarget.reached=true;
           if(alienDecisionTarget.action!=='idle_chill')rememberRoamSpot(alienRecentSpots,character.position);
           nextAlienDecisionAt=time+THREE.MathUtils.randFloat(4,10);
-          if(alienDecisionTarget.action==='inspect_coin'){
+          if(alienDecisionTarget.action==='skate_approach'){
+            if(!startSkateRide(time)){
+              thoughtBubble.textContent='The plaza is too crowded to skate just now.';thoughtBubble.style.display='block';
+              alienDecisionTarget.action='idle_chill';
+            }
+          }else if(alienDecisionTarget.action==='inspect_coin'){
             const coin=coins.find(entry=>entry.id===alienDecisionTarget.coinId);
             if(coin)collectCoin(coin,'Blip');
             else{
@@ -8772,6 +8985,7 @@
           if(route[routeIndex].inspect){character.rotation.y=Math.PI/2;showToast('Taking a moment with the wall art.')}
         }else if(!followingDecision&&atWaypoint&&time>=waypointPause){routeIndex=(routeIndex+1)%route.length;atWaypoint=false}
       }
+      if(skateRide)updateSkateRide(dt,time);
       if(gravityLeak)character.position.y+=gravityLeak.hop;
       updateCrashSiteEffects(dt,time);
       try{updateShipPart(time)}catch(error){console.error('UFO Ship Part update failed:',error)}
@@ -8789,6 +9003,7 @@
       updateAlienGraffiti(dt,time);
       updateNeeds(dt,isWalking,time);
       researchAtComfySpot(time);
+      maybeAssignSkateVisit(time);
       if(!isSleeping&&!isThinking&&offeringQueue.length&&time>=offeringPauseUntil&&getNeedsGoal()===null&&
         (!alienDecisionTarget||alienDecisionTarget.reached))assignOfferingTarget(offeringQueue[0]);
       if(!isSleeping&&!isThinking&&!activeAlienGraffiti&&time>=nextAlienDecisionAt&&
@@ -8828,6 +9043,10 @@
       updateCourtyardFootball(dt,time,isWalking);
       const sleepPose=isSleeping?.78:1;
       characterMotion.rotation.z=brainFreeze?Math.sin(time*32)*.1:THREE.MathUtils.damp(characterMotion.rotation.z,0,10,dt);
+      if(skateRide?.phase==='roll'){
+        characterMotion.rotation.z=Math.sin(time*7)*.09;
+        skateLedge.board.rotation.y=Math.sin(time*7)*.035;
+      }
       updateSnackEffects(dt,time,isWalking);
       characterMotion.scale.y=THREE.MathUtils.damp(characterMotion.scale.y,sleepPose,4,dt);
       if(time<wakeHopUntil){
@@ -8839,6 +9058,7 @@
           :boomboxTrack!=='mute'&&boomboxPlaying
             ?characterPivotY+Math.sin(time*Math.PI*3)*.035:characterPivotY;
       }
+      if(skateRide)characterMotion.position.y=characterPivotY*characterMotion.scale.y;
       headProjection.copy(character.position);headProjection.y+=characterHeight*characterMotion.scale.y+.12+(characterMotion.position.y-characterPivotY*characterMotion.scale.y);headProjection.project(camera);
       const bubbleVisible=headProjection.z>=-1&&headProjection.z<=1&&Math.abs(headProjection.x)<1.05&&Math.abs(headProjection.y)<1.05;
       const bubbleDisplay=bubbleVisible?'block':'none';

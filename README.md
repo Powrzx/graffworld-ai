@@ -88,6 +88,11 @@ gravity leak. Each frequency has a recovered transmission; the memory is
 saved when the leak settles. The normal 94.7 MHz ship-part signal remains
 available.
 
+The plaza skate ledge has a sprayable front face, saved locally like the
+tunnel walls. Blip may paint it or, when his energy and wonder are high,
+ride the nearby skateboard if the route is clear. Binx sometimes uses the
+ledge as a lookout.
+
 ## Stylized trees
 
 The scene places a cluster on the UFO grassland, sampling the terrain height
