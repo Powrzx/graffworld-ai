@@ -124,6 +124,9 @@
     .shop-menu .panel-head{margin-bottom:12px}
     .shop-menu-title{color:#ffe08a;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
     .shop-menu-subtitle{margin:0 0 11px;color:#bbbdb5;font-size:9px;line-height:1.5}
+    .shop-commission{margin:0 0 11px;padding:9px;border:1px solid #e4bf7966;color:#e9dfc9;font:10px/1.5 ui-monospace,monospace}
+    .shop-commission strong{display:block;color:#ffe08a}
+    .shop-commission button{margin-top:7px}
     .shop-items{display:grid;gap:7px}
     .shop-item{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;width:100%;padding:9px;text-align:left;background:#20272c}
     .shop-item-name{display:block;color:#f3efe2;font-size:10px}
@@ -504,6 +507,7 @@
   <section class="shop-menu panel" id="shopMenu" role="dialog" aria-modal="true" aria-labelledby="shopMenuTitle" aria-hidden="true">
     <div class="panel-head"><span class="shop-menu-title" id="shopMenuTitle">Bossman's 24/7 Counter</span><button id="shopMenuClose" type="button" aria-label="Close shop menu">CLOSE</button></div>
     <p class="shop-menu-subtitle">Pick a proper bit of Earth food or fizz. Your pocket change is saved between visits.</p>
+    <div class="shop-commission" id="shopCommission" aria-live="polite"></div>
     <div class="shop-items" id="shopItems"></div>
     <div class="shop-menu-footer"><span id="shopMenuChange">POCKET CHANGE · 0p</span><button id="shopMenuDone" type="button">DONE</button></div>
   </section>
@@ -1268,14 +1272,14 @@
     const world=new THREE.Group();scene.add(world);
     const sceneModelSlot=new THREE.Group();world.add(sceneModelSlot);
     const ufoModelSlot=new THREE.Group();world.add(ufoModelSlot);
-    const worldLandmarks={flats:{x:39,z:-51},shop:{x:82,z:60},ufo:{x:-47,z:0}};
+    const worldLandmarks={flats:{x:39,z:-51},shop:{x:0,z:0},ufo:{x:-47,z:0}};
     const winterShopLight=new THREE.PointLight('#ffd29b',0,18,2);
     winterShopLight.visible=false;
     winterShopLight.position.set(worldLandmarks.shop.x,5,worldLandmarks.shop.z);scene.add(winterShopLight);
     let shopWindowSpill=null;
     let flatsLoaded=false,ufoLoaded=false,ufoDirtParts=0,ufoPlacement=null,ufoBodyPivot=null,crashEffects=null;
     let embeddedUfoMeshes=[],ufoLoadFailed=false;
-    const shopCounterReady=true;
+    let shopCounterReady=false,shopFrontMesh=null;
     const ufoCrashCenter=new THREE.Vector3(worldLandmarks.ufo.x,0,worldLandmarks.ufo.z);
     const rainColor='#bad8e8';
     // Static architecture and terrain are authored in Blender and loaded from the GLB.
@@ -2139,6 +2143,7 @@
       for(let i=0;i<=steps;i++){
         const t=i/steps,x=THREE.MathUtils.lerp(start.x,end.x,t),y=THREE.MathUtils.lerp(start.y,end.y,t);
         sprayDab(side,x+(Math.random()-.5)*radius*.16,y+(Math.random()-.5)*radius*.16,color,radius,.52);
+        if(side==='billboard')recordCommissionPaint(x,y,radius);
       }
       if(Math.random()<.18){
         const dripX=end.x+(Math.random()-.5)*radius,dripY=end.y+radius*.45,length=12+Math.random()*34,dripDirection=1;
@@ -2166,6 +2171,7 @@
     function finishSprayStroke(event){
       if(!sprayDrawing)return;
       sprayDrawing=false;
+      if(shopCommission&&!shopCommission.completedAt)saveShopState();
       if(activeSpraySide){
         saveGraffitiSurface(activeSpraySide);
         const center=activeSpraySide==='billboard'?billboardScreenCenter:graffitiWallCenter(activeSpraySide);
@@ -2197,9 +2203,13 @@
       if(!graffitiWallsReady){showToast('Graffiti wall canvases are not ready yet.');return}
       if(!confirm(`Clear the saved paint from the ${side} wall?`))return;
       const surface=graffitiSurfaces[side];surface.context.clearRect(0,0,graffitiWidth,graffitiHeight);surface.texture.needsUpdate=true;
+      if(side==='billboard'&&shopCommission&&!shopCommission.completedAt){
+        shopCommission.cells=[];shopCommission.blipTag=false;saveShopState();
+      }
       try{localStorage.removeItem(`underpassGraffiti:${side}`)}
       catch(error){console.warn(`Graffiti ${side} wall could not be cleared from storage:`,error);showToast('Wall was cleared, but its saved copy could not be removed.')}
       log(`Cleared the ${side} graffiti wall for a fresh coat.`);showToast(`${side.toUpperCase()} WALL CLEARED`);
+      void postFileSave();
     });
     const boombox=new THREE.Group();boombox.name='Tunnel Boombox';
     const boomboxMaterials={
@@ -2451,16 +2461,20 @@
       graffitiEast:createTargetAnchor('GraffitiWallEast Inspection',1.2,-4.8),
       graffitiWest:createTargetAnchor('GraffitiWallWest Inspection',-1.2,-4.8),
       councilFlats:createTargetAnchor('Council Flats Courtyard',39,-40.5),
-      shop:createTargetAnchor('Bossman 24/7 Shop Entrance',worldLandmarks.shop.x,worldLandmarks.shop.z+4),
+      shop:createTargetAnchor('Bossman 24/7 Shop Entrance',worldLandmarks.shop.x,worldLandmarks.shop.z),
       ufoCrash:createTargetAnchor('UFO Crash Site',-41.75,1),
       billboard:createTargetAnchor('Estate Billboard Approach',-137,-81)
     };
     targetAnchors.busStop=createTargetAnchor('Bus shelter bench',30,26.7);
     function updateShopAnchorGround(){
-      const {x,z}=worldLandmarks.shop;
-      const entranceZ=z+4;
-      targetAnchors.shop.position.set(x,environmentLoaded?walkableHeight(x,entranceZ,0):0,entranceZ);
+      if(!shopFrontMesh)return;
+      const bounds=new THREE.Box3().setFromObject(shopFrontMesh),center=bounds.getCenter(new THREE.Vector3());
+      worldLandmarks.shop.x=center.x;worldLandmarks.shop.z=center.z;
+      const x=bounds.min.x-1.6,z=center.z;
+      targetAnchors.shop.position.set(x,walkableHeight(x,z,0),z);
       targetAnchors.shop.updateMatrixWorld(true);
+      winterShopLight.position.set(center.x,5,center.z);
+      shopCounterReady=true;
     }
     function updateBillboardAnchorGround(){
       if(!billboardScreenReady)return;
@@ -2748,7 +2762,7 @@
         if(target){companion.playTargetKind='offering';companion.playOfferingId=prop.id;return target}
       }
       if(rainIntensity>.2&&Math.random()<.45){
-        const puddleSpots=[[0,12.6],[-2.2,15.2],[2.5,-18.4],[0,-21.5],[worldLandmarks.shop.x,worldLandmarks.shop.z+7]];
+        const puddleSpots=[[0,12.6],[-2.2,15.2],[2.5,-18.4],[0,-21.5],[targetAnchors.shop.position.x-2,targetAnchors.shop.position.z]];
         const [x,z]=puddleSpots[Math.floor(Math.random()*puddleSpots.length)];
         const target=companionGroundTarget(companion,x,z,companion.actor.position.y,false);
         if(target){companion.playTargetKind='puddle';return target}
@@ -2805,7 +2819,7 @@
         }
       }
       const landmarks=[
-        {x:0,z:-7.5},{x:0,z:13},{x:worldLandmarks.shop.x,z:worldLandmarks.shop.z+4},
+        {x:0,z:-7.5},{x:0,z:13},{x:targetAnchors.shop.position.x,z:targetAnchors.shop.position.z},
         {x:worldLandmarks.flats.x,z:worldLandmarks.flats.z},
         {x:worldLandmarks.ufo.x,z:worldLandmarks.ufo.z},
         ...comfySpots.map(spot=>({x:spot.anchor.position.x,z:spot.anchor.position.z}))
@@ -3603,9 +3617,13 @@
         y:THREE.MathUtils.clamp(pixel.y,180,graffitiHeight-175)
       };
       activeAlienGraffiti={
-        id:`${side}-${Date.now()}`,side,center,phrase:['ZORP','BLIP','MIO!','BLOOP'][Math.floor(Math.random()*4)],
+        id:`${side}-${Date.now()}`,side,center,
+        phrase:side==='billboard'&&shopCommission&&!shopCommission.completedAt
+          ?shopCommission.topic.toUpperCase().replace(/[^A-Z0-9 ]/g,'').slice(0,8)||'BLIP'
+          :['ZORP','BLIP','MIO!','BLOOP'][Math.floor(Math.random()*4)],
         accent:['#6ee6e8','#f05a9d','#ffd25f','#9d83ff'][Math.floor(Math.random()*4)],
-        inspiration:personality.lastResearch&&!personality.lastResearch.inspired?personality.lastResearch.title:null,
+        inspiration:side==='billboard'&&shopCommission&&!shopCommission.completedAt?shopCommission.topic:
+          personality.lastResearch&&!personality.lastResearch.inspired?personality.lastResearch.title:null,
         elapsed:0,nextStage:0,duration:(boomboxTrack==='artifacts'||boomboxTrack==='garage')&&boomboxPlaying?7.1/1.5:7.1
       };
       alienSprayCanMaterial.color.set(activeAlienGraffiti.accent);
@@ -3627,6 +3645,9 @@
         session.nextStage++;
       }
       if(session.elapsed<session.duration)return;
+      if(session.side==='billboard'&&shopCommission&&!shopCommission.completedAt){
+        shopCommission.blipTag=true;saveShopState();
+      }
       saveGraffitiSurface(session.side);alienSprayCanGroup.visible=false;
       const label=`Alien graffiti · ${session.phrase}`;
       const location=session.side==='billboard'?'estate billboard':`${session.side} tunnel wall`;
@@ -4095,15 +4116,77 @@
       {id:'ka-pineapple',name:'Ka Pineapple',price:50,detail:'Bright pineapple fizz',opinion:'Pineapple bubbles popped in my belly. It tastes like a sunny planet.',effects:{fullness:12,joy:10,wonder:8}},
       {id:'energy-drink',name:'Energy Drink',price:150,detail:'Temporary fast zoomies',opinion:'That fizz gave me proper rocket legs. I am zooming for a while.',effects:{energy:30,joy:12},zoomies:8}
     ];
-    let pocketChangePence=0,shopPurchaseHistory=[];
+    let pocketChangePence=0,shopPurchaseHistory=[],shopCommission=null,shopSaveTimer=null;
     try{
       const savedShop=JSON.parse(localStorage.getItem('underpassShopState')||'{}');
       if(Number.isFinite(savedShop.pence))pocketChangePence=Math.max(0,Math.floor(savedShop.pence));
       if(Array.isArray(savedShop.purchases))shopPurchaseHistory=savedShop.purchases.filter(entry=>entry&&typeof entry.id==='string').slice(-20);
+      const commission=savedShop.commission;
+      if(commission&&typeof commission.topic==='string'&&Number.isFinite(commission.createdAt)&&Array.isArray(commission.cells)){
+        shopCommission={topic:commission.topic.slice(0,80),createdAt:commission.createdAt,
+          completedAt:Number.isFinite(commission.completedAt)?commission.completedAt:0,
+          cells:[...new Set(commission.cells.filter(cell=>Number.isInteger(cell)&&cell>=0&&cell<128))],
+          blipTag:commission.blipTag===true};
+      }
     }catch(error){console.warn('Bossman shop state could not be read:',error)}
     function saveShopState(){
-      try{localStorage.setItem('underpassShopState',JSON.stringify({pence:pocketChangePence,purchases:shopPurchaseHistory}))}
-      catch(error){console.warn('Bossman shop state could not be saved:',error)}
+      try{
+        localStorage.setItem('underpassShopState',JSON.stringify({pence:pocketChangePence,purchases:shopPurchaseHistory,commission:shopCommission}));
+      }
+      catch(error){console.warn('Bossman shop state could not be saved:',error);showToast('SHOP PROGRESS COULD NOT BE SAVED');return false}
+      if(shopCommission&&document.querySelector('#shopMenu').classList.contains('open'))renderShopCommission();
+      if(fileSaveSupported&&!shopSaveTimer){
+        shopSaveTimer=setTimeout(async()=>{
+          shopSaveTimer=null;
+          if(fileSaveInFlight)await fileSaveInFlight;
+          await postFileSave();
+        },1800);
+      }
+      return true;
+    }
+    function ensureShopCommission(){
+      if(shopCommission&&(!shopCommission.completedAt||Date.now()-shopCommission.completedAt<86400000))return;
+      const research=[...earthResearch].reverse().find(entry=>
+        typeof entry.interpretation==='string'&&!entry.interpretation.startsWith("I could not reach Earth's archive"));
+      shopCommission={topic:research?.title||'Sheffield steel and hills',createdAt:Date.now(),completedAt:0,cells:[],blipTag:false};
+      saveShopState();
+    }
+    function recordCommissionPaint(x,y,radius){
+      if(!shopCommission||shopCommission.completedAt)return;
+      const cellWidth=graffitiWidth/16,cellHeight=graffitiHeight/8;
+      for(let row=Math.max(0,Math.floor((y-radius)/cellHeight));row<=Math.min(7,Math.floor((y+radius)/cellHeight));row++){
+        for(let col=Math.max(0,Math.floor((x-radius)/cellWidth));col<=Math.min(15,Math.floor((x+radius)/cellWidth));col++){
+          const nearestX=THREE.MathUtils.clamp(x,col*cellWidth,(col+1)*cellWidth);
+          const nearestY=THREE.MathUtils.clamp(y,row*cellHeight,(row+1)*cellHeight);
+          const cell=row*16+col;
+          if(Math.hypot(x-nearestX,y-nearestY)<=radius&&!shopCommission.cells.includes(cell))shopCommission.cells.push(cell);
+        }
+      }
+    }
+    function completeShopCommission(){
+      if(!shopCommission||shopCommission.completedAt||(!shopCommission.blipTag&&shopCommission.cells.length<8))return;
+      shopCommission.completedAt=Date.now();pocketChangePence+=200;
+      if(!saveShopState()){shopCommission.completedAt=0;pocketChangePence-=200;return}
+      const previousLevel=graffitiSkillLevel();graffitiSkillXp+=2;saveGraffitiSkill();
+      if(previousLevel==='TOY'&&graffitiSkillLevel()==='BOMBER')unlockWrongSideTrack('graffiti-bomber');
+      renderPocketChange();renderShopCommission();
+      noteBlipRequestEvent({type:'bossman-commission'});
+      log(`Bossman's review — "${shopCommission.topic}" on the billboard: proper brilliant work. £2 for the artists!`);
+      showToast("BOSSMAN'S COMMISSION COMPLETE · £2 + CAN CONTROL XP");
+      void postFileSave();
+    }
+    function renderShopCommission(){
+      const container=document.querySelector('#shopCommission');container.replaceChildren();
+      const title=document.createElement('strong'),detail=document.createElement('span');
+      title.textContent="BOSSMAN'S COMMISSION";
+      if(shopCommission.completedAt){
+        detail.textContent='Paid £2 · Another commission will be available tomorrow.';
+        container.append(title,detail);return;
+      }
+      detail.textContent=`Paint BillboardScreen inspired by ${shopCommission.topic}. Cover 8 areas or let Blip finish a billboard tag, then mark it done. ${Math.min(8,shopCommission.cells.length)}/8 areas${shopCommission.blipTag?' · BLIP TAG COMPLETE':''} · reward £2 + Can Control XP.`;
+      const button=document.createElement('button');button.type='button';button.textContent='MARK COMMISSION DONE';
+      button.disabled=!shopCommission.blipTag&&shopCommission.cells.length<8;
+      button.addEventListener('click',completeShopCommission);container.append(title,detail,button);
     }
     function formatPence(pence){
       return pence>=100?`£${(pence/100).toFixed(2)}`:`${pence}p`;
@@ -4132,7 +4215,9 @@
     }
     function openBossmanMenu(){
       const menu=document.querySelector('#shopMenu');
-      renderShopMenu();menu.classList.add('open');menu.setAttribute('aria-hidden','false');
+      if(!shopCounterReady){showToast('SHOP COUNTER IS NOT READY');return}
+      ensureShopCommission();renderShopCommission();renderShopMenu();refreshBlipRequests();
+      menu.classList.add('open');menu.setAttribute('aria-hidden','false');
       if(document.pointerLockElement===renderer.domElement&&typeof document.exitPointerLock==='function')document.exitPointerLock();
     }
     function closeBossmanMenu(){
@@ -4229,7 +4314,7 @@
       }
       updateSnackParticles(trail,dt,.025);updateSnackParticles(smoke,dt,.13);
     }
-    renderShopMenu();
+    renderPocketChange();
     document.querySelector('#shopMenuClose').addEventListener('click',closeBossmanMenu);
     document.querySelector('#shopMenuDone').addEventListener('click',closeBossmanMenu);
     let savedLogs=[];
@@ -4642,6 +4727,11 @@
       configureRainShelter(model);
       registerCollisionModel(model);
       registerGroundModel(model);
+      shopFrontMesh=findSceneObject(model,'geometry_0.002');
+      if(!shopFrontMesh?.isMesh){
+        console.error('Bossman storefront mesh is missing from underpass.glb.');
+        showToast('SHOP COUNTER COULD NOT BE PLACED');
+      }
       try{createBusStop()}
       catch(error){console.error('Bus stop could not be created:',error);showToast('BUS STOP COULD NOT BE PLACED')}
       const grassland=findSceneObject(model,'UFO_Grassland');
@@ -5392,13 +5482,14 @@
     function shopAccessWaypoints(targetPosition){
       const portalWaypoints=[];
       const insideTunnel=Math.abs(character.position.x)<2.6&&Math.abs(character.position.z)<18;
-      const southOfTunnel=character.position.z>=18&&Math.abs(character.position.x)<3.5;
+      const targetPortalZ=targetPosition.z>=0?19.1:-19.1;
       if(insideTunnel){
-        portalWaypoints.push({objectName:'North underpass portal',position:new THREE.Vector3(0,pathHeight(-19.1),-19.1)});
-      }else if(southOfTunnel){
+        portalWaypoints.push({objectName:'Shop-side underpass portal',position:new THREE.Vector3(0,pathHeight(targetPortalZ),targetPortalZ)});
+      }else if(character.position.z*targetPortalZ<0&&Math.abs(character.position.x)<3.5){
+        const startPortalZ=-targetPortalZ;
         portalWaypoints.push(
-          {objectName:'South underpass portal',position:new THREE.Vector3(0,pathHeight(19.1),19.1)},
-          {objectName:'North underpass portal',position:new THREE.Vector3(0,pathHeight(-19.1),-19.1)}
+          {objectName:'Underpass portal',position:new THREE.Vector3(0,pathHeight(startPortalZ),startPortalZ)},
+          {objectName:'Shop-side underpass portal',position:new THREE.Vector3(0,pathHeight(targetPortalZ),targetPortalZ)}
         );
       }
       return portalWaypoints.concat([{objectName:targetAnchors.shop.name,position:targetPosition}]);
@@ -6267,8 +6358,9 @@
       let graffitiSide=null;
       let position,objectName,lookAt=null,animation='walk';
       if(action==='paint_graffiti'){
-        const canControlReady=billboardState.graffitiSessions>=3||needs.wonder>=82;
-        graffitiSide=billboardScreenReady&&canControlReady&&Math.random()<.28?'billboard':Math.random()<.5?'east':'west';
+        const commissionActive=shopCommission&&!shopCommission.completedAt;
+        const canControlReady=commissionActive||billboardState.graffitiSessions>=3||needs.wonder>=82;
+        graffitiSide=billboardScreenReady&&canControlReady&&Math.random()<(commissionActive ? .65 : .28)?'billboard':Math.random()<.5?'east':'west';
         const anchor=targetAnchors[graffitiSide==='east'?'graffitiEast':'graffitiWest'];
         if(graffitiSide==='billboard'){
           position=anchorPosition(targetAnchors.billboard);objectName='BillboardScreen';
@@ -6624,6 +6716,22 @@
     window.addEventListener('blur',()=>{
       walkKeys.clear();orbitFlyKeys.clear();walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);walkJumpRequested=false;
     });
+    const shopClickRaycaster=new THREE.Raycaster(),shopClickPointer=new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown',event=>{
+      if(sprayMode||event.button!==0||!shopCounterReady)return;
+      const position=anchorPosition(targetAnchors.shop);
+      if(cameraMode==='walk'&&Math.hypot(camera.position.x-position.x,camera.position.z-position.z)<4.5){
+        event.preventDefault();event.stopImmediatePropagation();openBossmanMenu();return;
+      }
+      if(cameraMode==='walk')return;
+      const rect=renderer.domElement.getBoundingClientRect();
+      shopClickPointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);
+      shopClickRaycaster.setFromCamera(shopClickPointer,camera);
+      const hits=shopClickRaycaster.intersectObjects(collisionMeshes,false);
+      if(hits[0]?.object===shopFrontMesh){
+        event.preventDefault();event.stopImmediatePropagation();openBossmanMenu();
+      }
+    },{capture:true});
     renderer.domElement.addEventListener('pointerdown',event=>{
       if(sprayMode||event.button!==0)return;
       const hit=graffitiHitAt(event);
@@ -6645,7 +6753,11 @@
       event.preventDefault();event.stopImmediatePropagation();
       const hit=graffitiHitAt(event);
       if(!hit){previousSprayUv=null;return}
-      if(hit.side!==activeSpraySide){activeSpraySide=hit.side;previousSprayUv=hit.uv;paintSpraySegment(hit.side,hit.uv,hit.uv);return}
+      if(hit.side!==activeSpraySide){
+        if(shopCommission&&!shopCommission.completedAt)saveShopState();
+        saveGraffitiSurface(activeSpraySide);
+        activeSpraySide=hit.side;previousSprayUv=hit.uv;paintSpraySegment(hit.side,hit.uv,hit.uv);return;
+      }
       if(previousSprayUv)paintSpraySegment(hit.side,previousSprayUv,hit.uv);
       previousSprayUv=hit.uv;
     });
@@ -6660,12 +6772,7 @@
     });
     renderer.domElement.addEventListener('pointerdown',event=>{
       if(cameraMode!=='walk'||event.button!==0||sprayMode)return;
-      const shopPosition=anchorPosition(targetAnchors.shop);
-      if(Math.hypot(camera.position.x-shopPosition.x,camera.position.z-shopPosition.z)<4.5){
-        openBossmanMenu();
-      }else{
-        collectCoinAtEvent(event);
-      }
+      collectCoinAtEvent(event);
     });
     renderer.domElement.addEventListener('pointermove',event=>{
       if(cameraMode!=='walk'||!draggingWalkLook)return;
@@ -7698,6 +7805,13 @@
         create:()=>({text:"Where does the 52 to town go? Call another bus."}),
         matches:event=>event.type==='wait-for-bus',
         memory:'Another 52 is on its way. Its destination is still a mystery.'
+      },
+      {
+        id:'bossman-commission',reward:{joy:4,wonder:4,familiarity:1},
+        available:()=>Boolean(shopCommission&&!shopCommission.completedAt),
+        create:()=>({text:`Bossman wants a billboard piece inspired by ${shopCommission.topic}. Let's paint it and mark it done at the counter.`}),
+        matches:event=>event.type==='bossman-commission',
+        memory:'Bossman liked our billboard piece.'
       }
     ];
     let blipRequests={version:1,active:[],completed:[]};
@@ -7740,6 +7854,8 @@
     function refreshBlipRequests(){
       if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
       const now=Date.now();let nextAt=Infinity,changed=false;
+      const active=blipRequests.active.filter(request=>request.id!=='bossman-commission'||shopCommission&&!shopCommission.completedAt);
+      if(active.length!==blipRequests.active.length){blipRequests.active=active;changed=true}
       for(const definition of blipRequestDefinitions){
         if(definition.available&&!definition.available())continue;
         if(blipRequests.active.some(request=>request.id===definition.id))continue;
