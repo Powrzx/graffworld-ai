@@ -38,7 +38,7 @@ function createWorld(){
       activeNeedsGoal=null,activeAlienGraffiti=null,skateRide=null,gravityLeak=null,
       foodComaPending=false,weatherMode='clear',offeringPauseUntil=0,needsGoal=null,
       nextAlienDecisionAt=0,atWaypoint=false,waypointPause=0,shopOpen=false,busStop=null;
-    const offeringQueue=[],thoughtBubble={style:{}},calls={menu:0,vocals:[],bubbles:[],animations:[]};
+    const offeringQueue=[],thoughtBubble={style:{}},calls={menu:0,purchases:[],vocals:[],bubbles:[],animations:[]};
     const document={querySelector:()=>({classList:{contains:()=>shopOpen}})};
     function getCompanion(){return chip}
     function getNeedsGoal(){return needsGoal}
@@ -53,6 +53,7 @@ function createWorld(){
     function setCompanionBubble(cat,text,time){calls.bubbles.push({text,time})}
     function playCompanionVocal(cat,kind,time){calls.vocals.push({kind,time})}
     function openChippyMenu(){calls.menu++}
+    function blipAutonomousPurchase(location){calls.purchases.push(location)}
     ${visitors}
     function arriveChip(time,distance){
       const companion=chip,actor=chip.actor;
@@ -165,7 +166,7 @@ test('Blip leaves completed special actions their existing pause',()=>{
   assert.equal(w.state().alienDecisionTarget,special);
 });
 
-test('Blip opens the menu once only after reaching the final waypoint',()=>{
+test('Blip visits without opening the menu after reaching the final waypoint',()=>{
   const w=createWorld();
   w.update(10);
   w.arriveBlip(11,1);
@@ -175,12 +176,14 @@ test('Blip opens the menu once only after reaching the final waypoint',()=>{
   assert.equal(w.calls.menu,0);
   w.state().alienDecisionTarget.waypoints.length=0;
   w.arriveBlip(13,0);
-  assert.equal(w.calls.menu,1);
+  assert.equal(w.calls.menu,0);
+  assert.deepEqual([...w.calls.purchases],['chippy']);
   assert.equal(w.state().alienDecisionTarget.reached,true);
   assert.ok(w.state().nextAlienDecisionAt>13);
   w.arriveBlip(14,0);
   w.update(14);
-  assert.equal(w.calls.menu,1);
+  assert.equal(w.calls.menu,0);
+  assert.deepEqual([...w.calls.purchases],['chippy']);
 });
 
 test('a late Blip arrival cannot open a closed van',()=>{
@@ -189,6 +192,7 @@ test('a late Blip arrival cannot open a closed van',()=>{
   w.van.open=false;
   w.arriveBlip(11,0);
   assert.equal(w.calls.menu,0);
+  assert.equal(w.calls.purchases.length,0);
   assert.equal(w.van.blipAssigned,false);
   assert.equal(w.state().nextAlienDecisionAt,13);
 });

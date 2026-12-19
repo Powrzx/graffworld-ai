@@ -72,7 +72,7 @@ test('chippy purchases require an open van and enough pocket change',()=>{
     function closeChippyMenu(){closed++} function log(text){logs.push(text)}
     function formatPence(value){return String(value)}
     async function postFileSave(){}
-    ${section('    function buyChippyItem(item){',"    document.querySelector('#chippyMenuClose')")}
+    ${section('    function buyChippyItem(item,',"    document.querySelector('#chippyMenuClose')")}
     globalThis.purchase={buy:buyChippyItem,items:chippyMenuItems,needs,logs,
       cash:()=>pocketChangePence,saves:()=>saves,close:()=>{chippyVan.open=false},closed:()=>closed};
   `,context);

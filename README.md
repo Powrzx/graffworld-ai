@@ -86,14 +86,18 @@ offers a billboard commission based on the latest successful Earth research
 Blip finish a billboard tag, then return to the counter and mark it done for
 £2 and Can Control XP. Clearing the billboard resets the active commission's
 paint progress. A new commission is available one day after the last payout.
+Both billboard faces show the same poster and graffiti, oriented to read
+normally from either side. Spray-painting either face updates both.
+Blip buys affordable snacks autonomously without opening the player's shop
+menus; he waits until he has enough Pocket Change before making a hunger run.
 
 The late-night chippy along the back wall near the DIY skate area opens from
 5:30pm until 4am on the automatic clock, or throughout the Dusk and Retro
 Night presets. Its shutter, lighting and nearby sizzling and fan sounds
 transition with the opening hours; the sounds follow the ambient volume and
 master sound controls. Click the open hatch for food and drinks using Pocket
-Change. Chip waits at the hatch, and Blip can investigate the steam and bring
-up the menu.
+Change. Chip waits at the hatch, and Blip can investigate the steam and buy an
+affordable snack without opening the menu.
 
 After all three antenna boosts, hidden deep signals can be found on the broken
 ship's tuner at dusk or night, or at any time after finding all five beacons.

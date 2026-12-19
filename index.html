@@ -1751,7 +1751,7 @@
     const billboardCanvas=document.createElement('canvas');billboardCanvas.width=1024;billboardCanvas.height=512;
     const billboardContext=billboardCanvas.getContext('2d',{alpha:false});
     const billboardTexture=new THREE.CanvasTexture(billboardCanvas);billboardTexture.colorSpace=THREE.SRGBColorSpace;
-    billboardTexture.flipY=false;
+    billboardTexture.flipY=true;
     billboardTexture.wrapS=THREE.ClampToEdgeWrapping;billboardTexture.wrapT=THREE.ClampToEdgeWrapping;
     billboardTexture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     const billboardState={posterIndex:0,customImage:null,visits:0,graffitiSessions:graffitiStudioState.sessions,noticed:false,lastDiaryAt:0};
@@ -2012,6 +2012,29 @@
         billboardBeamMaterial.visible=nightBlend>0;
       }
     }
+    function orientBillboardDisplay(mesh,materialIndices,outward){
+      const geometry=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
+      const positions=geometry.attributes.position,uvs=geometry.attributes.uv;
+      if(!positions||!uvs)throw new Error('Billboard display needs positions and UV coordinates');
+      const right=new THREE.Vector3(outward.z,0,-outward.x).normalize();
+      const groups=geometry.groups.length?geometry.groups:[{start:0,count:positions.count,materialIndex:0}];
+      const vertices=[];
+      let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+      for(const group of groups){
+        if(!materialIndices.has(group.materialIndex))continue;
+        for(let i=group.start;i<group.start+group.count;i++){
+          const point=new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld);
+          const x=point.dot(right),y=point.y;
+          minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+          minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+          vertices.push({index:i,x,y});
+        }
+      }
+      if(!vertices.length||maxX-minX<.001||maxY-minY<.001)throw new Error('Billboard display has no usable face');
+      for(const vertex of vertices)uvs.setXY(vertex.index,(vertex.x-minX)/(maxX-minX),(vertex.y-minY)/(maxY-minY));
+      uvs.needsUpdate=true;
+      mesh.geometry=geometry;
+    }
     function prepareBillboardScreen(model){
       let found=false;const screenBounds=new THREE.Box3(),screenNormal=new THREE.Vector3();let pointCount=0;
       const normalMatrix=new THREE.Matrix3(),fixtureMeshes=[];
@@ -2095,7 +2118,9 @@
         }
         midpoint=(minDepth+maxDepth)/2;
         fixtureSide=Math.sign((fixtures[0].minDepth+fixtures[0].maxDepth)/2-midpoint);
-        const faces=[],backFaces=[];
+        const frontDirection=Math.sign(billboardScreenCenter.dot(faceNormal)-midpoint);
+        if(!frontDirection)throw new Error('Billboard screen orientation could not be determined');
+        const faces=[],frontFaces=[],backFaces=[];
         for(let i=0;i<index.count;i+=3){
           const points=[vertices[index.getX(i)],vertices[index.getX(i+1)],vertices[index.getX(i+2)]];
           const hood=fixtures.some(fixture=>points.every(vertex=>
@@ -2106,19 +2131,21 @@
           const a=points[0].point,b=points[1].point,c=points[2].point;
           const cross=new THREE.Vector3().subVectors(b,a).cross(new THREE.Vector3().subVectors(c,a));
           const depth=(points[0].depth+points[1].depth+points[2].depth)/3;
-          if(!hood&&cross.length()>40&&Math.abs(cross.clone().normalize().dot(faceNormal))>.9&&
-            Math.sign(depth-midpoint)===-fixtureSide)backFaces.push({offset:i,depth});
+          if(!hood&&cross.length()>40&&Math.abs(cross.clone().normalize().dot(faceNormal))>.9){
+            const face={offset:i,depth};
+            if(Math.sign(depth-midpoint)===frontDirection)frontFaces.push(face);
+            else if(Math.sign(depth-midpoint)===-frontDirection)backFaces.push(face);
+          }
           faces.push(hood?1:0);
         }
         const materials=[body.material,billboardBulbMaterials[0].material];
-        if(backFaces.length){
-          const outerDepth=fixtureSide<0?Math.max(...backFaces.map(face=>face.depth)):Math.min(...backFaces.map(face=>face.depth));
-          for(const face of backFaces)if(Math.abs(face.depth-outerDepth)<.12)faces[face.offset/3]=2;
-          const backMaterial=body.material.clone();
-          backMaterial.emissive.set('#ffe0b0');backMaterial.emissiveMap=backMaterial.map;
-          backMaterial.emissiveIntensity=0;backMaterial.needsUpdate=true;
-          billboardScreenMaterials.push(backMaterial);materials.push(backMaterial);
-        }else console.error('Opposite billboard face could not be identified.');
+        if(!frontFaces.length||!backFaces.length)throw new Error('Both outer billboard faces could not be identified');
+        for(const [sideFaces,direction,materialIndex] of [[frontFaces,frontDirection,2],[backFaces,-frontDirection,3]]){
+          const depths=sideFaces.map(face=>face.depth);
+          const outerDepth=direction>0?Math.max(...depths):Math.min(...depths);
+          for(const face of sideFaces)if(Math.abs(face.depth-outerDepth)<.12)faces[face.offset/3]=materialIndex;
+          materials.push(billboardScreenMaterials[0]);
+        }
         if(!faces.includes(1))console.error('Opposite billboard floodlight hoods could not be identified.');
         const indices=materials.map(()=>[]);
         faces.forEach((materialIndex,face)=>{
@@ -2131,7 +2158,19 @@
           start+=group.length;
         });
         body.geometry.setIndex(indices.flat());body.material=materials;
-      }else console.error('Opposite billboard fixtures could not be identified.');
+        const frontOutward=faceNormal.clone().multiplyScalar(frontDirection);
+        for(const mesh of billboardScreenMeshes){
+          orientBillboardDisplay(mesh,billboardScreenMaterialIndices.get(mesh),frontOutward);
+        }
+        orientBillboardDisplay(body,new Set([2]),frontOutward);
+        orientBillboardDisplay(body,new Set([3]),frontOutward.clone().negate());
+        billboardScreenMeshes.push(body);billboardScreenMaterialIndices.set(body,new Set([2,3]));
+        graffitiSurfaces.billboard.meshes.push(body);graffitiMeshes.push(body);graffitiMeshSides.set(body,'billboard');
+      }else{
+        console.error('Both billboard faces and fixtures could not be identified.');
+        showToast('BILLBOARD DISPLAYS COULD NOT BE SET UP');
+        return;
+      }
       if(fixtures.length){
         const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
         const context=canvas.getContext('2d');
@@ -4074,7 +4113,7 @@
         if((needs.energy<25||(nightBlend>.8&&needs.energy<40))&&activeNeedsGoal!=='rest'&&!lowEnergyTriggerQueued){
           lowEnergyTriggerQueued=true;scheduleAlienFreeWill();
         }
-        if(needs.fullness<30&&activeNeedsGoal!=='snack'&&!lowFullnessTriggerQueued){
+        if(needs.fullness<30&&canBuyBossmanSnack()&&activeNeedsGoal!=='snack'&&!lowFullnessTriggerQueued){
           lowFullnessTriggerQueued=true;scheduleAlienFreeWill();
         }
       }
@@ -4386,6 +4425,9 @@
       {id:'energy-drink',name:'Energy Drink',price:150,detail:'Temporary fast zoomies',opinion:'That fizz gave me proper rocket legs. I am zooming for a while.',effects:{energy:30,joy:12},zoomies:8}
     ];
     let pocketChangePence=0,shopPurchaseHistory=[],shopCommission=null,shopSaveTimer=null;
+    function canBuyBossmanSnack(){
+      return shopCounterReady&&bossmanMenuItems.some(item=>item.price<=pocketChangePence);
+    }
     try{
       const savedShop=JSON.parse(worldStore.getItem('underpassShopState')||'{}');
       if(Number.isFinite(savedShop.pence))pocketChangePence=Math.max(0,Math.floor(savedShop.pence));
@@ -4508,7 +4550,7 @@
     function closeChippyMenu(){
       const menu=document.querySelector('#chippyMenu');menu.classList.remove('open');menu.setAttribute('aria-hidden','true');
     }
-    function buyChippyItem(item){
+    function buyChippyItem(item,autonomous=false){
       if(!chippyVan?.open){closeChippyMenu();showToast('THE CHIPPY IS CLOSED');return}
       if(pocketChangePence<item.price){showToast('Not enough pocket change yet.');return}
       pocketChangePence-=item.price;
@@ -4517,7 +4559,8 @@
       recordDiscovery(`chippy:${item.id}`,item.name,item.opinion,5);
       thoughtBubble.textContent=item.opinion;thoughtBubble.style.display='block';
       log(`Chippy review — ${item.name}: ${item.opinion}`);
-      showToast(`${item.name.toUpperCase()} · ${formatPence(item.price)}`);void postFileSave();
+      showToast(autonomous?`BLIP GRABBED ${item.name.toUpperCase()} FROM THE CHIPPY`:
+        `${item.name.toUpperCase()} · ${formatPence(item.price)}`);void postFileSave();
     }
     document.querySelector('#chippyMenuClose').addEventListener('click',closeChippyMenu);
     document.querySelector('#chippyMenuDone').addEventListener('click',closeChippyMenu);
@@ -4532,7 +4575,7 @@
     function closeBossmanMenu(){
       const menu=document.querySelector('#shopMenu');menu.classList.remove('open');menu.setAttribute('aria-hidden','true');
     }
-    function buyBossmanItem(item){
+    function buyBossmanItem(item,autonomous=false){
       if(pocketChangePence<item.price){showToast('Not enough pocket change yet.');return}
       pocketChangePence-=item.price;
       for(const [key,amount] of Object.entries(item.effects||{}))changeNeed(key,amount);
@@ -4542,7 +4585,7 @@
       recordDiscovery(`bossman-snack:${item.id}`,item.name,item.opinion,5);
       thoughtBubble.textContent=item.opinion;thoughtBubble.style.display='block';
       log(`Bossman's review — ${item.name}: ${item.opinion}`);
-      finishChipShopRun(item,clock.elapsedTime);
+      if(!autonomous||getCompanion('Chip')?.shopRun)finishChipShopRun(item,clock.elapsedTime);
       if(item.id==='blue-slush'){
         snackBuffs.freezeUntil=clock.elapsedTime+1.8;
         snackBuffs.zoomUntil=snackBuffs.freezeUntil+60;
@@ -4553,13 +4596,40 @@
         foodComaPending=true;
         const chip=getCompanion('Chip');
         if(chip){chip.shopRun=false;chip.escortUfo=false;chip.foodOfferingId=null;chip.nextFollowUpdate=0}
-        closeBossmanMenu();
+        if(!autonomous)closeBossmanMenu();
         if(isSleeping){foodComaSleepUntil=clock.elapsedTime+12;foodComaWaitUntil=clock.elapsedTime+60}
-        else assignNeedsGoal('rest');
+        else if(!autonomous)assignNeedsGoal('rest');
         thoughtBubble.textContent="A full belly and a comfy spot with Chip sound perfect.";
       }
-      showToast(`${item.name.toUpperCase()} · ${formatPence(item.price)}`);
+      showToast(autonomous?`BLIP GRABBED ${item.name.toUpperCase()} FROM BOSSMAN'S`:
+        `${item.name.toUpperCase()} · ${formatPence(item.price)}`);
       void postFileSave();
+    }
+    function blipAutonomousPurchase(location){
+      const isChippy=location==='chippy';
+      if(isChippy&&!chippyVan?.open)return false;
+      const available=(isChippy?chippyMenuItems:bossmanMenuItems)
+        .filter(item=>item.price<=pocketChangePence);
+      if(!available.length){
+        const place=isChippy?'the chippy':"Bossman's";
+        thoughtBubble.textContent=`I'll come back to ${place} when I've found more pocket change.`;
+        thoughtBubble.style.display='block';
+        log(`Visited ${place}, but didn't have enough pocket change for a snack.`);
+        if(!isChippy){
+          const chip=getCompanion('Chip');
+          if(chip?.shopRun){
+            chip.shopRun=false;
+            if(chip.mode==='shop-escort')setCompanionTarget(chip,null,'wander');
+          }
+        }
+        return false;
+      }
+      const item=needs.fullness<30
+        ?available.sort((a,b)=>(b.effects.fullness||0)-(a.effects.fullness||0)||a.price-b.price)[0]
+        :available[Math.floor(Math.random()*available.length)];
+      if(isChippy)buyChippyItem(item,true);
+      else buyBossmanItem(item,true);
+      return true;
     }
     let snackEffects=null;
     function createSnackEffects(){
@@ -7655,9 +7725,12 @@
     function getNeedsGoal(){
       if(foodComaPending)return 'rest';
       if(isSleeping)return 'rest';
-      if(needs.fullness<30)return 'snack';
+      const canBuySnack=canBuyBossmanSnack();
+      if(needs.fullness<30&&canBuySnack)return 'snack';
       if(needs.energy<25||needs.calm<28)return 'rest';
-      const [lowest,value]=Object.entries(needs).sort((a,b)=>a[1]-b[1])[0];
+      const [lowest,value]=Object.entries(needs)
+        .filter(([key])=>key!=='fullness'||needs.fullness>=30||canBuySnack)
+        .sort((a,b)=>a[1]-b[1])[0];
       if(value>=38)return null;
       if(lowest==='energy')return 'rest';
       if(lowest==='wonder')return 'wonder';
@@ -9605,9 +9678,7 @@
             }
           }else if(alienDecisionTarget.action==='visit_chippy_van'){
             if(chippyVan?.open){
-              openChippyMenu();
-              thoughtBubble.textContent='Warm steam, hot chips... Earth food is wonderful.';
-              thoughtBubble.style.display='block';
+              blipAutonomousPurchase('chippy');
               playAlienAnimation('look');
               blipChippyVisitUntil=time+THREE.MathUtils.randFloat(8,12);
               nextAlienDecisionAt=blipChippyVisitUntil;
@@ -9705,7 +9776,7 @@
             playAlienAnimation('look');
           }else if(alienDecisionTarget.action==='wander'&&/Bossman/i.test(alienDecisionTarget.objectName)){
             recordDiscovery('bossman_shop',"Bossman's 24/7 Shop",'The bright counter and warm lights make this little shop feel welcoming.',8);
-            openBossmanMenu();
+            if(!alienDecisionTarget.needsGoal)blipAutonomousPurchase('bossman');
             playAlienAnimation('look');
           }else if(alienDecisionTarget.action==='wander'&&/UFO Crash Site/i.test(alienDecisionTarget.objectName)){
             recordDiscovery('ufo_crash_site','UFO Crash Site','The smoking saucer and its crackling lights feel strangely familiar.',18);
@@ -9721,9 +9792,10 @@
           }
           if(alienDecisionTarget.needsGoal==='snack'){
             recordDiscovery('bossman_shop',"Bossman's 24/7 Shop",'The bright counter and warm lights make this little shop feel welcoming.',8);
-            openBossmanMenu();
             activeNeedsGoal=null;lowFullnessTriggerQueued=false;atWaypoint=true;waypointPause=time+3.5;
-            playAlienAnimation('look');scheduleAlienFreeWill();
+            blipAutonomousPurchase('bossman');
+            playAlienAnimation('look');
+            if(!foodComaPending)scheduleAlienFreeWill();
           }else if(alienDecisionTarget.needsGoal==='rest'){
             character.position.y=alienGroundHeight(character.position.x,character.position.z,character.position.y);
             startSleeping(time);
