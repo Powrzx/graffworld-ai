@@ -26,7 +26,7 @@ already tracked, remove it from the Git index without deleting the local file
 using `git rm --cached -- assets/models/shop.glb`; existing commits may still
 contain it. GitHub Pages does not have Cloudflare's 25 MiB asset limit.
 
-Commit `index.html`, `stylized-trees.js`, `.nojekyll`, `vendor/`, the required `assets/`, and
+Commit `index.html`, `stylized-trees.js`, `world-snapshot.mjs`, `.nojekyll`, `vendor/`, the required `assets/`, and
 `assets/audio/tracks.json`. Before publishing any music or other assets,
 ensure you have permission to distribute them. Raw Blender sources, local
 saves, backups and generated LAN links are excluded by `.gitignore`.
@@ -53,6 +53,21 @@ page URL's query string and fragment are excluded. When using the local server
 on localhost, PHONE LINK uses its LAN address; the phone must be on the same
 network. Opening the page directly as `file:` requires that local server for
 a shareable link.
+
+**COPY SHAREABLE WORLD LINK** includes Blip's needs, name, discovered track,
+beacons, pocket change, Can Control XP, familiarity and latest diary entry.
+The compressed link is not encrypted: anyone with it can read those details.
+Opening it starts a temporary world without changing the recipient's saved
+progress; remove the `#world=...` fragment and reload to return to their world.
+Changes made in a shared world are not saved, except guestbook posts.
+Creating and opening links requires browser Compression Streams support.
+Links do not include audio files; tracks must already be available on the site.
+
+The **Leave a Little Something** panel still creates offerings. Its separate
+guestbook form saves a visitor name and up to 40 one-line messages in the
+current browser; the latest five appear in the panel and on the noticeboard
+beside the south underpass entrance. GitHub Pages has no guestbook backend:
+posts are not sent to, or visible in, other browsers or devices.
 
 The Sheffield bus stop uses a simulated 52 service, not live transit data.
 Use **WAIT AT BUS STOP** to bring it forward; otherwise it arrives periodically.

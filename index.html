@@ -119,6 +119,9 @@
     .offering-row{display:flex;gap:6px}
     .offering-row input{min-width:0;flex:1;width:auto;padding:7px;font-size:8px}
     .offering-row button{padding:7px 8px;font-size:7px}
+    .guestbook-form{display:grid;gap:6px;margin-top:8px}
+    .guestbook-form input{width:100%;min-width:0;padding:7px;font-size:8px}
+    .guestbook-list{max-height:90px;overflow:auto;margin:6px 0 0;padding-left:16px;font-size:8px;line-height:1.6;overflow-wrap:anywhere}
     .shop-menu{position:fixed;z-index:9;top:50%;left:50%;display:none;width:min(390px,calc(100vw - 28px));transform:translate(-50%,-50%);padding:15px;border:2px solid #e4bf79;background:#151b20f7}
     .shop-menu.open{display:block}
     .shop-menu .panel-head{margin-bottom:12px}
@@ -188,8 +191,9 @@
     .phone-modal.open{display:block}
     .phone-modal p{margin:8px 0;color:var(--hud-muted);font-size:13px;line-height:1.45}
     .phone-modal .phone-url{word-break:break-all;color:var(--hud-accent-2);font:12px ui-monospace,monospace}
-    .phone-modal-actions{display:flex;gap:8px;margin-top:12px}
-    .phone-modal-actions button{flex:1;padding:9px;font-size:12px}
+    .phone-modal-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .phone-modal-actions button{flex:1 1 40%;min-width:0;padding:9px;font-size:12px}
+    .phone-modal-actions #copyWorldUrl{flex-basis:100%}
     .blip-menu{position:fixed;z-index:30;display:none;min-width:170px;padding:7px;border:1px solid var(--hud-border);border-radius:7px;background:#151b20f7}
     .blip-menu.open{display:grid;gap:5px}
     .blip-menu button{text-align:left}
@@ -274,7 +278,7 @@
     @media(max-width:680px){.top-controls{top:48px;left:12px;right:12px;justify-content:flex-end}.settings{top:179px}.left-panel-stack{top:90px;left:10px;width:min(330px,calc(100vw - 20px))}}
     @media(max-width:430px){.top-controls{top:44px;flex-wrap:wrap;row-gap:3px}.modes{gap:1px;padding:5px}.modes button{padding:6px 7px;font-size:13px}.settings{top:204px}.left-panel-stack{top:117px;left:8px;width:calc(100vw - 16px)}.left-panel-stack .research-panel{display:none}.left-panel-stack.collapsed .panel-body{display:none}}
     @media(max-width:680px){.bottom-right-stack{right:10px;bottom:94px;width:min(330px,calc(100vw - 20px))}}
-    @media(max-width:430px){.bottom-right-stack{right:8px;bottom:84px;width:calc(100vw - 16px)}.offering-row{gap:3px}.offering-row input{padding:8px 7px;font-size:13px}.offering-row button{padding:8px 7px;font-size:13px}}
+    @media(max-width:430px){.bottom-right-stack{right:8px;bottom:84px;width:calc(100vw - 16px)}.offering-row{gap:3px}.offering-row input,.guestbook-form input{padding:8px 7px;font-size:13px}.offering-row button{padding:8px 7px;font-size:13px}}
     @media(max-width:768px){
       .top-controls{top:8px;left:8px;right:8px;width:auto;max-width:none;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;padding-bottom:3px}
       .top-controls::-webkit-scrollbar{display:none}
@@ -482,6 +486,12 @@
     <section class="offering panel" aria-label="Leave a little something">
       <div class="panel-head"><span class="panel-title">Leave a Little Something</span></div>
       <div class="offering-row"><input id="offeringInput" type="text" maxlength="48" placeholder="Chicken box, cone, cassette..." aria-label="Offering to leave"><button id="leaveOffering" type="button">LEAVE</button></div>
+      <form class="guestbook-form" id="guestbookForm">
+        <input id="visitorName" type="text" maxlength="24" placeholder="Visitor name" aria-label="Visitor name" required>
+        <div class="offering-row"><input id="guestbookMessage" type="text" maxlength="100" placeholder="Leave a message on the noticeboard..." aria-label="Guestbook message" required><button type="submit">POST</button></div>
+      </form>
+      <div class="tiny">GUESTBOOK · THIS BROWSER ONLY</div>
+      <ul class="guestbook-list" id="guestbookEntries" aria-label="Recent guestbook messages"></ul>
     </section>
   </div>
   <div class="mobile-controls" id="mobileControls" aria-label="Walk Around touch controls">
@@ -554,11 +564,13 @@
   <section class="phone-modal" id="phoneModal" role="dialog" aria-modal="true" aria-labelledby="phoneModalTitle" aria-hidden="true">
     <div class="panel-head"><span class="panel-title" id="phoneModalTitle">Connect iPhone / Quick Links</span><button id="phoneModalClose" type="button">CLOSE</button></div>
     <p>Point your iPhone camera at the QR code, or copy a link below.</p>
+    <p>World links contain an unencrypted snapshot and open as a temporary session.</p>
     <img class="phone-qr" id="phoneQr" alt="QR code for the iPhone world URL">
     <div class="phone-url" id="phoneUrlText">Loading phone URL...</div>
     <div class="phone-modal-actions">
       <button id="copyPhoneUrl" type="button">COPY PHONE URL</button>
       <button id="copyPcUrl" type="button">COPY PC URL</button>
+      <button id="copyWorldUrl" type="button">COPY SHAREABLE WORLD LINK</button>
     </div>
   </section>
 
@@ -570,7 +582,18 @@
     import { OrbitControls } from './vendor/OrbitControls.js';
     import { GLTFLoader } from './vendor/GLTFLoader.js';
     import { createStylizedTrees } from './stylized-trees.js';
+    import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage } from './world-snapshot.mjs';
 
+    const browserStorage=window.localStorage;
+    let sharedWorld=null,worldLinkError=null;
+    const worldHash=new URLSearchParams(location.hash.slice(1)).getAll('world');
+    if(worldHash.length){
+      try{
+        if(worldHash.length!==1)throw new Error('Multiple world snapshots');
+        sharedWorld=await decodeWorldSnapshot(worldHash[0]);
+      }catch(error){worldLinkError=error;console.warn('World link could not be loaded:',error)}
+    }
+    const localStorage=sharedWorld?temporaryWorldStorage(sharedWorld):browserStorage;
     let fileSaveAvailable=false,fileSaveSupported=false,fileSaveInFlight=null;
     let networkInfo={pcUrl:'',phoneUrl:''};
     async function loadNetworkInfo(){
@@ -611,8 +634,7 @@
       document.querySelector('#copyPcUrl').disabled=!networkInfo.pcUrl;
       modal.classList.add('open');modal.setAttribute('aria-hidden','false');
     }
-    async function copyNetworkUrl(type){
-      const value=type==='phone'?networkInfo.phoneUrl:networkInfo.pcUrl;
+    async function copyLink(value){
       if(!value){showToast('LINK UNAVAILABLE');return}
       try{
         await navigator.clipboard.writeText(value);
@@ -623,12 +645,28 @@
       }
       showToast('COPIED!');
     }
+    async function copyNetworkUrl(type){
+      await copyLink(type==='phone'?networkInfo.phoneUrl:networkInfo.pcUrl);
+    }
+    async function copyWorldUrl(){
+      try{
+        const base=location.protocol==='file:'?networkInfo.phoneUrl:location.href;
+        if(!base)throw new Error('A hosted or LAN URL is required');
+        const snapshot={v:1,s:[needs.energy,needs.fullness,needs.wonder,needs.joy,needs.calm],
+          i:[alienIdentity.displayName,alienIdentity.trueNameDiscovered],t:wrongSideUnlocked,
+          b:[...new Set(foundBeacons)],d:savedLogs.length?savedLogs[savedLogs.length-1]:null,
+          p:pocketChangePence,x:graffitiSkillXp,f:alienMemory.familiarity};
+        const url=new URL(base);url.hash=`world=${await encodeWorldSnapshot(snapshot)}`;
+        await copyLink(url.href);
+      }catch(error){console.warn('World link could not be created:',error);showToast('WORLD LINK COULD NOT BE CREATED')}
+    }
     document.querySelector('#phoneLinkButton')?.addEventListener('click',openPhoneModal);
     document.querySelector('#phoneModalClose')?.addEventListener('click',()=>{
       const modal=document.querySelector('#phoneModal');modal?.classList.remove('open');modal?.setAttribute('aria-hidden','true');
     });
     document.querySelector('#copyPhoneUrl')?.addEventListener('click',()=>copyNetworkUrl('phone'));
     document.querySelector('#copyPcUrl')?.addEventListener('click',()=>copyNetworkUrl('pc'));
+    document.querySelector('#copyWorldUrl')?.addEventListener('click',copyWorldUrl);
     async function convertDataUrlToPng(dataUrl){
       if(typeof dataUrl!=='string'||dataUrl.startsWith('data:image/png'))return dataUrl;
       const image=new Image();image.src=dataUrl;
@@ -677,7 +715,8 @@
               'underpassBoomboxTrack','underpassCyberVisorUnlocked','underpassCyberVisorOn',
               'underpassVisualPreference','underpassSyncRealClock','underpassRealSheffieldWeather',
               'underpassSoundEnabled','underpassBoomboxVolume','underpassAmbientVolume',
-              'underpassRadioTransmissions','underpassPersonality','underpassBlipChat','underpassBlipRequests'
+              'underpassRadioTransmissions','underpassPersonality','underpassBlipChat','underpassBlipRequests',
+              'underpassVisitorName','underpassGuestbook'
             ]);
             for(let i=localStorage.length-1;i>=0;i--){
               const key=localStorage.key(i);
@@ -699,7 +738,7 @@
       return fileSaveInFlight;
     }
     async function initializeFileSave(){
-      if(location.protocol==='file:'||location.hostname.toLowerCase().endsWith('.github.io'))return;
+      if(sharedWorld||location.protocol==='file:'||location.hostname.toLowerCase().endsWith('.github.io'))return;
       try{
         const response=await fetch('./api/load',{cache:'no-store'});
         if(response.status===404||response.status===405||
@@ -734,7 +773,7 @@
     }
     function updateFileSaveStatus(){
       const status=document.querySelector('#fileSaveStatus'),clean=document.querySelector('#cleanStorageButton');
-      if(status)status.textContent=!fileSaveSupported?'BROWSER STORAGE ONLY · THIS DEVICE':
+      if(status)status.textContent=sharedWorld?'SHARED WORLD · TEMPORARY SESSION':!fileSaveSupported?'BROWSER STORAGE ONLY · THIS DEVICE':
         fileSaveAvailable?'BROWSER SAVE · FILE SYNC READY':'FILE SYNC FAILED · RETRYING';
       if(clean){clean.disabled=!fileSaveSupported;clean.title=fileSaveSupported?'':'Requires the local file-save server'}
     }
@@ -4498,6 +4537,8 @@
         toastTimer=setTimeout(()=>{toastTimer=null;const next=toastQueue.shift();if(next)showToast(next)},260);
       },2100);
     }
+    if(worldLinkError)showToast('INVALID WORLD LINK · USING YOUR SAVED WORLD');
+    else if(sharedWorld)showToast('SHARED WORLD · TEMPORARY SESSION');
     if(alienIdentity.trueNameDiscovered&&!alienMemory.fragments.includes('blip-identity')){
       const identityFragment=recoveredMemoryFragments.find(entry=>entry.id==='blip-identity');
       if(identityFragment)recordMemoryFragment(identityFragment,{
@@ -4538,6 +4579,78 @@
       embeddedUfoMeshes=meshes;
       for(const mesh of meshes)mesh.visible=false;
       if(ufoLoaded)discardEmbeddedUfo();
+    }
+    let guestbookEntries=[],guestbookDisplay=null;
+    const visitorNameInput=document.querySelector('#visitorName');
+    try{
+      visitorNameInput.value=(browserStorage.getItem('underpassVisitorName')||'').slice(0,24);
+      const saved=JSON.parse(browserStorage.getItem('underpassGuestbook')||'[]');
+      if(Array.isArray(saved))guestbookEntries=saved.filter(entry=>entry&&typeof entry.name==='string'&&
+        entry.name.length<=24&&typeof entry.message==='string'&&entry.message.length<=100).slice(-40);
+    }catch(error){console.warn('Guestbook could not be read:',error);showToast('GUESTBOOK COULD NOT BE READ')}
+    function renderGuestbook(){
+      const list=document.querySelector('#guestbookEntries');list.replaceChildren();
+      const recent=guestbookEntries.slice(-5).reverse();
+      if(!recent.length){
+        const item=document.createElement('li');item.textContent='No messages yet.';list.append(item);
+      }
+      for(const entry of recent){
+        const item=document.createElement('li');item.textContent=`${entry.name}: ${entry.message}`;list.append(item);
+      }
+      if(!guestbookDisplay)return;
+      const {context,texture}=guestbookDisplay;
+      context.fillStyle='#b9a37e';context.fillRect(0,0,1024,640);
+      context.strokeStyle='#867354';context.lineWidth=5;
+      for(let y=8;y<640;y+=90){context.beginPath();context.moveTo(0,y);context.lineTo(1024,y+12);context.stroke()}
+      context.fillStyle='#2e2922';context.font='bold 54px sans-serif';context.fillText('ESTATE GUESTBOOK',48,82);
+      context.font='30px sans-serif';
+      if(!recent.length)context.fillText('Leave a little message for the estate.',48,165);
+      for(let i=0;i<recent.length;i++){
+        context.fillStyle=i%2?'#e4d7b6':'#f0e2c2';context.fillRect(35,110+i*96,954,80);
+        context.fillStyle='#302a23';context.fillText(`${recent[i].name}: ${recent[i].message}`,52,162+i*96,920);
+      }
+      texture.needsUpdate=true;
+    }
+    document.querySelector('#guestbookForm').addEventListener('submit',event=>{
+      event.preventDefault();
+      const input=document.querySelector('#guestbookMessage');
+      const name=visitorNameInput.value.trim(),message=input.value.trim().replace(/\s+/g,' ');
+      if(!name||!message){showToast('ADD A VISITOR NAME AND MESSAGE');return}
+      const next=[...guestbookEntries,{name,message}].slice(-40);
+      try{
+        browserStorage.setItem('underpassVisitorName',name);
+        browserStorage.setItem('underpassGuestbook',JSON.stringify(next));
+      }catch(error){console.warn('Guestbook could not be saved:',error);showToast('GUESTBOOK COULD NOT BE SAVED');return}
+      guestbookEntries=next;visitorNameInput.value=name;input.value='';
+      renderGuestbook();showToast('MESSAGE POSTED TO THE NOTICEBOARD');void postFileSave();
+    });
+    renderGuestbook();
+    function createGuestbookNoticeboard(){
+      if(!entrancePortalObject)throw new Error('Underpass entrance is missing');
+      const bounds=new THREE.Box3().setFromObject(entrancePortalObject);
+      const south=entrancePortalObject.name.toLowerCase().includes('south');
+      const z=(bounds.min.z+bounds.max.z)/2+(south?1:-1);
+      let placement=null;
+      for(const x of [bounds.max.x+1.6,bounds.min.x-1.6]){
+        const y=findWalkableGround(x,z,5.5,2,.55);
+        if(y!==null&&isOpenGroundSpot(x,z,y)){placement={x,y};break}
+      }
+      if(!placement)throw new Error('No clear ground beside the underpass entrance');
+      const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=640;
+      const context=canvas.getContext('2d');if(!context)throw new Error('Guestbook canvas unavailable');
+      const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+      const wood=new THREE.MeshStandardMaterial({color:'#594332',roughness:1,flatShading:true});
+      const board=new THREE.Group();board.name='Estate Guestbook Noticeboard';
+      board.position.set(placement.x,placement.y,z);board.rotation.y=south?0:Math.PI;
+      const addBox=(width,height,depth,x,y,z)=>{
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),wood);
+        mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;board.add(mesh);
+      };
+      for(const x of [-1.22,1.22])addBox(.13,2.4,.15,x,1.2,0);
+      addBox(2.7,1.75,.15,0,1.6,0);
+      const page=new THREE.Mesh(new THREE.PlaneGeometry(2.45,1.53),new THREE.MeshStandardMaterial({map:texture,roughness:1}));
+      page.position.set(0,1.6,.081);board.add(page);
+      world.add(board);guestbookDisplay={context,texture};renderGuestbook();renderer.shadowMap.needsUpdate=true;
     }
     let busStop=null;
     function createBusStop(){
@@ -4755,6 +4868,8 @@
       configureRainShelter(model);
       registerCollisionModel(model);
       registerGroundModel(model);
+      try{createGuestbookNoticeboard()}
+      catch(error){console.error('Guestbook noticeboard could not be created:',error);showToast('NOTICEBOARD COULD NOT BE PLACED')}
       shopFrontMesh=findSceneObject(model,'geometry_0.002');
       if(!shopFrontMesh?.isMesh){
         console.error('Bossman storefront mesh is missing from underpass.glb.');
@@ -8411,7 +8526,7 @@
     }
     setInterval(updatePersonalityEnvironment,15000);
     const clock=new THREE.Clock(),headProjection=new THREE.Vector3(),routeTarget=new THREE.Vector3();
-    log('The estate is waking up around us.');
+    if(!sharedWorld)log('The estate is waking up around us.');
     let animationFrameId=null,tabHidden=false,hudInteractionElapsed=0;
     function renderFrame(){
       renderer.setRenderTarget(lowTarget);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCamera);
