@@ -61,6 +61,14 @@ class TracksEndpointTests(unittest.TestCase):
                 info = json.load(response)
         self.assertEqual(info["phoneUrl"], f"http://192.168.1.23:{self.httpd.server_port}/index.html")
 
+    def test_extracted_modules_are_served_as_javascript(self):
+        root = f"http://127.0.0.1:{self.httpd.server_port}"
+        for name in ("world-environment.js", "poi-interactions.js", "characters-ai.js", "ui-hud.js"):
+            with self.subTest(module=name), urlopen(f"{root}/{name}") as response:
+                self.assertEqual(response.status, 200)
+                self.assertIn("javascript", response.headers["Content-Type"])
+                self.assertIn(b"export function", response.read())
+
     def test_unused_shop_model_is_not_required(self):
         with patch.object(server, "MODELS_DIR", self.audio_dir):
             missing = server.validate_asset_paths()

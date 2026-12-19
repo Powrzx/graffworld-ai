@@ -61,6 +61,19 @@ class GraffitiSaveTests(unittest.TestCase):
         server.SAVE_FILE.write_text("{}", encoding="utf-8")
         self.assertEqual(server.load_payload()["data"]["graffiti"]["east"], "data:image/png;base64,b2xk")
 
+    def test_scrapbook_data_and_polaroid_file_round_trip(self):
+        scrapbook = [{"dataUrl": "data:image/jpeg;base64,cGhvdG8=", "caption": "Estate", "timestamp": 1}]
+        png = [{"dataUrl": "data:image/png;base64,cG5n", "caption": "Estate", "timestamp": 1}]
+        payload = {"localStorage": {"underpassScrapbook": json.dumps(scrapbook)}, "polaroids": png}
+        request = Request(self.url + "/api/save", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request) as response:
+            self.assertTrue(json.load(response)["saved"])
+        with urlopen(self.url + "/api/load") as response:
+            loaded = json.load(response)["data"]
+        self.assertEqual(json.loads(loaded["localStorage"]["underpassScrapbook"]), scrapbook)
+        self.assertEqual([path.read_bytes() for path in server.POLAROIDS_DIR.glob("*.png")], [b"png"])
+
     def test_legacy_api_key_is_not_returned_by_load(self):
         server.ensure_save_folders()
         server.SAVE_FILE.write_text(

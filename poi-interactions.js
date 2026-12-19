@@ -1,0 +1,327 @@
+export function createChippyController({THREE,camera,getVan,getTimeState,sceneBrightness,closeChippyMenu,getAudioState}){
+  function chippyOpenForTime(mode,minutes){
+    if(mode==='dusk'||mode==='night')return true;
+    if(mode==='day')return false;
+    const minute=((minutes%1440)+1440)%1440;
+    return minute>=17*60+30||minute<4*60;
+  }
+  function updateChippyVan(time,dt){
+    const chippyVan=getVan();
+    if(!chippyVan)return;
+    const {timeOfDayMode,simulationMinutes,nightBlend}=getTimeState();
+    const van=chippyVan,servingHours=chippyOpenForTime(timeOfDayMode,simulationMinutes);
+    van.shutterProgress=THREE.MathUtils.clamp(van.shutterProgress+(servingHours?dt:-dt)/1.5,0,1);
+    const progress=van.shutterProgress;
+    if(van.open&&!servingHours)closeChippyMenu();
+    van.servingHours=servingHours;
+    van.open=servingHours&&progress===1;
+    van.shutter.scale.y=1-progress;
+    van.shutter.position.y=1.76+.43*progress;
+    van.shutter.visible=progress<1;
+    van.awning.visible=progress>0;
+    van.steam.visible=servingHours&&progress>0;
+    van.hatchContents.visible=progress>0;
+    van.warm.emissiveIntensity=progress*(.5+nightBlend);
+    van.menuMaterial.emissiveIntensity=progress*(.55+nightBlend);
+    van.light.intensity=progress*(2+nightBlend*5)*sceneBrightness();
+    if(van.steam.visible)van.steam.children.forEach((puff,i)=>{
+      const phase=(time*.32+i/van.steam.children.length)%1;
+      puff.position.set(-.72+Math.sin(time+i*2)*.12,1.66+phase*1.35,-1.03+Math.cos(time*.7+i)*.08);
+      puff.scale.setScalar(.65+phase*1.25);
+      puff.material.opacity=(1-phase)*.32*progress;
+    });
+    van.audioElapsed=(van.audioElapsed||0)+dt;
+    if(van.audioElapsed>=.25){van.audioElapsed=0;updateChippyAudio()}
+  }
+  function updateChippyAudio(){
+    const chippyVan=getVan();
+    const {audioContext,audioNodes,soundOn}=getAudioState();
+    if(!chippyVan||!audioContext||!audioNodes)return;
+    const van=chippyVan;
+    if(van.shutterProgress===0&&van.audio){
+      van.audio.noise.stop();van.audio.fan.stop();van.audio.gain.disconnect();van.audio=null;
+    }
+    if(!soundOn)return;
+    const distance=camera.position.distanceTo(van.blipSpot);
+    if(!van.audio&&van.servingHours&&van.shutterProgress>0&&distance<16){
+      const buffer=audioContext.createBuffer(1,audioContext.sampleRate*2,audioContext.sampleRate);
+      const samples=buffer.getChannelData(0);
+      for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+      const noise=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),noiseGain=audioContext.createGain();
+      noise.buffer=buffer;noise.loop=true;filter.type='highpass';filter.frequency.value=1500;noiseGain.gain.value=.35;
+      const fan=audioContext.createOscillator(),fanGain=audioContext.createGain();
+      fan.type='sine';fan.frequency.value=68;fanGain.gain.value=.18;
+      const gain=audioContext.createGain();gain.gain.value=0;gain.connect(audioNodes.masterAmbientGain);
+      noise.connect(filter).connect(noiseGain).connect(gain);fan.connect(fanGain).connect(gain);
+      noise.start();fan.start();van.audio={noise,fan,gain};
+    }
+    if(van.audio){
+      const proximity=Math.max(0,1-distance/16);
+      van.audio.gain.gain.setTargetAtTime(van.shutterProgress*proximity*proximity*.12,audioContext.currentTime,.25);
+    }
+  }
+  return {chippyOpenForTime,updateChippyVan,updateChippyAudio};
+}
+
+export function createSkatepark({THREE,world,renderer,findSceneObject,findWalkableGround,isOpenGroundSpot,
+  addGraffitiOverlay,registerCollisionModel,graffitiSurfaces,graffitiMeshes,graffitiMeshSides}){
+  let skateLedge=null,halfpipe=null,skateArea=null;
+  function createSkateLedge(model){
+    const wall=findSceneObject(model,'billboardwall');
+    if(!wall)throw new Error('Plaza perimeter wall is missing');
+    const bounds=new THREE.Box3().setFromObject(wall);
+    let placement=null;
+    for(const z of [bounds.max.z-5,bounds.max.z-9,bounds.min.z+5]){
+      const x=bounds.max.x+3.2,ground=findWalkableGround(x,z,5.5,2,.55);
+      if(ground===null)continue;
+      const samples=[[0,0],[0,-1.5],[0,1.5],[1.3,0],[2.5,2],[2.5,5],[2.5,-2]];
+      if(samples.every(([dx,dz])=>{
+        const y=findWalkableGround(x+dx,z+dz,5.5,2,.55);
+        return y!==null&&Math.abs(y-ground)<.08&&isOpenGroundSpot(x+dx,z+dz,y);
+      })){placement={x,z,ground};break}
+    }
+    if(!placement)throw new Error('No clear, level space beside the plaza wall');
+    const concrete=new THREE.MeshStandardMaterial({color:'#8a8b83',roughness:1,flatShading:true});
+    const worn=new THREE.MeshStandardMaterial({color:'#626962',roughness:1,flatShading:true});
+    const metal=new THREE.MeshStandardMaterial({color:'#a9afb0',metalness:.8,roughness:.4,flatShading:true});
+    const wood=new THREE.MeshStandardMaterial({color:'#a16e42',roughness:.9,flatShading:true});
+    const grip=new THREE.MeshStandardMaterial({color:'#333533',roughness:1,flatShading:true});
+    const wheelsMaterial=new THREE.MeshStandardMaterial({color:'#d2c8a9',roughness:.85,flatShading:true});
+    const ledge=new THREE.Group();ledge.name='DIY Concrete Skate Ledge';
+    ledge.position.set(placement.x,placement.ground,placement.z);ledge.rotation.y=Math.PI/2;
+    const body=new THREE.Mesh(new THREE.BoxGeometry(3.2,.52,.8),concrete);
+    body.position.y=.26;body.castShadow=true;body.receiveShadow=true;ledge.add(body);
+    for(const [x,z] of [[-1.1,-.18],[-.25,.1],[.8,-.25],[1.3,.16]]){
+      const scratch=new THREE.Mesh(new THREE.BoxGeometry(.4,.006,.035),worn);
+      scratch.position.set(x,.524,z);ledge.add(scratch);
+    }
+    const coping=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,3.3,8),metal);
+    coping.rotation.z=Math.PI/2;coping.position.set(0,.54,.39);coping.castShadow=true;ledge.add(coping);
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(3.16,.48),addGraffitiOverlay(concrete,'skate'));
+    face.name='Skate Ledge Graffiti';face.position.set(0,.26,.401);face.receiveShadow=true;ledge.add(face);
+    world.add(ledge);ledge.updateMatrixWorld(true);registerCollisionModel(body);
+    graffitiSurfaces.skate.meshes.push(face);graffitiMeshes.push(face);graffitiMeshSides.set(face,'skate');
+    const board=new THREE.Group();board.name='Scavenged Skateboard';
+    board.position.set(placement.x+2.5,placement.ground,placement.z+2);
+    const addBoardPart=(geometry,material,x,y,z)=>{
+      const part=new THREE.Mesh(geometry,material);part.position.set(x,y,z);part.receiveShadow=true;board.add(part);return part;
+    };
+    addBoardPart(new THREE.BoxGeometry(.55,.08,1.35),wood,0,.19,0);
+    addBoardPart(new THREE.BoxGeometry(.51,.012,1.15),grip,0,.236,0);
+    const wheels=[];
+    for(const z of [-.42,.42]){
+      const axle=addBoardPart(new THREE.CylinderGeometry(.035,.035,.68,8),metal,0,.11,z);axle.rotation.z=Math.PI/2;
+      for(const x of [-.36,.36]){
+        const wheel=addBoardPart(new THREE.CylinderGeometry(.085,.085,.12,10),wheelsMaterial,x,.085,z);
+        wheel.rotation.z=Math.PI/2;wheels.push(wheel);
+      }
+    }
+    world.add(board);board.updateMatrixWorld(true);
+    skateLedge={ledge,body,face,board,wheels,groundY:placement.ground,deckHeight:.242,
+      lane:{minZ:bounds.min.z+2,maxZ:bounds.max.z+8},
+      approach:new THREE.Vector3(placement.x+1.3,placement.ground,placement.z),
+      lookout:new THREE.Vector3(placement.x,placement.ground+.52,placement.z),
+      lookoutApproach:new THREE.Vector3(placement.x+1.3,placement.ground,placement.z)};
+    renderer.shadowMap.needsUpdate=true;
+    return skateLedge;
+  }
+  function createHalfpipe(model){
+    const sideWall=findSceneObject(model,'billboardwall001'),backWall=findSceneObject(model,'billboardwall002');
+    if(!sideWall||!backWall)throw new Error('Plaza corner walls are missing');
+    const sideBounds=new THREE.Box3().setFromObject(sideWall),backBounds=new THREE.Box3().setFromObject(backWall);
+    const x=sideBounds.max.x+2.25,z=backBounds.min.z-4.1;
+    const ground=findWalkableGround(x,z,5.5,2,.55);
+    if(ground===null)throw new Error('No walkable ground at the plaza corner');
+    for(const [dx,dz] of [[0,0],[-1.45,-2.4],[-1.45,2.4],[1.45,-2.4],[1.45,2.4],[2.65,0]]){
+      const y=findWalkableGround(x+dx,z+dz,ground,2,.55);
+      if(y===null||Math.abs(y-ground)>.08||!isOpenGroundSpot(x+dx,z+dz,y)){
+        throw new Error('Plaza corner is not clear and level');
+      }
+    }
+    const plywood=new THREE.MeshStandardMaterial({color:'#967552',roughness:1,flatShading:true});
+    const framing=new THREE.MeshStandardMaterial({color:'#604832',roughness:1,flatShading:true});
+    const metal=new THREE.MeshStandardMaterial({color:'#abb2b2',metalness:.8,roughness:.4,flatShading:true});
+    const ramp=new THREE.Group();ramp.name='DIY Mini Halfpipe';
+    ramp.position.set(x,ground,z);ramp.rotation.y=Math.PI/2;
+    const curveStart=.85,lipHeight=.005,curveRadius=1.2-lipHeight,curveEnd=curveStart+curveRadius;
+    const extrude={depth:3,bevelEnabled:false,curveSegments:20};
+    for(const sign of [-1,1]){
+      const shape=new THREE.Shape();
+      shape.moveTo(sign*curveStart,lipHeight);shape.lineTo(sign*curveEnd,0);shape.lineTo(sign*curveEnd,1.2);
+      shape.absarc(sign*curveStart,1.2,curveRadius,sign<0?Math.PI:0,sign<0?Math.PI*1.5:-Math.PI/2,sign>0);
+      shape.closePath();
+      const transition=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,extrude),plywood);
+      transition.position.z=-1.5;transition.castShadow=true;transition.receiveShadow=true;ramp.add(transition);
+      const deck=new THREE.Mesh(new THREE.BoxGeometry(2.5-curveEnd,.12,3),plywood);
+      deck.position.set(sign*(2.5+curveEnd)/2,1.14,0);deck.castShadow=true;deck.receiveShadow=true;ramp.add(deck);
+      const coping=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,3.05,10),metal);
+      coping.rotation.x=Math.PI/2;coping.position.set(sign*curveEnd,1.2,0);ramp.add(coping);
+      const back=new THREE.Mesh(new THREE.BoxGeometry(.1,1.2,3),framing);
+      back.position.set(sign*2.45,.6,0);ramp.add(back);
+    }
+    const profile=new THREE.Shape();
+    profile.moveTo(-2.5,0);profile.lineTo(2.5,0);profile.lineTo(2.5,1.2);profile.lineTo(curveEnd,1.2);
+    profile.absarc(curveStart,1.2,curveRadius,0,-Math.PI/2,true);
+    profile.lineTo(-curveStart,lipHeight);profile.absarc(-curveStart,1.2,curveRadius,-Math.PI/2,-Math.PI,true);
+    profile.lineTo(-2.5,1.2);profile.closePath();
+    const panelGeometry=new THREE.ShapeGeometry(profile,20),positions=panelGeometry.getAttribute('position');
+    const uvs=panelGeometry.getAttribute('uv');
+    for(let i=0;i<positions.count;i++)uvs.setXY(i,(positions.getX(i)+2.5)/5,positions.getY(i)/1.2);
+    const panels=[];
+    for(const side of [-1,1]){
+      const panel=new THREE.Mesh(panelGeometry,addGraffitiOverlay(plywood,'halfpipe'));
+      panel.material.side=THREE.DoubleSide;panel.position.z=side*1.501;
+      panel.name='Halfpipe Graffiti';panel.castShadow=true;panel.receiveShadow=true;ramp.add(panel);panels.push(panel);
+      for(const offset of [-2.32,2.32]){
+        const support=new THREE.Mesh(new THREE.BoxGeometry(.1,1.2,.06),framing);
+        support.position.set(offset,.6,side*1.47);ramp.add(support);
+      }
+    }
+    world.add(ramp);ramp.updateMatrixWorld(true);
+    for(const panel of panels){registerCollisionModel(panel);graffitiSurfaces.halfpipe.meshes.push(panel);graffitiMeshes.push(panel);graffitiMeshSides.set(panel,'halfpipe')}
+    for(const child of ramp.children)if(child.material===framing)registerCollisionModel(child);
+    halfpipe={ramp,panels,groundY:ground,curveStart,curveRadius,lipHeight,center:new THREE.Vector3(x,ground,z),
+      approach:new THREE.Vector3(x+2.65,ground,z),
+      lookout:new THREE.Vector3(x,ground+1.2,z-2.27),
+      lookoutApproach:new THREE.Vector3(x+2.65,ground,z-2.27)};
+    renderer.shadowMap.needsUpdate=true;
+    return halfpipe;
+  }
+  function createSkateArea(){
+    if(!halfpipe||!skateLedge)throw new Error('Skate area landmarks are missing');
+    const x=halfpipe.center.x+.7,z=(halfpipe.center.z+skateLedge.ledge.position.z)/2;
+    const ground=findWalkableGround(x,z,halfpipe.groundY,2,.55);
+    if(ground===null)throw new Error('No walkable ground for the funbox');
+    const railX=x+4.4,crateX=halfpipe.center.x+2.7,crateZ=halfpipe.center.z+3.15;
+    const lampX=x+3.4,lampZ=z+2.5;
+    const lampGround=findWalkableGround(lampX,lampZ,ground,2,.55);
+    if(lampGround===null||Math.abs(lampGround-ground)>.08||!isOpenGroundSpot(lampX,lampZ,lampGround)){
+      throw new Error('Skate area streetlamp needs clear, level ground');
+    }
+    const locations=[[x,z],[x-1,z-1.6],[x+1,z+1.6],[railX,z],[railX,z-1.2],[railX,z+1.2],
+      [x-1.6,z+2.7],[railX+1.1,z-2.8],[crateX,crateZ],[crateX+1.1,crateZ],
+      [halfpipe.center.x+2.9,halfpipe.center.z+2]];
+    for(const [px,pz] of locations){
+      const y=findWalkableGround(px,pz,ground,2,.55);
+      if(y===null||Math.abs(y-ground)>.08||!isOpenGroundSpot(px,pz,y)){
+        throw new Error('Skate area props need clear, level ground');
+      }
+    }
+    const plywood=new THREE.MeshStandardMaterial({color:'#987b5a',roughness:1,flatShading:true});
+    const concrete=new THREE.MeshStandardMaterial({color:'#777c79',roughness:1,flatShading:true});
+    const metal=new THREE.MeshStandardMaterial({color:'#8d9698',metalness:.8,roughness:.48,flatShading:true});
+    const orange=new THREE.MeshStandardMaterial({color:'#c76e32',roughness:.95,flatShading:true});
+    const white=new THREE.MeshStandardMaterial({color:'#d9d4c3',roughness:.95,flatShading:true});
+    const crateMaterial=new THREE.MeshStandardMaterial({color:'#566862',roughness:1,flatShading:true});
+    const funbox=new THREE.Group();funbox.name='DIY Funbox';funbox.position.set(x,ground,z);funbox.rotation.y=Math.PI/2;
+    const shape=new THREE.Shape();
+    shape.moveTo(-1.6,0);shape.lineTo(1.6,0);shape.lineTo(.55,.5);shape.lineTo(-.55,.5);shape.closePath();
+    const body=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:2,bevelEnabled:false}),plywood);
+    body.position.z=-1;body.castShadow=true;body.receiveShadow=true;funbox.add(body);
+    const hubba=new THREE.Mesh(new THREE.BoxGeometry(1.1,.15,.22),concrete);
+    hubba.position.set(0,.575,-.82);hubba.castShadow=true;funbox.add(hubba);
+    for(const edge of [-.55,.55]){
+      const coping=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,2,8),metal);
+      coping.rotation.x=Math.PI/2;coping.position.set(edge,.51,0);funbox.add(coping);
+    }
+    const panelGeometry=new THREE.ShapeGeometry(shape),positions=panelGeometry.getAttribute('position'),uvs=panelGeometry.getAttribute('uv');
+    for(let i=0;i<positions.count;i++)uvs.setXY(i,(positions.getX(i)+1.6)/3.2,positions.getY(i)/.5);
+    const panels=[];
+    for(const side of [-1,1]){
+      const panel=new THREE.Mesh(panelGeometry,addGraffitiOverlay(plywood,'funbox'));
+      panel.material.side=THREE.DoubleSide;panel.position.z=side*1.001;panel.name='Funbox Graffiti';
+      panel.castShadow=true;panel.receiveShadow=true;funbox.add(panel);panels.push(panel);
+    }
+    world.add(funbox);funbox.updateMatrixWorld(true);registerCollisionModel(body);
+    for(const panel of panels){graffitiSurfaces.funbox.meshes.push(panel);graffitiMeshes.push(panel);graffitiMeshSides.set(panel,'funbox')}
+
+    const rail=new THREE.Group();rail.name='Steel Flatbar';rail.position.set(railX,ground,z);
+    const railBar=new THREE.Mesh(new THREE.BoxGeometry(.08,.08,2.4),metal);
+    railBar.position.y=.28;railBar.castShadow=true;rail.add(railBar);
+    for(const offset of [-.83,.83]){
+      const post=new THREE.Mesh(new THREE.BoxGeometry(.07,.25,.07),metal);post.position.set(0,.125,offset);rail.add(post);
+      const base=new THREE.Mesh(new THREE.BoxGeometry(.38,.025,.32),metal);base.position.set(0,.0125,offset);rail.add(base);
+    }
+    world.add(rail);rail.updateMatrixWorld(true);registerCollisionModel(rail);
+
+    const cone=(px,pz,fallen)=>{
+      const prop=new THREE.Group();prop.name=fallen?'Fallen traffic cone':'Traffic cone';prop.position.set(px,ground+(fallen ? .23 : 0),pz);
+      if(fallen)prop.rotation.z=Math.PI/2;
+      const base=new THREE.Mesh(new THREE.BoxGeometry(.46,.055,.46),orange);base.position.y=.0275;prop.add(base);
+      const body=new THREE.Mesh(new THREE.CylinderGeometry(.045,.2,.48,8),orange);body.position.y=.29;prop.add(body);
+      const band=new THREE.Mesh(new THREE.CylinderGeometry(.095,.135,.12,8),white);band.position.y=.31;prop.add(band);
+      world.add(prop);
+    };
+    cone(x-1.6,z+2.7,false);cone(railX+1.1,z-2.8,true);
+    const crates=new THREE.Group();crates.name='Stacked skate spot crates';crates.position.set(crateX,ground,crateZ);
+    for(let i=0;i<2;i++){
+      const crate=new THREE.Mesh(new THREE.BoxGeometry(.62,.28,.62),crateMaterial);
+      crate.position.y=.14+i*.28;crate.castShadow=true;crate.receiveShadow=true;crates.add(crate);
+      for(const dx of [-.2,0,.2]){
+        const slat=new THREE.Mesh(new THREE.BoxGeometry(.035,.18,.012),concrete);
+        slat.position.set(dx,.14+i*.28,.316);crates.add(slat);
+      }
+    }
+    world.add(crates);crates.updateMatrixWorld(true);registerCollisionModel(crates);
+    const canColors=['#ed6e7c','#6bc6cf','#e5b65e'];
+    for(let i=0;i<canColors.length;i++){
+      const can=new THREE.Group();can.position.set(halfpipe.center.x+2.9+i*.17,ground+.075,halfpipe.center.z+2);
+      can.rotation.z=Math.PI/2;
+      const material=new THREE.MeshStandardMaterial({color:canColors[i],roughness:.65,metalness:.15,flatShading:true});
+      can.add(new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.27,8),material));
+      const cap=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.04,8),metal);cap.position.y=.15;can.add(cap);world.add(can);
+    }
+    const lamp=new THREE.Group();lamp.name='Skate area streetlamp';lamp.position.set(lampX,lampGround,lampZ);
+    const poleMetal=new THREE.MeshStandardMaterial({color:'#50595b',metalness:.7,roughness:.52,flatShading:true});
+    const pole=new THREE.Group();pole.name='Streetlamp column';lamp.add(pole);
+    const flange=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.04,12),poleMetal);
+    flange.position.y=.02;pole.add(flange);
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(.115,.145,.72,12),poleMetal);
+    base.position.y=.4;pole.add(base);
+    const column=new THREE.Mesh(new THREE.CylinderGeometry(.065,.105,3.02,12),poleMetal);
+    column.position.y=2.21;pole.add(column);
+    const hatch=new THREE.Mesh(new THREE.BoxGeometry(.13,.25,.018),metal);
+    hatch.position.set(0,.39,.135);pole.add(hatch);
+    for(const hy of [.29,.49]){
+      const bolt=new THREE.Mesh(new THREE.SphereGeometry(.012,6,4),poleMetal);
+      bolt.position.set(0,hy,.148);pole.add(bolt);
+    }
+    const armStart=new THREE.Vector3(0,3.67,0),armEnd=new THREE.Vector3(-.72,3.94,-.25);
+    const armDirection=armEnd.clone().sub(armStart);
+    const arm=new THREE.Mesh(new THREE.CylinderGeometry(.045,.055,armDirection.length(),10),poleMetal);
+    arm.position.copy(armStart).add(armEnd).multiplyScalar(.5);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),armDirection.normalize());lamp.add(arm);
+    const housing=new THREE.Mesh(new THREE.SphereGeometry(1,12,6),poleMetal);
+    housing.scale.set(.43,.105,.21);housing.position.set(-.86,3.9,-.25);lamp.add(housing);
+    const glow=new THREE.MeshStandardMaterial({color:'#ffd48c',emissive:'#ff9c36',emissiveIntensity:0});
+    const diffuser=new THREE.Mesh(new THREE.BoxGeometry(.55,.018,.25),glow);
+    diffuser.position.set(-.86,3.795,-.25);lamp.add(diffuser);
+    const spotlight=new THREE.SpotLight('#ffc080',0,17,1.35,.45,2);
+    spotlight.position.set(-.86,3.78,-.25);
+    spotlight.target.position.set(-.86,0,-.25);lamp.add(spotlight,spotlight.target);
+    const fillLight=new THREE.PointLight('#ffb86e',0,16,2);
+    fillLight.position.copy(spotlight.position);lamp.add(fillLight);
+    pole.traverse(object=>{if(object.isMesh)object.castShadow=true});
+    world.add(lamp);lamp.updateMatrixWorld(true);registerCollisionModel(pole);
+    const sparks=new THREE.Group();sparks.name='Flatbar grind sparks';sparks.visible=false;
+    const sparkMaterial=new THREE.MeshBasicMaterial({color:'#ffd27a'});
+    for(let i=0;i<9;i++)sparks.add(new THREE.Mesh(new THREE.IcosahedronGeometry(.025+(i%3)*.008,0),sparkMaterial));
+    world.add(sparks);
+    skateArea={funbox,panels,rail,lamp,spotlight,fillLight,glow,sparks,groundY:ground,
+      funboxCenter:new THREE.Vector3(x,ground,z),railCenter:new THREE.Vector3(railX,ground,z),
+      graffitiApproach:new THREE.Vector3(x+1.8,ground,z),
+      crateLookout:new THREE.Vector3(crateX,ground+.56,crateZ),
+      crateApproach:new THREE.Vector3(crateX+1.1,ground,crateZ)};
+    renderer.shadowMap.needsUpdate=true;
+    return skateArea;
+  }
+  return {createSkateLedge,createHalfpipe,createSkateArea};
+}
+
+export function updateSkateAreaLighting(skateArea,nightBlend,sceneBrightness){
+  if(!skateArea)return;
+  const brightness=nightBlend*sceneBrightness();
+  skateArea.spotlight.intensity=brightness*75;
+  skateArea.fillLight.intensity=brightness*8;
+  skateArea.glow.emissiveIntensity=nightBlend*2;
+}

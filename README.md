@@ -26,7 +26,8 @@ already tracked, remove it from the Git index without deleting the local file
 using `git rm --cached -- assets/models/shop.glb`; existing commits may still
 contain it. GitHub Pages does not have Cloudflare's 25 MiB asset limit.
 
-Commit `index.html`, `stylized-trees.js`, `blip-graffiti-studio.js`, `world-snapshot.mjs`, `.nojekyll`, `vendor/`, the required `assets/`, and
+Commit `index.html`, `world-environment.js`, `poi-interactions.js`, `characters-ai.js`,
+`ui-hud.js`, `stylized-trees.js`, `blip-graffiti-studio.js`, `world-snapshot.mjs`, `.nojekyll`, `vendor/`, the required `assets/`, and
 `assets/audio/tracks.json`. Before publishing any music or other assets,
 ensure you have permission to distribute them. Raw Blender sources, local
 saves, backups and generated LAN links are excluded by `.gitignore`.

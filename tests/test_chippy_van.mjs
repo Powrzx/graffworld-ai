@@ -4,6 +4,8 @@ import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const poiSource=readFileSync(new URL('../poi-interactions.js',import.meta.url));
+const {createChippyController}=await import(`data:text/javascript;base64,${poiSource.toString('base64')}`);
 function section(start,end){
   const first=source.indexOf(start),last=source.indexOf(end,first);
   assert.ok(first>=0&&last>first);
@@ -11,7 +13,7 @@ function section(start,end){
 }
 
 test('chippy shutter and lighting transition with presets and the simulated clock',()=>{
-  const context={};
+  const context={createChippyController};
   runInNewContext(`
     let timeOfDayMode='auto',simulationMinutes=19*60,nightBlend=.42,closed=0;
     const THREE={MathUtils:{clamp:(value,min,max)=>Math.max(min,Math.min(max,value))}};
@@ -19,8 +21,10 @@ test('chippy shutter and lighting transition with presets and the simulated cloc
       shutter:{scale:{},position:{}},awning:{},hatchContents:{},steam:{children:[]},warm:{},menuMaterial:{},light:{}};
     function sceneBrightness(){return 1}
     function closeChippyMenu(){closed++}
-    function updateChippyAudio(){}
-    ${section('    function chippyOpenForTime(','    function updateChippyAudio(')}
+    const {chippyOpenForTime,updateChippyVan}=createChippyController({
+      THREE,getVan:()=>chippyVan,getTimeState:()=>({timeOfDayMode,simulationMinutes,nightBlend}),
+      sceneBrightness,closeChippyMenu,getAudioState:()=>({audioContext:null,audioNodes:null})
+    });
     globalThis.check={hours:chippyOpenForTime,van:chippyVan,closed:()=>closed,
       set:(mode,minutes,dt)=>{timeOfDayMode=mode;simulationMinutes=minutes;updateChippyVan(0,dt)}};
   `,context);
@@ -90,7 +94,7 @@ test('chippy purchases require an open van and enough pocket change',()=>{
 });
 
 test('chippy ambience is quiet when closed or distant and uses the ambient output',()=>{
-  const context={};
+  const context={createChippyController};
   runInNewContext(`
     let distance=2,soundOn=true,starts=0,stops=0;
     const outputs=[],targets=[],masterAmbientGain={};
@@ -103,7 +107,9 @@ test('chippy ambience is quiet when closed or distant and uses the ambient outpu
       createBufferSource:node,createBiquadFilter:node,createGain:node,createOscillator:node};
     const audioNodes={masterAmbientGain},camera={position:{distanceTo:()=>distance}};
     const chippyVan={servingHours:false,shutterProgress:0,blipSpot:{}};
-    ${section('    function updateChippyAudio(){','    function drawBusBoard(')}
+    const {updateChippyAudio}=createChippyController({
+      camera,getVan:()=>chippyVan,getAudioState:()=>({audioContext,audioNodes,soundOn})
+    });
     globalThis.audio={update:updateChippyAudio,van:chippyVan,targets,outputs,masterAmbientGain,
       starts:()=>starts,stops:()=>stops,setDistance:value=>{distance=value},mute:()=>{soundOn=false}};
   `,context);

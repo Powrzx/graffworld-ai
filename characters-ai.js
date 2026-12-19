@@ -1,0 +1,163 @@
+export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
+  const collisionMeshes=[],collisionMeshSet=new WeakSet();
+  const staticWalkableMeshes=[],groundMeshSet=new WeakSet();
+  const collisionRaycaster=new THREE.Raycaster(),collisionIntersections=[];
+  const collisionDown=new THREE.Vector3(0,-1,0),collisionDirection=new THREE.Vector3();
+  const collisionOrigin=new THREE.Vector3(),collisionNormal=new THREE.Vector3();
+  const collisionNormalMatrix=new THREE.Matrix3();
+  const collisionWalkableThreshold=.65,collisionRadius=.45;
+  const collisionHeightFractions=[.12,.5,.88];
+  const radialCollisionDirections=[0,45,90,135,180,225,270,315].map(degrees=>THREE.MathUtils.degToRad(degrees));
+  const radialCollisionHeights=[.15,.42];
+  const radialWallNormal=new THREE.Vector3(),radialWallPush=new THREE.Vector3(),radialNearestNormal=new THREE.Vector3();
+  const alienDesiredDirection=new THREE.Vector3(),alienSteeredDirection=new THREE.Vector3();
+  const alienSmoothedDirection=new THREE.Vector3();
+  let alienSteeringInitialized=false;
+  function registerCollisionModel(model){
+    model.updateMatrixWorld(true);
+    setDoubleSided(model);
+    model.traverse(object=>{
+      if(!object.isMesh||!object.geometry||!object.visible||collisionMeshSet.has(object))return;
+      collisionMeshSet.add(object);collisionMeshes.push(object);
+    });
+  }
+  function registerGroundModel(model){
+    model.updateMatrixWorld(true);
+    model.traverse(object=>{
+      if(!object.isMesh||!object.geometry||!object.visible||groundMeshSet.has(object))return;
+      groundMeshSet.add(object);staticWalkableMeshes.push(object);
+    });
+  }
+  function collisionNormalY(hit){
+    return collisionNormalForHit(hit).y;
+  }
+  function collisionNormalForHit(hit){
+    if(!hit.face)return radialWallNormal.set(0,0,0);
+    collisionNormalMatrix.getNormalMatrix(hit.object.matrixWorld);
+    collisionNormal.copy(hit.face.normal).applyMatrix3(collisionNormalMatrix).normalize();
+    return collisionNormal;
+  }
+  function radialWallCollision(x,z,groundY,radius){
+    radialWallPush.set(0,0,0);
+    let nearestDistance=Infinity,nearestNormal=null;
+    for(const height of radialCollisionHeights){
+      for(const angle of radialCollisionDirections){
+        const directionX=Math.cos(angle),directionZ=Math.sin(angle);
+        collisionOrigin.set(x,groundY+height,z);
+        collisionDirection.set(directionX,0,directionZ);
+        collisionRaycaster.near=0;collisionRaycaster.far=radius;
+        collisionRaycaster.set(collisionOrigin,collisionDirection);
+        collisionIntersections.length=0;
+        collisionRaycaster.intersectObjects(collisionMeshes,false,collisionIntersections);
+        for(const hit of collisionIntersections){
+          if(hit.distance>radius)break;
+          const normal=collisionNormalForHit(hit);
+          if(normal.y>collisionWalkableThreshold)continue;
+          radialWallNormal.copy(normal);radialWallNormal.y=0;
+          if(radialWallNormal.lengthSq()<1e-6)continue;
+          if(radialWallNormal.dot(collisionDirection)>0)radialWallNormal.multiplyScalar(-1);
+          radialWallNormal.normalize();
+          const penetration=radius-hit.distance;
+          if(penetration>0){
+            radialWallPush.addScaledVector(radialWallNormal,penetration);
+            if(hit.distance<nearestDistance){
+              nearestDistance=hit.distance;
+              nearestNormal=radialNearestNormal.copy(radialWallNormal);
+            }
+          }
+          break;
+        }
+      }
+    }
+    return{
+      pushX:radialWallPush.x,pushZ:radialWallPush.z,
+      nearestDistance,normal:nearestNormal
+    };
+  }
+  function findWalkableGround(x,z,referenceY,originOffset=1.5,normalThreshold=collisionWalkableThreshold){
+    if(!staticWalkableMeshes.length)return null;
+    collisionOrigin.set(x,referenceY+.75,z);
+    collisionRaycaster.near=0;collisionRaycaster.far=30;
+    collisionRaycaster.set(collisionOrigin,collisionDown);
+    collisionIntersections.length=0;
+    collisionRaycaster.intersectObjects(staticWalkableMeshes,false,collisionIntersections);
+    for(const hit of collisionIntersections){
+      if(collisionNormalY(hit)>normalThreshold)return hit.point.y;
+    }
+    return null;
+  }
+  function walkableHeight(x,z,referenceY=pathHeight(z)){
+    const groundY=findWalkableGround(x,z,referenceY);
+    return groundY===null?pathHeight(z):groundY;
+  }
+  function alienGroundHeight(x,z,referenceY){
+    const groundY=findWalkableGround(x,z,referenceY,2,.55);
+    return groundY===null?pathHeight(z):groundY;
+  }
+  function hasSolidCollision(x,z,dx,dz,groundY,entityHeight,radius,ignoreRoot=null){
+    const travelDistance=Math.hypot(dx,dz);
+    if(travelDistance<1e-6||!collisionMeshes.length)return false;
+    collisionDirection.set(dx/travelDistance,0,dz/travelDistance);
+    collisionRaycaster.near=0;collisionRaycaster.far=radius+travelDistance;
+    for(const fraction of collisionHeightFractions){
+      collisionOrigin.set(x,groundY+Math.max(.15,entityHeight*fraction),z);
+      collisionRaycaster.set(collisionOrigin,collisionDirection);
+      collisionIntersections.length=0;
+      collisionRaycaster.intersectObjects(collisionMeshes,false,collisionIntersections);
+      for(const hit of collisionIntersections){
+        if(hit.distance>collisionRaycaster.far)break;
+        if(ignoreRoot){
+          let object=hit.object;
+          while(object&&object!==ignoreRoot)object=object.parent;
+          if(object)continue;
+        }
+        if(collisionNormalY(hit)<=collisionWalkableThreshold)return true;
+      }
+    }
+    return false;
+  }
+  function steerAlien(desiredX,desiredZ,dt,wall){
+    const length=Math.hypot(desiredX,desiredZ);
+    if(length<1e-6)return alienSteeringInitialized?alienSmoothedDirection.set(0,0,0):alienDesiredDirection.set(0,0,0);
+    alienDesiredDirection.set(desiredX/length,0,desiredZ/length);
+    if(wall){
+      if(wall.normal&&wall.nearestDistance<.36){
+        const tangentX=-wall.normal.z,tangentZ=wall.normal.x;
+        if(alienDesiredDirection.x*tangentX+alienDesiredDirection.z*tangentZ<0){
+          alienSteeredDirection.set(-tangentX,0,-tangentZ);
+        }else{
+          alienSteeredDirection.set(tangentX,0,tangentZ);
+        }
+        const strength=THREE.MathUtils.clamp((.36-wall.nearestDistance)/.36,0,1);
+        alienDesiredDirection.lerp(alienSteeredDirection,.35+.65*strength).normalize();
+      }
+    }
+    if(!alienSteeringInitialized){
+      alienSmoothedDirection.copy(alienDesiredDirection);alienSteeringInitialized=true;
+    }else{
+      alienSmoothedDirection.lerp(alienDesiredDirection,1-Math.exp(-7*dt)).normalize();
+    }
+    return alienSmoothedDirection;
+  }
+  function moveWithSolidCollisions(position,dx,dz,groundY,entityHeight,radius=collisionRadius,initialRadial=null){
+    let x=position.x,z=position.z;
+    let radial=initialRadial||radialWallCollision(x,z,groundY,radius);
+    x+=radial.pushX;z+=radial.pushZ;
+    if(!hasSolidCollision(x,z,dx,dz,groundY,entityHeight,radius)){
+      x+=dx;z+=dz;
+      radial=radialWallCollision(x,z,groundY,radius);
+      x+=radial.pushX;z+=radial.pushZ;
+      return{x,z};
+    }
+    const moveX=()=>{if(Math.abs(dx)>1e-6&&!hasSolidCollision(x,z,dx,0,groundY,entityHeight,radius))x+=dx};
+    const moveZ=()=>{if(Math.abs(dz)>1e-6&&!hasSolidCollision(x,z,0,dz,groundY,entityHeight,radius))z+=dz};
+    if(Math.abs(dx)>=Math.abs(dz)){moveX();moveZ()}else{moveZ();moveX()}
+    radial=radialWallCollision(x,z,groundY,radius);
+    x+=radial.pushX;z+=radial.pushZ;
+    return{x,z};
+  }
+  function resetAlienSteering(){alienSteeringInitialized=false}
+  return {collisionMeshes,collisionMeshSet,staticWalkableMeshes,groundMeshSet,collisionRadius,
+    registerCollisionModel,registerGroundModel,radialWallCollision,findWalkableGround,walkableHeight,
+    alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering};
+}
