@@ -47,6 +47,48 @@ function tierFor(level) {
   return name === 'king' ? 2 : name === 'bomber' ? 1 : 0;
 }
 
+const GLYPHS = {
+  A:['01110','10001','10001','11111','10001','10001','10001'],B:['11110','10001','10001','11110','10001','10001','11110'],
+  C:['01111','10000','10000','10000','10000','10000','01111'],D:['11110','10001','10001','10001','10001','10001','11110'],
+  E:['11111','10000','10000','11110','10000','10000','11111'],F:['11111','10000','10000','11110','10000','10000','10000'],
+  G:['01111','10000','10000','10111','10001','10001','01111'],H:['10001','10001','10001','11111','10001','10001','10001'],
+  I:['11111','00100','00100','00100','00100','00100','11111'],J:['00111','00010','00010','00010','10010','10010','01100'],
+  K:['10001','10010','10100','11000','10100','10010','10001'],L:['10000','10000','10000','10000','10000','10000','11111'],
+  M:['10001','11011','10101','10101','10001','10001','10001'],N:['10001','11001','10101','10011','10001','10001','10001'],
+  O:['01110','10001','10001','10001','10001','10001','01110'],P:['11110','10001','10001','11110','10000','10000','10000'],
+  Q:['01110','10001','10001','10001','10101','10010','01101'],R:['11110','10001','10001','11110','10100','10010','10001'],
+  S:['01111','10000','10000','01110','00001','00001','11110'],T:['11111','00100','00100','00100','00100','00100','00100'],
+  U:['10001','10001','10001','10001','10001','10001','01110'],V:['10001','10001','10001','10001','10001','01010','00100'],
+  W:['10001','10001','10001','10101','10101','10101','01010'],X:['10001','10001','01010','00100','01010','10001','10001'],
+  Y:['10001','10001','01010','00100','00100','00100','00100'],Z:['11111','00001','00010','00100','01000','10000','11111']
+};
+function conceptGlyphs(word,style) {
+  const cellWidth=Math.min(24,680/(word.length*5+(word.length-1)*.7)),cellHeight=27;
+  const gap=cellWidth*.7,total=word.length*5*cellWidth+(word.length-1)*gap;
+  const startX=40+(700-total)/2,startY=106,commandsByLetter=[];
+  for(let letterIndex=0;letterIndex<word.length;letterIndex++){
+    const glyph=GLYPHS[word[letterIndex]],commands=[];
+    for(let row=0;row<7;row++)for(let column=0;column<5;column++){
+      if(glyph[row][column]!=='1')continue;
+      const shear=style==='wildstyle'?row*cellWidth*.13:style==='blockbuster'?row*cellWidth*.045:0;
+      const x=startX+letterIndex*(5*cellWidth+gap)+column*cellWidth+shear;
+      const y=startY+row*cellHeight,width=cellWidth*.88,height=cellHeight*.76;
+      const radius=style==='bubble'?Math.min(width,height)*.32:0;
+      commands.push(['M',x+radius,y],['L',x+width-radius,y]);
+      if(radius)commands.push(['Q',x+width,y,x+width,y+radius]);else commands.push(['L',x+width,y]);
+      commands.push(['L',x+width,y+height-radius]);
+      if(radius)commands.push(['Q',x+width,y+height,x+width-radius,y+height]);else commands.push(['L',x+width,y+height]);
+      commands.push(['L',x+radius,y+height]);
+      if(radius)commands.push(['Q',x,y+height,x,y+height-radius]);else commands.push(['L',x,y+height]);
+      commands.push(['L',x,y+radius]);
+      if(radius)commands.push(['Q',x,y,x+radius,y]);
+      commands.push(['Z']);
+    }
+    commandsByLetter.push(commands);
+  }
+  return commandsByLetter;
+}
+
 function translated(commands, x, y, scale = 1) {
   return commands.map(([op, ...values]) => [op, ...values.map((v, i) => v * scale + (i % 2 ? y : x))]);
 }
@@ -58,9 +100,24 @@ function translated(commands, x, y, scale = 1) {
  */
 export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], style, motif,
   palette: requestedPalette, mood = '', vibe = '', wonder = 0, canTier = 'starter',
-  clean = false, random = Math.random } = {}) {
-  const tier = tierFor(level);
-  const selectedStyle = style ?? ['bubble', 'blockbuster', 'wildstyle'][tier];
+  clean = false, artConcept, random = Math.random } = {}) {
+  const rankTier=tierFor(level);
+  if(artConcept&&(!artConcept||!['bubble','blockbuster','wildstyle'].includes(artConcept.style)||
+    !/^(ORBIT|STRAY|BLIP|VOID|NEBULA|MEOW|COSMIC|DRIFT)$/.test(artConcept.word)||
+    !Array.isArray(artConcept.palette)||artConcept.palette.length<2||artConcept.palette.length>4||
+    artConcept.palette.some(color=>typeof color!=='string'||!/^#[\da-f]{6}$/i.test(color))||
+    !['ufo','cats','boombox','skate','cosmic'].includes(artConcept.motif)||
+    !Number.isInteger(artConcept.complexity)||artConcept.complexity<1||artConcept.complexity>3||
+    typeof artConcept.glowAccent!=='boolean'||typeof artConcept.inspirationNote!=='string')) {
+    throw new TypeError('Invalid graffiti art concept');
+  }
+  const tier=artConcept?Math.min(rankTier,artConcept.complexity-1):rankTier;
+  const selectedStyle = artConcept?.style ?? style ?? ['bubble', 'blockbuster', 'wildstyle'][tier];
+  if(artConcept){
+    motif=artConcept.motif;
+    requestedPalette=artConcept.palette;
+    canTier=artConcept.glowAccent?'cosmic':canTier;
+  }
   if (!['bubble', 'blockbuster', 'wildstyle'].includes(selectedStyle)) throw new TypeError('Unknown graffiti style');
   if (motif !== undefined && !motifFor(motif)) throw new TypeError('Unknown graffiti motif');
   if (requestedPalette !== undefined && (!Array.isArray(requestedPalette) || requestedPalette.length < 2 ||
@@ -81,6 +138,9 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
     wonder >= 70 || /\b(cosmic|wonder)\b/.test(moodText) ? COSMIC_PALETTE :
       PALETTES[Math.floor(rand() * PALETTES.length)]);
   const palette = Array.from({length: 4}, (_, i) => chosenPalette[i % chosenPalette.length]);
+  const word=artConcept?.word||'BLIP';
+  const chosenGlyphs=artConcept?conceptGlyphs(word,selectedStyle):null;
+  const glowAccent=artConcept?artConcept.glowAccent:canTier==='cosmic';
   clean = clean || canTier === 'pro' || canTier === 'cosmic';
   const strokes = [];
   const path = (role, commands, options = {}) => {
@@ -149,29 +209,37 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
       fill: {type: 'radial', x0: x, y0: y, r0: 0, x1: x, y1: y, r1: radius,
         stops: [[0, color], [1, 'transparent']]}});
   }
-  if (tier || canTier === 'cosmic') {
-    for (const letter of letters) path('forcefield', letter, {
+  const drawingLetters=chosenGlyphs||letters;
+  if (tier || glowAccent) {
+    for (const letter of drawingLetters) path('forcefield', letter, {
       stroke: tier ? palette[1] : palette[0], width: tier === 2 ? 30 : tier === 1 ? 22 : 14
     });
   }
   if (tier > 0) {
     const layers = tier === 2 ? [[24, 24, '#211c49'], [16, 16, '#42346d'], [8, 8, '#72558e']] : [[12, 14, '#372b63']];
     for (const [x, y, color] of layers) {
-      for (const letter of letters) path('shadow', translated(letter, x, y), { fill: color });
+      for (const letter of drawingLetters) path('shadow', translated(letter, x, y), { fill: color });
     }
   }
-  letters.forEach((letter, i) => {
-    const drawn = tier === 0 ? wobble(letter) : letter;
-    path('letter-fill', drawn, { fill: tier ? gradient(palette[i], palette[(i + 1) % palette.length], tier === 2) : palette[0], letterIndex: i });
-    outline(drawn, ink, tier === 0 ? 5 : 8, i);
-  });
+  if(chosenGlyphs){
+    chosenGlyphs.forEach((glyph,i)=>{
+      path('letter-fill',glyph,{fill:gradient(palette[i%palette.length],palette[(i+1)%palette.length],tier===2),letterIndex:i});
+      path('letter-outline',glyph,{stroke:ink,width:tier===0?6:9,letterIndex:i});
+    });
+  }else{
+    letters.forEach((letter, i) => {
+      const drawn = tier === 0 ? wobble(letter) : letter;
+      path('letter-fill', drawn, { fill: tier ? gradient(palette[i], palette[(i + 1) % palette.length], tier === 2) : palette[0], letterIndex: i });
+      outline(drawn, ink, tier === 0 ? 5 : 8, i);
+    });
+  }
 
   // Counters give the bubble letters their characteristic openings.
-  for (const commands of [
+  for (const commands of (chosenGlyphs?[]:[
     [['M', 166, 142], ['C', 205, 137, 228, 143, 225, 160], ['C', 223, 175, 198, 177, 164, 174], ['Z']],
     [['M', 163, 210], ['C', 210, 204, 235, 207, 234, 229], ['C', 233, 245, 208, 253, 162, 252], ['Z']],
     [['M', 555, 142], ['C', 601, 137, 619, 155, 615, 174], ['C', 612, 192, 589, 199, 555, 195], ['Z']]
-  ]) {
+  ])) {
     if (tier === 0) line('letter-detail', wobble(commands), ink, 3);
     else shape('letter-detail', commands, ink, 2);
   }
@@ -210,10 +278,11 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
   function addMotif(kind, x, y, scale = 1, catColor = '#fcafcf') {
     const doodle = (commands, fill = null, width = 5) => {
       const options = { stroke: ink, width: width * scale };
-      if (fill && tier > 0) options.fill = fill;
+      if (fill && (tier > 0 || artConcept)) options.fill = artConcept ? palette[1] : fill;
       path('motif-' + kind, translated(commands, x, y, scale), options);
     };
-    const motifDot = (dx, dy, radius, fill) => dot('motif-' + kind, x + dx * scale, y + dy * scale, radius * scale, fill);
+    const motifDot = (dx, dy, radius, fill) => dot('motif-' + kind, x + dx * scale, y + dy * scale,
+      radius * scale,artConcept?palette[2]:fill);
     if (kind === 'alien') {
       doodle([['M', 22, 38], ['C', 7, -7, 126, -7, 112, 38], ['C', 103, 70, 81, 92, 67, 94], ['C', 49, 91, 29, 68, 22, 38], ['Z']], '#a8ffcb');
       doodle([['M', 35, 38], ['Q', 50, 29, 58, 52], ['Q', 43, 58, 35, 38], ['Z']], ink);
@@ -284,14 +353,14 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
       motifDot(78, 43, 3, '#fc77b6');
     }
   }
-  if (tier === 2) {
+  if (tier === 2&&!artConcept) {
     addMotif('alien', 740, 112, .63);
     addMotif('cat', 850, 112, .63, '#37334c');
     addMotif('cat', 740, 235, .63, '#f4aa6e');
     addMotif('saucer', 850, 235, .63);
     if (!['alien', 'cat', 'saucer'].includes(learnedMotif)) addMotif(learnedMotif, 795, 24, .52);
   } else {
-    addMotif(learnedMotif, 750, 123);
+    addMotif(learnedMotif, 750, 123,.95,palette[1]);
   }
 
   // A small handwritten BLIP tag and radar sweep underline.
@@ -303,7 +372,9 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
   ];
   tag.forEach(commands => line('signature', commands, '#fdf8e7', 5));
   line('radar-underline', [['M', 739, 423], ['C', 777, 437, 845, 438, 897, 418], ['M', 883, 420], ['L', 899, 417], ['L', 891, 430]], '#fdf8e7', 4);
-  return { strokes, learnedMotif, style: selectedStyle, palette: tier === 0 ? [palette[0], ink] : palette };
+  return { strokes, learnedMotif, style: selectedStyle, word,
+    palette:artConcept?requestedPalette.slice():tier === 0 ? [palette[0], ink] : palette,
+    glowAccent,complexity:tier+1 };
 }
 
 export function captureSharedGraffiti(canvas) {

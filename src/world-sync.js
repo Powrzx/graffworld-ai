@@ -5,7 +5,7 @@ import { validBlipBrain } from './characters-ai.js';
 const url='https://wuwttkylumdnzghejnps.supabase.co';
 const key='sb_publishable_TmBdedkb_5UA-7Nz4kgc6Q_mMN7waHC';
 const channelName='last-stop-somewhere';
-const chunkSize=64000,maxImageLength=4000000;
+const chunkSize=64000,maxImageLength=4000000,maxBrainLength=24000;
 const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain']);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox',
   'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox']);
@@ -74,7 +74,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     if(name==='underpassBoomboxTrack')return value.length>0&&value.length<=256;
     try{
       const parsed=JSON.parse(value);
-      if(name==='underpassBlipBrain')return validBlipBrain(parsed);
+      if(name==='underpassBlipBrain')return value.length<=maxBrainLength&&validBlipBrain(parsed);
       if(name==='underpassDiary')return Array.isArray(parsed)&&parsed.length<=80&&
         parsed.every(entry=>entry&&typeof entry.time==='string'&&entry.time.length<=50&&
           typeof entry.text==='string'&&entry.text.length<=2048);

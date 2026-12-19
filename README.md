@@ -142,7 +142,10 @@ dialogs and mobile drawers.
 
 Blip's needs stay in the top-left HUD; use the collapse control to tuck them
 away. Open **Earth Familiarity** on the card to see discoveries, personality,
-comfy spots and recovered memories.
+comfy spots, spatial and music preferences, and recent memorable moments.
+Blip's host-owned Brain learns favored hangouts and coin spots, pairs nearby
+boombox tracks with his mood, and keeps a bounded episodic memory across local
+file saves and hosted world sync.
 
 Each page load starts at a randomly selected safe estate viewpoint facing
 clear space. Switching to Walk Around drops you onto clear ground beneath the
@@ -227,11 +230,12 @@ paintings and Blip's drawing XP and learned motifs are stored in
 legacy graffiti already in the server save can still be loaded. Blip
 alternates between the inner tunnel walls and chooses less-painted sections.
 His murals grow from bubble tags to layered blockbuster and wildstyle pieces
-as his rank rises. Mood and Wonder influence their colours; Cosmic Glow cans
-add accents that light up after dark. The procedural generator also accepts
-`style` (`bubble`, `blockbuster`, or `wildstyle`), `motif` (`ufo`, `cats`,
-`boombox`, `skate`, or `cosmic`), and a two-to-four-colour hex `palette` for
-future AI choices.
+as his rank and painter personality evolve. His Brain chooses a word, palette,
+motif, and glow accent from his mood, recent memories, favorite places, music,
+and spray-can tier. Completed murals update his favorite motif and signature
+style; the active concept and artistic preferences persist in saves and host
+sync. The procedural generator accepts a deliberate `artConcept` alongside
+the lower-level `style`, `motif`, and `palette` options.
 
 The mini halfpipe sits in the back corner of the plaza, with the plaza floor
 as its flat bottom. Its plywood sides can also be painted and saved locally.

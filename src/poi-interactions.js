@@ -38,6 +38,23 @@ export function createWorldZoneRegistry(THREE){
   return {register,discover,nearest,all:()=>Array.from(zones.values())};
 }
 
+const brainZoneAliases={
+  'graff-shop':'graff-shop',flats:'flats',underpass:'underpass','cut-through':'cut-through',
+  skatepark:'skatepark',shop:'bossman',chippy:'chippy',bus:'bus-stop','central-oval':'central-oval'
+};
+
+export function resolveBlipMemoryZoneId(worldZones,position){
+  if(!position||![position.x,position.z].every(Number.isFinite))return 'cut-through';
+  let best=null,bestDistance=Infinity;
+  for(const zone of worldZones.all()){
+    const id=brainZoneAliases[zone.id],center=id&&zone.position();
+    if(!id||!center)continue;
+    const distance=Math.hypot(center.x-position.x,center.z-position.z);
+    if(distance<=zone.radius&&distance<bestDistance){best=id;bestDistance=distance}
+  }
+  return best||'cut-through';
+}
+
 export function createGraffShop({THREE,model,world,renderer,groundSurfaces}){
   let shop=null;
   model.traverse(object=>{if(!shop&&object.name.toLowerCase()==='graffshop')shop=object});

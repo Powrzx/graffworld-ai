@@ -14,7 +14,7 @@ const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8'
   .replace("'./characters-ai.js'",`'${actorUrl}'`);
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
-const {createBlipBrain}=await import(actorUrl);
+const {createBlipBrain,chooseGraffitiConcept,recordBlipArtCompletion}=await import(actorUrl);
 const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
 const {captureSharedGraffiti}=await import(`data:text/javascript;base64,${artSource.toString('base64')}`);
 
@@ -84,9 +84,14 @@ const settle=async()=>{for(let i=0;i<100;i++)await Promise.resolve()};
 test('brain state is host authoritative, validated, and survives host handoff',async()=>{
   const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
   for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
-  const brain=createBlipBrain(null,()=>.5),value=JSON.stringify(brain);
+  const brain=createBlipBrain(null,()=>.5);
+  const concept=chooseGraffitiConcept(brain,{rank:'King',mood:'curious',wonder:80,canTier:'cosmic'});
+  recordBlipArtCompletion(brain,concept);brain.artMemory.totalMurals=2;brain.activeArtConcept=concept;
+  const value=JSON.stringify(brain);
   host.sync.setValue('underpassBlipBrain',value);await settle();
   assert.equal(guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)[1],value);
+  assert.equal(JSON.parse(guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)[1]).artMemory.totalMurals,2);
+  assert.equal(JSON.parse(guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)[1]).activeArtConcept.word,'NEBULA');
   brain.traits.catBondedVsLone=.8;
   guest.sync.setValue('underpassBlipBrain',JSON.stringify(brain));
   assert.equal(host.values.filter(([name])=>name==='underpassBlipBrain').length,0);
@@ -100,6 +105,7 @@ test('brain state is host authoritative, validated, and survives host handoff',a
   guest.sync.setValue('underpassBlipBrain',JSON.stringify(brain));await settle();
   room.runSaves();await settle();
   assert.equal(JSON.parse(room.writes.at(-1).values.underpassBlipBrain).traits.catBondedVsLone,.8);
+  assert.equal(JSON.parse(room.writes.at(-1).values.underpassBlipBrain).artMemory.totalMurals,2);
 });
 
 test('only public HTTP pages without a local save API enter online mode',()=>{

@@ -53,7 +53,7 @@ test('alien graffiti uploads only when new strokes are drawn',()=>{
     const graffitiWidth=2048,graffitiHeight=512,blipSpraySupply={level:100,tier:'starter'};
     function consumeSprayStroke(supply){supply.level-=.5;return true}
     function saveShopState(){} function renderGraffShopSupply(){}
-    const activeAlienGraffiti={side:'east',elapsed:0,duration:2,nextStroke:0,
+    const activeAlienGraffiti={side:'east',elapsed:0,duration:2,nextStroke:0,artConcept:{glowAccent:false},
       strokes:[{tip:{x:400,y:200}},{tip:{x:600,y:300}}],
       center:{x:0,y:0},width:1024,height:512,arm:{quaternion:new THREE.Quaternion()},armBase:new THREE.Quaternion()};
     const alienSprayCanGroup={position:new THREE.Vector3()},characterMotion={rotation:{}};

@@ -7,7 +7,10 @@ const supplySource=readFileSync(new URL('../src/spray-supply.js',import.meta.url
 const {sprayCanItems,readSpraySupply,buySprayCan,bestAffordableSprayCan,consumeSprayStroke}=
   await import(`data:text/javascript;base64,${supplySource.toString('base64')}`);
 const aiSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
-const {findNearbyPaintCoin}=await import(`data:text/javascript;base64,${aiSource.toString('base64')}`);
+const {findNearbyPaintCoin,chooseLuckyCoinZone,createBlipBrain,chooseGraffitiConcept}=
+  await import(`data:text/javascript;base64,${aiSource.toString('base64')}`);
+const {recordBlipArtCompletion,recordBlipEpisode,recordBlipSprayUse,boostBlipZoneFondness}=
+  await import(`data:text/javascript;base64,${aiSource.toString('base64')}`);
 
 test('starter supply and purchases use exact prices, refills and affordability',()=>{
   assert.deepEqual(readSpraySupply({}),{level:100,tier:'starter'});
@@ -38,7 +41,7 @@ test('live painting passes rank, mood, can tier and deliberate art choices to th
   const start=source.indexOf('    function beginAlienGraffitiPainting('),end=source.indexOf('    const alienSprayArmRotation=',start);
   const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
   const {generateAlienPiece}=await import(`data:text/javascript;base64,${artSource.toString('base64')}`);
-  const context={generateAlienPiece};
+  const context={generateAlienPiece,chooseGraffitiConcept,createBlipBrain};
   runInNewContext(`
     let activeAlienGraffiti=null,emptySprayShakeUntil=0;
     const graffitiWidth=2048,graffitiHeight=512,blipSpraySupply={level:100,tier:'cosmic'};
@@ -48,19 +51,26 @@ test('live painting passes rank, mood, can tier and deliberate art choices to th
     const alienSprayCanGroup={rotation:{z:0}},alienSprayMist={},alienSprayGlow={color:{set(){}}};
     const color={set(){}},alienSprayCanMaterial={color,emissive:color},alienSprayNozzle={material:{emissive:color}},mistMaterial={color};
     const thoughtBubble={style:{}},alienModel=null,boomboxTrack='',boomboxPlaying=false;
-    const blipBrain={activeGoalPlan:null};
+    const blipBrain=createBlipBrain(null,()=>.5);blipBrain.traits.boldVsMethodicalPainter=.1;
+    const character={position:{x:0,z:0}},boombox={position:{x:0,z:0}},worldZones={},soundOn=true,boomboxVolume=1;
+    function activePlaylistTrack(){return 'garage'}
+    function resolveBlipMemoryZoneId(){return null}
+    function ownsBlipBrain(){return true}
+    function saveBlipBrain(){} function renderBlipLearning(){}
     function graffitiSkillLevel(){return 'KING'}
     function alienGraffitiCenterUv(){return {}} function graffitiPixel(){return {x:1024,y:256}}
     function log(){} function scheduleAlienFreeWill(){} function startEmptySprayShake(){}
     ${source.slice(start,end)}
-    beginAlienGraffitiPainting('east',{style:'bubble',motif:'boombox',palette:['#123456','#abcdef']});
+    beginAlienGraffitiPainting('east');
     globalThis.result=activeAlienGraffiti;
   `,context);
   assert.equal(context.result.width,540);
   assert.equal(context.result.shakeRemaining,.8);
-  assert.equal(context.result.accent,'#123456');
-  assert.ok(context.result.strokes.some(stroke=>stroke.role==='motif-boombox'));
-  assert.ok(context.result.strokes.some(stroke=>stroke.role==='forcefield'&&stroke.stroke==='#abcdef'));
+  assert.equal(context.result.artConcept.word,'STRAY');
+  assert.equal(context.result.artConcept.palette[0],'#ffbd70');
+  assert.equal(context.result.artConcept.glowAccent,true);
+  assert.ok(context.result.strokes.some(stroke=>stroke.role==='motif-planet'));
+  assert.ok(context.result.strokes.some(stroke=>stroke.role==='forcefield'&&context.result.artConcept.palette.includes(stroke.stroke)));
 });
 
 test('Blip shakes before painting and only cosmic accents enter the glow mask',async()=>{
@@ -72,6 +82,7 @@ test('Blip shakes before painting and only cosmic accents enter the glow mask',a
     const context={THREE,consumeSprayStroke,tier};
     runInNewContext(`
       let activeAlienGraffiti={side:'east',elapsed:0,duration:10,shakeRemaining:.8,nextStroke:0,paintSavedAt:0,
+        artConcept:{glowAccent:tier==='cosmic'},
         strokes:['cloud','forcefield','highlight'].map(role=>({role,tip:{x:200,y:200}})),
         center:{x:512,y:256},width:1024,height:512};
       const blipSpraySupply={level:100,tier},graffitiWidth=2048,graffitiHeight=512,masks=[];
@@ -115,13 +126,14 @@ test('empty can stops a piece mid-session, saves partial paint, and restores the
       const canvas={save(){},restore(){},translate(){},scale(){}};
       const graffitiSurfaces={east:{context:canvas,texture:{},glowContext:canvas,glowCanvas:{width:512,height:128},glowTexture:{}}};
       const base=new THREE.Quaternion(),arm={quaternion:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),1)};
-      let activeAlienGraffiti={side:'east',elapsed:0,duration:2,nextStroke:0,paintSavedAt:0,
+      let activeAlienGraffiti={side:'east',elapsed:0,duration:2,nextStroke:0,paintSavedAt:0,artConcept:{glowAccent:false},
         strokes:[{tip:{x:1,y:1}},{tip:{x:2,y:2}}],center:{x:0,y:0},width:1024,height:512,arm,armBase:base};
       const alienSprayCanGroup={visible:true,position:new THREE.Vector3(),rotation:{z:0}},characterMotion={rotation:{x:1}};
       const alienSprayMist={visible:true},alienSprayGlow={visible:true};
       const thoughtBubble={style:{}},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
       const blipBrain={activeGoalPlan:null};
-      function ownsBlipBrain(){return true}
+      function ownsBlipBrain(){return false}
+      function recordBlipSprayUse(){return false}
       function drawBlipStroke(){painted++} function saveShopState(){} function renderGraffShopSupply(){}
       function saveGraffitiSurface(){saved++} function showToast(){} function playAlienAnimation(){}
       function scheduleAlienFreeWill(){scheduled++}
@@ -150,6 +162,8 @@ test('the last stroke can finish the artwork and empty the can at the same time'
   const context={THREE,consumeSprayStroke};
   runInNewContext(`
     let activeAlienGraffiti={side:'east',elapsed:0,duration:2,nextStroke:0,paintSavedAt:0,motif:'star',
+      artConcept:{style:'bubble',word:'BLIP',palette:['#52d9b8','#a88bff'],motif:'cosmic',
+        complexity:1,glowAccent:false,inspirationNote:'Wonder is pulling the colours toward the crash site'},
       strokes:[{tip:{x:1,y:1}}],center:{x:1,y:1},width:1024,height:512};
     let atWaypoint=false,waypointPause=0,emptySprayShakeUntil=0,lastAlienGraffitiAt=0,xp=0;
     const blipSpraySupply={level:.5,tier:'starter'},graffitiWidth=2048,graffitiHeight=512;
@@ -160,6 +174,9 @@ test('the last stroke can finish the artwork and empty the can at the same time'
     const alienSprayMist={visible:true},alienSprayGlow={visible:true},characterMotion={rotation:{x:0}};
     const thoughtBubble={style:{}},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
     function advanceBrainStep(){}
+    const blipBrain={activeGoalPlan:null};
+    function ownsBlipBrain(){return false}
+    function recordBlipSprayUse(){return false}
     function drawBlipStroke(){} function saveShopState(){} function renderGraffShopSupply(){}
     function saveGraffitiSurface(){} function showToast(){} function playAlienAnimation(){} function scheduleAlienFreeWill(){}
     function recordDiscovery(){} function recordWallGraffitiXp(){xp++} function postFileSave(){}
@@ -174,6 +191,55 @@ test('the last stroke can finish the artwork and empty the can at the same time'
   assert.equal(context.result.shaking,true);assert.match(context.result.thought,/£2\.50/);
 });
 
+test('host completion learns the mural concept and records an episodic memory',async()=>{
+  const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=source.indexOf('    function startEmptySprayShake('),end=source.indexOf('    const thoughtBubble=',start);
+  const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
+  const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
+  const context={THREE,consumeSprayStroke,createBlipBrain,chooseGraffitiConcept,recordBlipArtCompletion,
+    recordBlipEpisode,recordBlipSprayUse,boostBlipZoneFondness};
+  runInNewContext(`
+    const blipBrain=createBlipBrain(null,()=>.5);
+    const artConcept=chooseGraffitiConcept(blipBrain,{rank:'King',mood:'curious',wonder:80,canTier:'cosmic'});
+    blipBrain.activeArtConcept=artConcept;
+    const blipSpraySupply={level:.5,tier:'cosmic'},graffitiWidth=2048,graffitiHeight=512;
+    const canvas={save(){},restore(){},translate(){},scale(){}};
+    const graffitiSurfaces={billboard:{context:canvas,texture:{},glowContext:canvas,
+      glowCanvas:{width:512,height:128},glowTexture:{}}};
+    let activeAlienGraffiti={side:'billboard',elapsed:0,duration:.1,shakeRemaining:0,nextStroke:0,paintSavedAt:0,
+      strokes:[{role:'letter-fill',tip:{x:1,y:1}}],center:{x:1,y:1},width:1024,height:512,canTier:'cosmic',artConcept};
+    let saved=0,episodes=[];
+    let atWaypoint=false,waypointPause=0,lastAlienGraffitiAt=0;
+    const character={position:{x:0,z:0}},worldZones={},clock={elapsedTime:2};
+    const graffitiStudioState={motifs:[],placements:{east:[],west:[]},sessions:0};
+    const billboardState={graffitiSessions:0};
+    const alienSprayCanGroup={visible:true,position:new THREE.Vector3(),rotation:{z:0}};
+    const alienSprayMist={visible:true},alienSprayGlow={visible:true},characterMotion={rotation:{x:0}};
+    const thoughtBubble={style:{}},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
+    const personality={mood:'curious',lastResearch:null},needs={};
+    function ownsBlipBrain(){return true}
+    function saveBlipBrain(){saved++} function renderBlipLearning(){} function renderBlipIntent(){}
+    function recordBrainEpisode(type,text,cooldown){recordBlipEpisode(blipBrain,type,text,Date.now(),cooldown);episodes.push(text)}
+    function resolveBlipMemoryZoneId(){return 'skatepark'} function increaseFamiliarity(){}
+    function drawBlipStroke(){} function saveShopState(){} function renderGraffShopSupply(){}
+    function saveGraffitiSurface(){} function showToast(){} function playAlienAnimation(){}
+    function scheduleAlienFreeWill(){} function log(){} function recordDiscovery(){}
+    function recordWallGraffitiXp(){} function postFileSave(){} function updateBillboardPosterStatus(){}
+    function observePersonality(){} function advanceBrainStep(){}
+    ${source.slice(start,end)}
+    updateAlienGraffiti(.2,2);
+    globalThis.result={murals:blipBrain.artMemory.totalMurals,signature:blipBrain.artMemory.signatureStyle,
+      motif:blipBrain.artMemory.favoriteMotif,activeConcept:blipBrain.activeArtConcept,
+      episode:episodes[0],episodeType:blipBrain.episodicMemories[0]?.type,saved};
+  `,context);
+  assert.equal(context.result.murals,1);
+  assert.equal(context.result.motif,'cosmic');
+  assert.equal(context.result.activeConcept,null);
+  assert.equal(context.result.episodeType,'graffiti-piece');
+  assert.match(context.result.episode,/Cosmic Glow bubble piece with cosmic glyphs on the estate billboard/);
+  assert.ok(context.result.saved>=2);
+});
+
 test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affordable refill',async()=>{
   const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
@@ -181,7 +247,7 @@ test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affo
   const start=source.indexOf('    const paintPatrolZones=');
   const end=source.indexOf('    async function triggerAlienFreeWill(',start);
   assert.ok(start>=0&&end>start);
-  const context={THREE,bestAffordableSprayCan,findNearbyPaintCoin};
+  const context={THREE,bestAffordableSprayCan,findNearbyPaintCoin,chooseLuckyCoinZone:()=> 'underpass'};
   runInNewContext(`
       let pocketChangePence=0,coins=[],alienDecisionTarget=null,activeNeedsGoal=null,atWaypoint=false,
         waypointPause=0,nextAlienDecisionAt=0;
@@ -224,7 +290,7 @@ test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affo
   const seek=context.plan(20,[8,2]);
   assert.equal(seek.target.action,'inspect_coin');assert.equal(seek.target.coinId,'1');
   assert.equal(context.plan(20,[23]).target.action,'scavenge_paint');
-  assert.equal(new Set(context.patrol()).size,5);
+  assert.ok(new Set(context.patrol()).size>=3);
   context.plan(20,[]);
   assert.equal(context.scan(20,[23],1).action,'scavenge_paint');
   assert.equal(context.scan(20,[22],2).action,'inspect_coin');

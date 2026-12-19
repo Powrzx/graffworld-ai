@@ -49,6 +49,38 @@ export function createFamiliarityModal({onOpen}){
   dialog.addEventListener('close',()=>{trigger.setAttribute('aria-expanded','false');trigger.focus()});
 }
 
+export function createBlipLearningRenderer({opinionsElement,memoriesElement,artElement=null}){
+  if(!opinionsElement||!memoriesElement)throw new TypeError('Blip learning sections are unavailable');
+  function render({opinions=[],memories=[],art=[]}={}){
+    opinionsElement.replaceChildren();
+    memoriesElement.replaceChildren();
+    artElement?.replaceChildren();
+    const addEmpty=(list,text)=>{
+      const item=document.createElement('li');item.className='memory-empty';item.textContent=text;list.append(item);
+    };
+    if(opinions.length){
+      for(const text of opinions){
+        const item=document.createElement('li');item.textContent=text;opinionsElement.append(item);
+      }
+    }else addEmpty(opinionsElement,'Blip is still learning about the estate.');
+    if(memories.length){
+      for(const memory of memories){
+        const item=document.createElement('li'),time=document.createElement('time'),text=document.createElement('span');
+        time.textContent=memory.time||'';text.textContent=memory.text||'';
+        item.append(time,text);memoriesElement.append(item);
+      }
+    }else addEmpty(memoriesElement,'No standout moments remembered yet.');
+    if(artElement){
+      if(art.length){
+        for(const text of art){
+          const item=document.createElement('li');item.textContent=text;artElement.append(item);
+        }
+      }else addEmpty(artElement,'Blip is still finding his artistic signature.');
+    }
+  }
+  return {render};
+}
+
 export function createControlsGuide({canvas}){
   const button=document.querySelector('#controlsHelpButton'),panel=document.querySelector('#controlsHelpPanel');
   const banner=document.querySelector('#welcomeControls'),message=document.querySelector('#welcomeControlsText');

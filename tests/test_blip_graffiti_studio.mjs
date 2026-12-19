@@ -158,6 +158,24 @@ test('cosmic cans add an emissive-ready forcefield even at Toy rank', () => {
   }
 });
 
+test('brain art concepts render the chosen vector word, palette, motif and glow without fallback motifs',()=>{
+  const artConcept={style:'wildstyle',word:'NEBULA',palette:['#52d9b8','#a88bff','#75cfff','#c8ffb5'],
+    motif:'ufo',complexity:3,glowAccent:true,inspirationNote:'A ship beacon still hums in memory'};
+  const piece=generateAlienPiece({level:'King',artConcept,random:randomSeed(8)});
+  assert.equal(piece.style,artConcept.style);
+  assert.equal(piece.word,artConcept.word);
+  assert.deepEqual(piece.palette,artConcept.palette);
+  assert.equal(piece.learnedMotif,'saucer');
+  assert.equal(piece.complexity,3);
+  assert.equal(piece.glowAccent,true);
+  assert.equal(piece.strokes.filter(stroke=>stroke.role==='letter-fill').length,6);
+  assert.ok(piece.strokes.some(stroke=>stroke.role==='motif-saucer'));
+  assert.ok(piece.strokes.some(stroke=>stroke.role==='forcefield'));
+  assert.ok(!piece.strokes.some(stroke=>stroke.role==='motif-cat'||stroke.role==='motif-alien'));
+  assert.deepEqual(JSON.parse(JSON.stringify(piece)),piece);
+  assert.throws(()=>generateAlienPiece({level:'King',artConcept:{...artConcept,word:'UNKNOWN'}}),/Invalid graffiti art concept/);
+});
+
 test('recognized motifs and unknown topics choose a visible canonical doodle', () => {
   for (const [topic, expected] of [
     ['friendly alien', 'alien'], ['radar beacon', 'radar'], ['planet', 'planet'],

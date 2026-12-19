@@ -6,7 +6,7 @@ import test from 'node:test';
 const load=async path=>import(`data:text/javascript;base64,${readFileSync(new URL(path,import.meta.url)).toString('base64')}`);
 const THREE=await load('../vendor/three.module.js');
 const {createNoveltyEngine,createCharacterCollision}=await load('../src/characters-ai.js');
-const {createWorldZoneRegistry,createGraffShop}=await load('../src/poi-interactions.js');
+const {createWorldZoneRegistry,createGraffShop,resolveBlipMemoryZoneId}=await load('../src/poi-interactions.js');
 
 test('each character retains only their latest five actions and four visits',()=>{
   const engine=createNoveltyEngine();
@@ -59,6 +59,19 @@ test('registered and subsequently added metadata zones are discovered at world p
   assert.equal(registry.nearest(new THREE.Vector3(22,8,4)),null);
   assert.deepEqual(registry.all()[1].tags,['shade']);
   assert.throws(()=>registry.register({id:'bad',label:'Bad',tags:[],position:()=>null,radius:0}),/Invalid world zone/);
+});
+
+test('spatial learning maps shop, chippy, bus and uncovered path positions to canonical zones',()=>{
+  const registry=createWorldZoneRegistry(THREE);
+  registry.register({id:'graff-shop',label:'Graff Shop',tags:[],position:()=>new THREE.Vector3(5,0,0),radius:3});
+  registry.register({id:'shop',label:"Bossman's Shop",tags:[],position:()=>new THREE.Vector3(20,0,0),radius:4});
+  registry.register({id:'chippy',label:'Late-Night Chippy',tags:[],position:()=>new THREE.Vector3(40,0,0),radius:4});
+  registry.register({id:'bus',label:'Bus Stop',tags:[],position:()=>new THREE.Vector3(60,0,0),radius:4});
+  assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(5,0,0)),'graff-shop');
+  assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(20,0,0)),'bossman');
+  assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(40,0,0)),'chippy');
+  assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(60,0,0)),'bus-stop');
+  assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(100,0,0)),'cut-through');
 });
 
 test('Graff Shop is grounded, textured, solid on every side, and lights up at night',t=>{
@@ -152,6 +165,7 @@ function scene(zoneId,options={}){
     companionGroundTarget:(cat,x,z,y)=>new THREE.Vector3(x,y,z),hasSolidCollision:()=>false,
     setCompanionTarget:(cat,target,mode)=>{cat.target=target;cat.mode=mode},
     log:message=>logs.push(message),document:{querySelector:()=>({})},
+    resolveBlipMemoryZoneId:()=> 'cut-through',recordBrainZoneVisit:()=>{},
     chippyVan:{open:!!options.chippyOpen},
     skateArea:options.skating?{crateApproach:new THREE.Vector3(2,0,1)}:null,
     targetAnchors:{graffitiEast:{position:new THREE.Vector3(1,0,1)}},
