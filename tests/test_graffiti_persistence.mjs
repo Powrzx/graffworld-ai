@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import test from 'node:test';
+
+const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const start=source.indexOf('    async function buildFileSavePayload()');
+const end=source.indexOf('    function updateFileSaveStatus()',start);
+assert.ok(start>=0&&end>start);
+
+function harness(hostname,loadData){
+  const context={hostname,loadData,requests:[]};
+  runInNewContext(`
+    const graffitiSides=['east','west','billboard','skate','halfpipe','funbox'];
+    const graffitiImages={};
+    const graffitiStudioState={xp:0,motifs:[],lastWall:null,placements:{east:[],west:[]}};
+    const isLegacyGraffitiKey=key=>key==='underpassGraffitiSkill'||key.startsWith('underpassGraffiti:');
+    const values=new Map([['underpassNeeds','{}'],['underpassGraffiti:east','old'],['underpassGraffitiSkill','old']]);
+    const worldStore={get length(){return values.size},key:i=>[...values.keys()][i],
+      getItem:key=>values.get(key)||null,
+      setItem:(key,value)=>values.set(key,value),
+      removeItem:key=>values.delete(key)};
+    const location={protocol:'https:',hostname};
+    const sharedWorld=null,console={warn:()=>{}};
+    let fileSaveSupported=false,fileSaveAvailable=false,fileSaveInFlight=null,fileSavePending=false;
+    function updateFileSaveStatus(){}
+    async function convertDataUrlToPng(value){return value}
+    async function fetch(url,options){
+      requests.push({url,body:options?.body});
+      return {ok:true,status:200,headers:{get:()=> 'application/json'},
+        json:async()=>url.endsWith('load')?{exists:true,data:loadData}:{saved:true}};
+    }
+    ${source.slice(start,end)}
+    globalThis.api={initializeFileSave,postFileSave,buildFileSavePayload,graffitiImages,graffitiStudioState,worldStore};
+  `,context);
+  return context;
+}
+
+test('startup removes only this app’s old browser keys',()=>{
+  const first=source.indexOf('    try{\n      const browserStorage=window.localStorage;');
+  const last=source.indexOf('\n    let fileSaveAvailable=',first);
+  assert.ok(first>=0&&last>first);
+  const values=new Map([['underpassNeeds','old'],['underpassGraffiti:east','old'],['anotherApp','keep']]);
+  const storage={get length(){return values.size},key:index=>[...values.keys()][index],
+    removeItem:key=>values.delete(key)};
+  runInNewContext(source.slice(first,last),{window:{localStorage:storage},console});
+  assert.deepEqual([...values.keys()],['anotherApp']);
+});
+
+test('GitHub Pages skips file API and does not read old browser graffiti',async()=>{
+  const {api,requests}=harness('powrzx.github.io',{});
+  await api.initializeFileSave();
+  api.graffitiImages.east='data:image/png;base64,abc';
+  api.worldStore.setItem('underpassGuestbook','[{"message":"hello"}]');
+  api.worldStore.setItem('underpassGeminiKey','session-secret');
+  const payload=await api.buildFileSavePayload();
+  assert.equal(requests.length,0);
+  assert.equal(payload.graffiti.east,'data:image/png;base64,abc');
+  assert.equal(payload.localStorage.underpassGuestbook,'[{"message":"hello"}]');
+  assert.equal(payload.localStorage.underpassGeminiKey,undefined);
+  assert.equal(Object.keys(payload.localStorage).some(key=>key.startsWith('underpassGraffiti')),false);
+});
+
+test('server restores and saves guestbook, settings, graffiti and skill from memory',async()=>{
+  const data={localStorage:{underpassGraffitiSkill:'{"xp":5}', 'underpassGraffiti:skate':'data:image/png;base64,old',
+    underpassGuestbook:'[{"name":"Visitor","message":"Hello"}]',underpassBatterySaver:'true'},
+    graffiti:{east:'data:image/png;base64,east',west:'data:image/png;base64,west'}};
+  const {api,requests}=harness('localhost',data);
+  await api.initializeFileSave();
+  assert.equal(api.graffitiStudioState.xp,5);
+  assert.equal(api.graffitiImages.skate,'data:image/png;base64,old');
+  assert.equal(api.worldStore.getItem('underpassGuestbook'),data.localStorage.underpassGuestbook);
+  assert.equal(api.worldStore.getItem('underpassBatterySaver'),'true');
+  api.graffitiImages.funbox='data:image/png;base64,funbox';
+  api.graffitiStudioState.motifs.push('cat');
+  await api.postFileSave();
+  const sent=JSON.parse(requests.find(request=>request.url.endsWith('save')).body);
+  assert.equal(sent.graffiti.funbox,'data:image/png;base64,funbox');
+  assert.equal(sent.graffitiStudio.xp,5);
+  assert.deepEqual(sent.graffitiStudio.motifs,['cat']);
+  assert.equal(sent.localStorage.underpassGuestbook,data.localStorage.underpassGuestbook);
+  assert.equal(sent.localStorage.underpassBatterySaver,'true');
+  assert.equal(Object.keys(sent.localStorage).some(key=>key.startsWith('underpassGraffiti')),false);
+});

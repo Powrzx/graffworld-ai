@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
-import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage } from '../world-snapshot.mjs';
+import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from '../world-snapshot.mjs';
 
 const snapshot={
   v:1,s:[11.5,22.3,33.4,44.5,55.6],i:['Étoile 🛸',true],t:true,
@@ -37,4 +37,14 @@ test('temporary snapshot storage is isolated and seeds saved fields',()=>{
   shared.removeItem('underpassDiary');
   assert.notEqual(other.getItem('underpassNeeds'),'changed');
   assert.deepEqual(JSON.parse(other.getItem('underpassDiary')),[snapshot.d]);
+});
+
+test('ordinary world stores are memory-only and isolated between sessions',()=>{
+  const first=createWorldStore(),next=createWorldStore();
+  first.setItem('underpassGuestbook','hello');
+  first.setItem('underpassNeeds','{}');
+  assert.equal(first.length,2);
+  assert.equal(next.getItem('underpassGuestbook'),null);
+  first.removeItem('underpassNeeds');
+  assert.equal(first.key(0),'underpassGuestbook');
 });

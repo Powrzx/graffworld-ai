@@ -22,7 +22,7 @@ AUDIO_DIR = ASSETS_DIR / "audio"
 SAVE_DIR = APP_DIR / "saves"
 GRAFFITI_DIR = SAVE_DIR / "graffiti"
 POLAROIDS_DIR = SAVE_DIR / "polaroids"
-BACKUP_DIR = APP_DIR / "backups"
+BACKUP_DIR = SAVE_DIR / "backups"
 SAVE_FILE = SAVE_DIR / "blip_save.json"
 MAX_REQUEST_BYTES = 100 * 1024 * 1024
 
@@ -122,16 +122,6 @@ def save_payload(payload: dict) -> None:
     atomic_write(SAVE_FILE, json.dumps(saved, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
     create_backup()
 
-    graffiti = payload.get("graffiti")
-    if isinstance(graffiti, dict):
-        for side in ("east", "west", "billboard"):
-            if side not in graffiti:
-                continue
-            try:
-                atomic_write(GRAFFITI_DIR / f"{side}.png", decode_data_url(graffiti[side]))
-            except (ValueError, binascii.Error):
-                continue
-
     polaroids = payload.get("polaroids")
     if isinstance(polaroids, list):
         for index, photo in enumerate(polaroids):
@@ -162,7 +152,11 @@ def prune_save_payload(payload: dict) -> dict:
     snapshot = saved.get("localStorage")
     if not isinstance(snapshot, dict):
         return saved
+    snapshot = dict(snapshot)
     for key, value in list(snapshot.items()):
+        if key in ("underpassGeminiKey", "underpassGraffitiSkill") or key.startswith("underpassGraffiti:"):
+            del snapshot[key]
+            continue
         if not isinstance(value, str):
             continue
         try:
@@ -206,10 +200,12 @@ def load_payload() -> dict:
         return {"exists": False}
     if not isinstance(data, dict):
         return {"exists": False}
-    graffiti = {}
+    if isinstance(data.get("localStorage"), dict):
+        data["localStorage"].pop("underpassGeminiKey", None)
+    graffiti = dict(data.get("graffiti")) if isinstance(data.get("graffiti"), dict) else {}
     for side in ("east", "west", "billboard"):
         path = GRAFFITI_DIR / f"{side}.png"
-        if path.exists():
+        if side not in graffiti and path.exists():
             graffiti[side] = read_data_url(path)
     if graffiti:
         data["graffiti"] = graffiti

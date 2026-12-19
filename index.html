@@ -404,11 +404,10 @@
   </div>
   <section class="settings panel" id="settingsPanel" aria-label="Gemini thought settings">
     <div class="panel-head"><span class="panel-title">Optional Gemini thoughts</span><span class="tiny">LOCAL ONLY</span></div>
-    <p>Paste a Gemini API key to make thoughts more spontaneous. It stays in this browser.</p>
+    <p>Paste a Gemini API key to make thoughts more spontaneous. It stays in memory for this session only.</p>
     <input id="apiKey" type="password" placeholder="Paste Gemini API key" autocomplete="off" aria-label="Gemini API key">
     <div class="settings-actions"><span class="tiny" id="keyStatus">USING LOCAL THOUGHTS</span><button id="saveKey" type="button">SAVE</button><button class="clear-key" id="clearKey" type="button">CLEAR</button></div>
     <div class="file-save-setting"><span id="fileSaveStatus">CHECKING SAVE OPTIONS</span><button id="saveNowButton" type="button">SAVE NOW</button></div>
-    <button class="storage-clean-button" id="cleanStorageButton" type="button">CLEAN STORAGE NOW</button>
     <div class="visual-setting">
       <div class="visual-setting-head"><label for="realSheffieldWeather">REAL SHEFFIELD WEATHER</label><button id="realSheffieldWeather" type="button" aria-pressed="false">OFF</button></div>
     </div>
@@ -424,7 +423,7 @@
     </div>
     <div class="memory-subhead">GRAFFITI CANVASES · SAVED LOCALLY</div>
     <div class="clear-wall-controls">
-      <select id="clearGraffitiSide" aria-label="Wall to clear"><option value="east">EAST WALL</option><option value="west">WEST WALL</option><option value="billboard">BILLBOARD</option><option value="skate">SKATE LEDGE</option></select>
+      <select id="clearGraffitiSide" aria-label="Wall to clear"><option value="east">EAST WALL</option><option value="west">WEST WALL</option><option value="billboard">BILLBOARD</option><option value="skate">SKATE LEDGE</option><option value="halfpipe">HALFPIPE</option><option value="funbox">FUNBOX</option></select>
       <button id="clearGraffiti" type="button">CLEAR WALL</button>
     </div>
   </section>
@@ -490,7 +489,7 @@
         <input id="visitorName" type="text" maxlength="24" placeholder="Visitor name" aria-label="Visitor name" required>
         <div class="offering-row"><input id="guestbookMessage" type="text" maxlength="100" placeholder="Leave a message on the noticeboard..." aria-label="Guestbook message" required><button type="submit">POST</button></div>
       </form>
-      <div class="tiny">GUESTBOOK · THIS BROWSER ONLY</div>
+      <div class="tiny" id="guestbookStorage">GUESTBOOK · SESSION ONLY</div>
       <ul class="guestbook-list" id="guestbookEntries" aria-label="Recent guestbook messages"></ul>
     </section>
   </div>
@@ -582,9 +581,9 @@
     import { OrbitControls } from './vendor/OrbitControls.js';
     import { GLTFLoader } from './vendor/GLTFLoader.js';
     import { createStylizedTrees } from './stylized-trees.js';
-    import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage } from './world-snapshot.mjs';
+    import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './world-snapshot.mjs';
+    import { generateAlienPiece,drawBlipStroke } from './blip-graffiti-studio.js';
 
-    const browserStorage=window.localStorage;
     let sharedWorld=null,worldLinkError=null;
     const worldHash=new URLSearchParams(location.hash.slice(1)).getAll('world');
     if(worldHash.length){
@@ -593,8 +592,28 @@
         sharedWorld=await decodeWorldSnapshot(worldHash[0]);
       }catch(error){worldLinkError=error;console.warn('World link could not be loaded:',error)}
     }
-    const localStorage=sharedWorld?temporaryWorldStorage(sharedWorld):browserStorage;
-    let fileSaveAvailable=false,fileSaveSupported=false,fileSaveInFlight=null;
+    const worldStore=sharedWorld?temporaryWorldStorage(sharedWorld):createWorldStore();
+    const graffitiSides=['east','west','billboard','skate','halfpipe','funbox'];
+    const graffitiImages={};
+    const graffitiStudioState={xp:sharedWorld?.x||0,sessions:0,motifs:[],lastWall:null,placements:{east:[],west:[]}};
+    const isLegacyGraffitiKey=key=>key==='underpassGraffitiSkill'||key.startsWith('underpassGraffiti:');
+    try{
+      const browserStorage=window.localStorage;
+      for(let i=browserStorage.length-1;i>=0;i--){
+        const key=browserStorage.key(i);
+        if(key?.startsWith('underpass'))browserStorage.removeItem(key);
+      }
+    }catch(error){console.warn('Old app storage could not be cleared:',error)}
+    let fileSaveAvailable=false,fileSaveSupported=false,fileSaveInFlight=null,fileSavePending=false;
+    let worldSaveTimer=null;
+    const setWorldValue=worldStore.setItem,removeWorldValue=worldStore.removeItem;
+    function queueWorldSave(){
+      if(!fileSaveSupported||sharedWorld)return;
+      clearTimeout(worldSaveTimer);
+      worldSaveTimer=setTimeout(()=>{worldSaveTimer=null;void postFileSave()},1200);
+    }
+    worldStore.setItem=(key,value)=>{setWorldValue(key,value);if(key!=='underpassGeminiKey')queueWorldSave()};
+    worldStore.removeItem=key=>{removeWorldValue(key);if(key!=='underpassGeminiKey')queueWorldSave()};
     let networkInfo={pcUrl:'',phoneUrl:''};
     async function loadNetworkInfo(){
       const webPage=location.protocol==='http:'||location.protocol==='https:';
@@ -677,27 +696,23 @@
     }
     async function buildFileSavePayload(){
       const snapshot={};
-      for(let i=0;i<localStorage.length;i++){
-        const key=localStorage.key(i);if(key!==null)snapshot[key]=localStorage.getItem(key);
-      }
-      const graffiti={};
-      for(const side of ['east','west','billboard']){
-        const dataUrl=localStorage.getItem(`underpassGraffiti:${side}`);
-        if(dataUrl)graffiti[side]=await convertDataUrlToPng(dataUrl);
+      for(let i=0;i<worldStore.length;i++){
+        const key=worldStore.key(i);
+        if(key!==null&&!isLegacyGraffitiKey(key)&&key!=='underpassGeminiKey')snapshot[key]=worldStore.getItem(key);
       }
       let polaroids=[];
       try{
-        const saved=JSON.parse(localStorage.getItem('underpassScrapbook')||'[]');
+        const saved=JSON.parse(worldStore.getItem('underpassScrapbook')||'[]');
         if(Array.isArray(saved))polaroids=await Promise.all(saved.map(async photo=>{
           if(!photo||typeof photo.dataUrl!=='string')return photo;
           return{...photo,dataUrl:await convertDataUrlToPng(photo.dataUrl)};
         }));
       }catch(error){console.warn('Polaroids could not be prepared for file save:',error)}
-      return{localStorage:snapshot,graffiti,polaroids};
+      return{localStorage:snapshot,graffiti:{...graffitiImages},graffitiStudio:graffitiStudioState,polaroids};
     }
     async function postFileSave(){
       if(!fileSaveSupported)return false;
-      if(fileSaveInFlight)return fileSaveInFlight;
+      if(fileSaveInFlight){fileSavePending=true;return fileSaveInFlight}
       fileSaveInFlight=(async()=>{
         try{
           const payload=await buildFileSavePayload();
@@ -706,25 +721,6 @@
           const result=await response.json();
           fileSaveAvailable=result.saved===true;
           if(!fileSaveAvailable)throw new Error('Save API did not confirm the save');
-          if(fileSaveAvailable){
-            const keep=new Set([
-              'underpassNeeds','underpassAlienMemory','underpassAlienIdentity','underpassComfySpots',
-              'underpassShopState','underpassUfoTuner','underpassAlienBeacons','underpassGraffitiSkill',
-              'underpassBillboard','underpassSleepState','underpassEarthResearch','underpassBlipBuilds',
-              'underpassScrapbook','underpassDiary','underpassCompanionState','underpassWrongSideTrack',
-              'underpassBoomboxTrack','underpassCyberVisorUnlocked','underpassCyberVisorOn',
-              'underpassVisualPreference','underpassSyncRealClock','underpassRealSheffieldWeather',
-              'underpassSoundEnabled','underpassBoomboxVolume','underpassAmbientVolume',
-              'underpassRadioTransmissions','underpassPersonality','underpassBlipChat','underpassBlipRequests',
-              'underpassVisitorName','underpassGuestbook'
-            ]);
-            for(let i=localStorage.length-1;i>=0;i--){
-              const key=localStorage.key(i);
-              if(key&&key.startsWith('underpass')&&!keep.has(key)&&!key.startsWith('underpassGraffiti:')){
-                localStorage.removeItem(key);
-              }
-            }
-          }
           return fileSaveAvailable;
         }catch(error){
           fileSaveAvailable=false;
@@ -733,6 +729,7 @@
         }finally{
           fileSaveInFlight=null;
           updateFileSaveStatus();
+          if(fileSavePending){fileSavePending=false;void postFileSave()}
         }
       })();
       return fileSaveInFlight;
@@ -753,33 +750,57 @@
           const data=result.data;
           const snapshot=data.localStorage&&typeof data.localStorage==='object'?data.localStorage:{};
           for(const [key,value] of Object.entries(snapshot)){
-            if(typeof value==='string')localStorage.setItem(key,value);
+            if(typeof value==='string'&&!isLegacyGraffitiKey(key)&&key!=='underpassGeminiKey')worldStore.setItem(key,value);
           }
-          if(data.graffiti&&typeof data.graffiti==='object'){
-            for(const side of ['east','west','billboard']){
-              if(typeof data.graffiti[side]==='string')localStorage.setItem(`underpassGraffiti:${side}`,data.graffiti[side]);
+          const savedArt=data.graffiti&&typeof data.graffiti==='object'?data.graffiti:{};
+          for(const side of graffitiSides){
+            const image=savedArt[side]||snapshot[`underpassGraffiti:${side}`];
+            if(typeof image==='string'&&image.startsWith('data:image/'))graffitiImages[side]=image;
+          }
+          let studio=data.graffitiStudio;
+          if(!studio&&typeof snapshot.underpassGraffitiSkill==='string'){
+            try{studio=JSON.parse(snapshot.underpassGraffitiSkill)}
+            catch(error){console.warn('Legacy graffiti skill could not be read from the save file:',error)}
+          }
+          if(!data.graffitiStudio&&typeof snapshot.underpassBillboard==='string'){
+            try{
+              const previous=JSON.parse(snapshot.underpassBillboard);
+              if(Number.isFinite(previous.graffitiSessions))graffitiStudioState.sessions=Math.max(0,previous.graffitiSessions);
+            }catch(error){console.warn('Legacy painting count could not be read from the save file:',error)}
+          }
+          if(studio&&typeof studio==='object'){
+            if(Number.isFinite(studio.xp))graffitiStudioState.xp=Math.max(0,studio.xp);
+            if(Number.isFinite(studio.sessions))graffitiStudioState.sessions=Math.max(0,studio.sessions);
+            if(Array.isArray(studio.motifs))graffitiStudioState.motifs=studio.motifs.filter(value=>typeof value==='string').slice(-64);
+            if(studio.lastWall==='east'||studio.lastWall==='west')graffitiStudioState.lastWall=studio.lastWall;
+            for(const side of ['east','west']){
+              if(Array.isArray(studio.placements?.[side]))graffitiStudioState.placements[side]=studio.placements[side]
+                .filter(value=>Number.isFinite(value)&&value>=0&&value<=1).slice(-64);
             }
           }
           if(Array.isArray(data.polaroids)){
-            localStorage.setItem('underpassScrapbook',JSON.stringify(data.polaroids));
+            worldStore.setItem('underpassScrapbook',JSON.stringify(data.polaroids));
           }
         }else{
           await postFileSave();
         }
       }catch(error){
         fileSaveAvailable=false;
-        console.warn('File save API unavailable; using browser storage:',error);
+        console.warn('File save API unavailable; using an in-memory session:',error);
       }
     }
     function updateFileSaveStatus(){
-      const status=document.querySelector('#fileSaveStatus'),clean=document.querySelector('#cleanStorageButton');
-      if(status)status.textContent=sharedWorld?'SHARED WORLD · TEMPORARY SESSION':!fileSaveSupported?'BROWSER STORAGE ONLY · THIS DEVICE':
-        fileSaveAvailable?'BROWSER SAVE · FILE SYNC READY':'FILE SYNC FAILED · RETRYING';
-      if(clean){clean.disabled=!fileSaveSupported;clean.title=fileSaveSupported?'':'Requires the local file-save server'}
+      const status=document.querySelector('#fileSaveStatus'),guestbookStatus=document.querySelector('#guestbookStorage');
+      if(status)status.textContent=sharedWorld?'SHARED WORLD · TEMPORARY SESSION':!fileSaveSupported?'IN-MEMORY SESSION · NO FILE SAVE':
+        fileSaveAvailable?'FILE SAVE · GRAFFITI SYNC READY':'FILE SYNC FAILED · RETRYING';
+      if(guestbookStatus)guestbookStatus.textContent=fileSaveSupported&&!sharedWorld?'GUESTBOOK · LOCAL FILE SAVE':'GUESTBOOK · SESSION ONLY';
     }
     await initializeFileSave();
     updateFileSaveStatus();
     if(fileSaveSupported)setInterval(()=>{void postFileSave()},15000);
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden&&fileSaveSupported)void postFileSave();
+    });
 
     const root=document.querySelector('#scene');
     const scene=new THREE.Scene();
@@ -795,14 +816,14 @@
       renderer.setPixelRatio(enabled?1:Math.min(window.devicePixelRatio,1.25));
       renderer.shadowMap.enabled=!enabled;
       renderer.shadowMap.type=enabled?THREE.BasicShadowMap:THREE.PCFSoftShadowMap;
-      try{localStorage.setItem('underpassBatterySaver',String(enabled))}
+      try{worldStore.setItem('underpassBatterySaver',String(enabled))}
       catch(error){console.warn('Battery saver preference could not be saved:',error)}
       const button=document.querySelector('#batterySaverToggle');
       if(button){
         button.classList.toggle('active',enabled);button.setAttribute('aria-pressed',String(enabled));button.textContent=enabled?'ON':'OFF';
       }
     }
-    try{batterySaverEnabled=localStorage.getItem('underpassBatterySaver')==='true'}
+    try{batterySaverEnabled=worldStore.getItem('underpassBatterySaver')==='true'}
     catch(error){console.warn('Battery saver preference could not be read:',error)}
     if(matchMedia('(pointer: coarse),(max-width: 768px)').matches)batterySaverEnabled=true;
     setBatterySaver(batterySaverEnabled);
@@ -816,11 +837,11 @@
     let photoModeActive=false,photoZoom=1,photoTilt=0,pendingPhotoCaptures=0;
     let scrapbookPhotos=[];
     try{
-      const savedPhotos=JSON.parse(localStorage.getItem('underpassScrapbook')||'[]');
+      const savedPhotos=JSON.parse(worldStore.getItem('underpassScrapbook')||'[]');
       if(Array.isArray(savedPhotos))scrapbookPhotos=savedPhotos.filter(photo=>photo&&typeof photo.dataUrl==='string').slice(-24);
     }catch(error){console.warn('Scrapbook could not be read:',error)}
     function saveScrapbook(){
-      try{localStorage.setItem('underpassScrapbook',JSON.stringify(scrapbookPhotos))}
+      try{worldStore.setItem('underpassScrapbook',JSON.stringify(scrapbookPhotos))}
       catch(error){console.warn('Scrapbook could not be saved:',error);showToast('Scrapbook storage is full.')}
       void postFileSave();
     }
@@ -919,8 +940,8 @@
     let visualPreference=50;
     let cyberVisorUnlocked=false,cyberVisorOn=false;
     try{
-      cyberVisorUnlocked=localStorage.getItem('underpassCyberVisorUnlocked')==='true';
-      cyberVisorOn=cyberVisorUnlocked&&localStorage.getItem('underpassCyberVisorOn')==='true';
+      cyberVisorUnlocked=worldStore.getItem('underpassCyberVisorUnlocked')==='true';
+      cyberVisorOn=cyberVisorUnlocked&&worldStore.getItem('underpassCyberVisorOn')==='true';
     }catch(error){console.warn('Cyber-Visor preference could not be read:',error)}
     function renderCyberVisor(){
       const setting=document.querySelector('#visorSetting'),button=document.querySelector('#visorToggle');
@@ -934,7 +955,7 @@
     }
     function unlockCyberVisor(){
       cyberVisorUnlocked=true;
-      try{localStorage.setItem('underpassCyberVisorUnlocked','true')}
+      try{worldStore.setItem('underpassCyberVisorUnlocked','true')}
       catch(error){console.warn('Cyber-Visor unlock could not be saved:',error)}
       renderCyberVisor();
     }
@@ -943,14 +964,14 @@
       document.querySelector('#visorToggle')?.addEventListener('click',()=>{
         if(!cyberVisorUnlocked)return;
         cyberVisorOn=!cyberVisorOn;
-        try{localStorage.setItem('underpassCyberVisorOn',String(cyberVisorOn))}
+        try{worldStore.setItem('underpassCyberVisorOn',String(cyberVisorOn))}
         catch(error){console.warn('Cyber-Visor preference could not be saved:',error)}
         renderCyberVisor();
         showToast(cyberVisorOn?'CYBER-VISOR · NIGHT-VISION ON':'CYBER-VISOR · OFF');
       });
     });
     try{
-      const savedPreference=localStorage.getItem('underpassVisualPreference');
+      const savedPreference=worldStore.getItem('underpassVisualPreference');
       if(savedPreference!==null){
         const parsedPreference=Number(savedPreference);
         if(Number.isFinite(parsedPreference))visualPreference=THREE.MathUtils.clamp(parsedPreference,0,100);
@@ -1024,10 +1045,10 @@
     controls.touches.ONE=THREE.TOUCH.ROTATE;
     controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
     let syncRealClock=false;
-    try{syncRealClock=localStorage.getItem('underpassSyncRealClock')==='true'}
+    try{syncRealClock=worldStore.getItem('underpassSyncRealClock')==='true'}
     catch(error){console.warn('Clock sync preference could not be read:',error)}
     function saveClockSyncPreference(){
-      try{localStorage.setItem('underpassSyncRealClock',String(syncRealClock))}
+      try{worldStore.setItem('underpassSyncRealClock',String(syncRealClock))}
       catch(error){console.warn('Clock sync preference could not be saved:',error)}
     }
     function localMinuteOfDay(){
@@ -1542,7 +1563,7 @@
     }
     const collisionMeshes=[],collisionMeshSet=new WeakSet();
     const groundMeshes=[],groundMeshSet=new WeakSet();
-    let courtyardFootball=null,cardboardBox=null,skateLedge=null,skateRide=null,nextCourtyardToyRetry=0;
+    let courtyardFootball=null,cardboardBox=null,skateLedge=null,halfpipe=null,skateArea=null,skateRide=null,nextCourtyardToyRetry=0;
     let nextSkateVisitAt=25;
     const collisionRaycaster=new THREE.Raycaster(),collisionIntersections=[];
     const collisionDown=new THREE.Vector3(0,-1,0),collisionDirection=new THREE.Vector3();
@@ -1637,7 +1658,7 @@
       const groundY=findWalkableGround(x,z,referenceY,2,.55);
       return groundY===null?pathHeight(z):groundY;
     }
-    function hasSolidCollision(x,z,dx,dz,groundY,entityHeight,radius){
+    function hasSolidCollision(x,z,dx,dz,groundY,entityHeight,radius,ignoreRoot=null){
       const travelDistance=Math.hypot(dx,dz);
       if(travelDistance<1e-6||!collisionMeshes.length)return false;
       collisionDirection.set(dx/travelDistance,0,dz/travelDistance);
@@ -1649,6 +1670,11 @@
         collisionRaycaster.intersectObjects(collisionMeshes,false,collisionIntersections);
         for(const hit of collisionIntersections){
           if(hit.distance>collisionRaycaster.far)break;
+          if(ignoreRoot){
+            let object=hit.object;
+            while(object&&object!==ignoreRoot)object=object.parent;
+            if(object)continue;
+          }
           if(collisionNormalY(hit)<=collisionWalkableThreshold)return true;
         }
       }
@@ -1722,16 +1748,15 @@
     billboardTexture.flipY=false;
     billboardTexture.wrapS=THREE.ClampToEdgeWrapping;billboardTexture.wrapT=THREE.ClampToEdgeWrapping;
     billboardTexture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-    const billboardState={posterIndex:0,customImage:null,visits:0,graffitiSessions:0,noticed:false,lastDiaryAt:0};
+    const billboardState={posterIndex:0,customImage:null,visits:0,graffitiSessions:graffitiStudioState.sessions,noticed:false,lastDiaryAt:0};
     let graffitiSkillXp=0;
     const snackBuffs={freezeUntil:0,zoomUntil:0,spicyUntil:0};
     try{
-      const savedSkill=JSON.parse(localStorage.getItem('underpassGraffitiSkill')||'{}');
-      if(Number.isFinite(savedSkill.xp))graffitiSkillXp=Math.max(0,savedSkill.xp);
+      if(Number.isFinite(graffitiStudioState.xp))graffitiSkillXp=Math.max(0,graffitiStudioState.xp);
     }catch(error){console.warn('Graffiti skill could not be read:',error)}
     function saveGraffitiSkill(){
-      try{localStorage.setItem('underpassGraffitiSkill',JSON.stringify({xp:graffitiSkillXp}))}
-      catch(error){console.warn('Graffiti skill could not be saved:',error)}
+      graffitiStudioState.xp=graffitiSkillXp;
+      void postFileSave();
     }
     function graffitiSkillLevel(){
       return graffitiSkillXp>=8?'KING':graffitiSkillXp>=3?'BOMBER':'TOY';
@@ -1746,12 +1771,10 @@
       if(previous==='TOY'&&graffitiSkillLevel()==='BOMBER')unlockWrongSideTrack('graffiti-bomber');
     }
     try{
-      const saved=JSON.parse(localStorage.getItem('underpassBillboard')||'{}')||{};
+      const saved=JSON.parse(worldStore.getItem('underpassBillboard')||'{}')||{};
       if(Number.isInteger(saved.posterIndex))billboardState.posterIndex=((saved.posterIndex%billboardPosters.length)+billboardPosters.length)%billboardPosters.length;
       if(typeof saved.customImage==='string'&&saved.customImage.startsWith('data:image/'))billboardState.customImage=saved.customImage;
       if(Number.isFinite(saved.visits))billboardState.visits=Math.max(0,saved.visits);
-      if(Number.isFinite(saved.graffitiSessions))billboardState.graffitiSessions=Math.max(0,saved.graffitiSessions);
-      if(graffitiSkillXp===0&&Number.isFinite(saved.graffitiSessions))graffitiSkillXp=Math.max(0,saved.graffitiSessions);
       billboardState.noticed=saved.noticed===true;
       if(Number.isFinite(saved.lastDiaryAt))billboardState.lastDiaryAt=Math.max(0,saved.lastDiaryAt);
     }catch(error){console.warn('Billboard preferences could not be read:',error)}
@@ -1765,9 +1788,9 @@
     const billboardImageFile=document.querySelector('#billboardImageFile');
     function saveBillboardState(){
       try{
-        localStorage.setItem('underpassBillboard',JSON.stringify({
+        worldStore.setItem('underpassBillboard',JSON.stringify({
           version:1,posterIndex:billboardState.posterIndex,customImage:billboardState.customImage,
-          visits:billboardState.visits,graffitiSessions:billboardState.graffitiSessions,noticed:billboardState.noticed,
+          visits:billboardState.visits,noticed:billboardState.noticed,
           lastDiaryAt:billboardState.lastDiaryAt
         }));
       }catch(error){console.warn('Billboard state could not be saved:',error);showToast('Billboard changes could not be saved in this browser.')}
@@ -1863,9 +1886,9 @@
       event.preventDefault();loadCustomBillboardFile(file);
     });
     const graffitiSurfaces={};
-    for(const side of ['east','west','billboard','skate']){
+    for(const side of ['east','west','billboard','skate','halfpipe','funbox']){
       const canvas=document.createElement('canvas');canvas.width=graffitiWidth;canvas.height=graffitiHeight;
-      const context=canvas.getContext('2d');
+      const context=canvas.getContext('2d',{willReadFrequently:side==='east'||side==='west'});
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
       if(side==='east'||side==='west'){texture.flipY=false;texture.needsUpdate=true}
       texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;
@@ -1884,16 +1907,14 @@
     function updateSprayAvailability(){
       const ready=graffitiWallsReady&&graffitiDataReady;
       sprayModeToggle.disabled=!ready;
-      sprayModeToggle.title=ready?'Toggle drag-to-paint on the walls, billboard and skate ledge':'Waiting for the underpass wall canvases';
+      sprayModeToggle.title=ready?'Toggle drag-to-paint on the walls, billboard and skate structures':'Waiting for the underpass wall canvases';
       billboardNextButton.disabled=!billboardScreenReady;
       billboardUploadButton.disabled=!billboardScreenReady;
       if(!billboardScreenReady)billboardPosterStatus.textContent='NO BILLBOARD';
     }
     function restoreGraffitiSurface(side){
       return new Promise(resolve=>{
-        let savedData=null;
-        try{savedData=localStorage.getItem(`underpassGraffiti:${side}`)}
-        catch(error){console.warn(`Graffiti ${side} wall could not be read:`,error)}
+        const savedData=graffitiImages[side];
         if(!savedData){resolve();return}
         const image=new Image();
         image.onload=()=>{graffitiSurfaces[side].context.drawImage(image,0,0,graffitiWidth,graffitiHeight);graffitiSurfaces[side].texture.needsUpdate=true;resolve()};
@@ -1901,7 +1922,7 @@
         image.src=savedData;
       });
     }
-    Promise.all(['east','west','billboard','skate'].map(restoreGraffitiSurface)).then(()=>{
+    Promise.all(['east','west','billboard','skate','halfpipe','funbox'].map(restoreGraffitiSurface)).then(()=>{
       graffitiDataReady=true;updateSprayAvailability();
     });
     function addGraffitiOverlay(material,side){
@@ -2148,13 +2169,13 @@
       updateBillboardPosterStatus();updateBillboardFloodlight();updateSprayAvailability();
     }
     function saveGraffitiSurface(side){
-      try{localStorage.setItem(`underpassGraffiti:${side}`,graffitiSurfaces[side].canvas.toDataURL('image/png'))}
-      catch(error){console.warn(`Graffiti ${side} wall could not be saved:`,error);showToast('Wall paint could not be saved in this browser.')}
+      try{graffitiImages[side]=graffitiSurfaces[side].canvas.toDataURL('image/png')}
+      catch(error){console.warn(`Graffiti ${side} wall could not be saved:`,error);showToast('Wall paint could not be prepared for saving.');return}
       void postFileSave();
     }
     function graffitiPixel(side,uv){
       return{x:THREE.MathUtils.clamp(uv.x*graffitiWidth,0,graffitiWidth),
-        y:THREE.MathUtils.clamp((side==='billboard'||side==='skate'?1-uv.y:uv.y)*graffitiHeight,0,graffitiHeight)};
+        y:THREE.MathUtils.clamp((side==='billboard'||side==='skate'||side==='halfpipe'||side==='funbox'?1-uv.y:uv.y)*graffitiHeight,0,graffitiHeight)};
     }
     function selectedPaintRgb(){
       const color=sprayColorInput.value;
@@ -2233,7 +2254,7 @@
       document.body.classList.toggle('spray-mode',sprayMode);
       if(typeof cameraMode!=='undefined')controls.enabled=cameraMode==='orbit'&&!sprayMode;
       if(typeof cameraHint!=='undefined')cameraHint.textContent=sprayMode
-        ?'SPRAY ON · CLICK AND DRAG ON WALLS, BILLBOARD OR SKATE LEDGE · TOGGLE OFF TO ORBIT'
+        ?'SPRAY ON · PAINT WALLS, BILLBOARD OR SKATE PROPS · TOGGLE OFF TO ORBIT'
         :cameraMode==='walk'?'WASD / ARROWS WALK · SHIFT SPRINT · SPACE JUMP · DRAG TO LOOK'
           :cameraMode==='follow'?'FOLLOWING ALIEN · SWITCH MODES ANYTIME'
             :'WASD / ARROWS FLY · Q/E UP/DOWN · SHIFT FAST · SCROLL ZOOM · RIGHT-DRAG PAN';
@@ -2247,10 +2268,9 @@
       if(side==='billboard'&&shopCommission&&!shopCommission.completedAt){
         shopCommission.cells=[];shopCommission.blipTag=false;saveShopState();
       }
-      try{localStorage.removeItem(`underpassGraffiti:${side}`)}
-      catch(error){console.warn(`Graffiti ${side} wall could not be cleared from storage:`,error);showToast('Wall was cleared, but its saved copy could not be removed.')}
+      if(side==='east'||side==='west')graffitiStudioState.placements[side]=[];
       log(`Cleared the ${side} graffiti wall for a fresh coat.`);showToast(`${side.toUpperCase()} WALL CLEARED`);
-      void postFileSave();
+      saveGraffitiSurface(side);
     });
     const boombox=new THREE.Group();boombox.name='Tunnel Boombox';
     const boomboxMaterials={
@@ -2422,6 +2442,10 @@
       new THREE.MeshStandardMaterial({color:'#f4d28e',emissive:'#f4a747',emissiveIntensity:.8}));
     alienSprayNozzle.position.set(0,.132,0);alienSprayCanGroup.add(alienSprayNozzle);
     const alienSprayGlow=new THREE.PointLight('#55dff2',.18,1.35,2);alienSprayGlow.position.set(0,.12,.08);
+    const mistGeometry=new THREE.BufferGeometry(),mistPositions=new Float32Array(24*3);
+    mistGeometry.setAttribute('position',new THREE.BufferAttribute(mistPositions,3));
+    const mistMaterial=new THREE.PointsMaterial({color:'#69e6ee',size:.045,transparent:true,opacity:.65,depthWrite:false});
+    const alienSprayMist=new THREE.Points(mistGeometry,mistMaterial);alienSprayCanGroup.add(alienSprayMist);
     alienSprayCanGroup.add(alienSprayGlow);alienSprayCanGroup.visible=false;characterMotion.add(alienSprayCanGroup);
     let alienMixer=null,activeAlienAction=null,currentAnimationClipName='loading',alienLookRemaining=0;
     let snowHeadBone=null,snowHeadApplied=false,snowLookUntil=0,nextSnowThoughtAt=0;
@@ -2571,14 +2595,14 @@
     let restSessionId=0,sleepDreamAt=0,wakeHopUntil=0;
     let sleepState={dreamCount:0,consolidations:0,lastSleepAt:0,dreamInspiredUntil:0};
     try{
-      const savedSleep=JSON.parse(localStorage.getItem('underpassSleepState')||'{}');
+      const savedSleep=JSON.parse(worldStore.getItem('underpassSleepState')||'{}');
       if(Number.isFinite(savedSleep.dreamCount))sleepState.dreamCount=Math.max(0,Math.floor(savedSleep.dreamCount));
       if(Number.isFinite(savedSleep.consolidations))sleepState.consolidations=Math.max(0,Math.floor(savedSleep.consolidations));
       if(Number.isFinite(savedSleep.lastSleepAt))sleepState.lastSleepAt=savedSleep.lastSleepAt;
       if(Number.isFinite(savedSleep.dreamInspiredUntil))sleepState.dreamInspiredUntil=savedSleep.dreamInspiredUntil;
     }catch(error){console.warn('Sleep state could not be read:',error)}
     function saveSleepState(){
-      try{localStorage.setItem('underpassSleepState',JSON.stringify(sleepState))}
+      try{worldStore.setItem('underpassSleepState',JSON.stringify(sleepState))}
       catch(error){console.warn('Sleep state could not be saved:',error)}
     }
     function isDreamInspired(){return Date.now()<sleepState.dreamInspiredUntil}
@@ -2591,7 +2615,7 @@
       Binx:{trust:0,graffitiVisits:0,zoomies:0,startles:0,pounces:0,tailBats:0}
     };
     try{
-      const savedState=JSON.parse(localStorage.getItem('underpassCompanionState')||'{}')||{};
+      const savedState=JSON.parse(worldStore.getItem('underpassCompanionState')||'{}')||{};
       const savedProgress=savedState.progress&&typeof savedState.progress==='object'?savedState.progress:savedState;
       for(const name of Object.keys(companionProgress)){
         const saved=savedProgress[name];
@@ -2602,7 +2626,7 @@
       }
     }catch(error){console.warn('Companion preferences could not be read:',error)}
     function saveCompanionProgress(){
-      try{localStorage.setItem('underpassCompanionState',JSON.stringify({
+      try{worldStore.setItem('underpassCompanionState',JSON.stringify({
         version:1,personalities:companionPersonality,progress:companionProgress
       }))}
       catch(error){console.warn('Companion preferences could not be saved:',error)}
@@ -2817,9 +2841,12 @@
       companion.roamMode='wander';
       if(companion.name==='Binx'&&skateLedge&&time>=companion.nextLedgeVisitAt){
         companion.nextLedgeVisitAt=time+THREE.MathUtils.randFloat(65,100);
-        const point=skateLedge.lookoutApproach;
+        const choice=Math.random();
+        const useCrate=skateArea&&choice<.33;
+        const useRamp=!useCrate&&halfpipe&&skateRide?.kind!=='halfpipe'&&choice<.66;
+        const point=useCrate?skateArea.crateApproach:useRamp?halfpipe.lookoutApproach:skateLedge.lookoutApproach;
         const target=companionGroundTarget(companion,point.x,point.z,point.y,true);
-        if(target){companion.roamMode='ledge-approach';return target}
+        if(target){companion.roamMode=useCrate?'crate-approach':useRamp?'ramp-approach':'ledge-approach';return target}
       }
       if(companion.name==='Chip'&&time>=companion.nextShopVisit&&Math.random()<.72){
         companion.nextShopVisit=time+THREE.MathUtils.randFloat(42,72);
@@ -3153,12 +3180,12 @@
         }
       }
       if(visit.phase==='watch'){
-        actor.position.copy(skateLedge.lookout);
+        actor.position.copy(visit.lookout);
       }else{
         const progress=THREE.MathUtils.clamp((time-visit.started)/.9,0,1);
-        const up=visit.phase==='up',from=up?visit.start:skateLedge.lookout,to=up?skateLedge.lookout:visit.start;
+        const up=visit.phase==='up',from=up?visit.start:visit.lookout,to=up?visit.lookout:visit.start;
         actor.position.lerpVectors(from,to,THREE.MathUtils.smoothstep(progress,0,1));
-        actor.position.y+=Math.sin(Math.PI*progress)*.3;
+        actor.position.y+=Math.sin(Math.PI*progress)*(visit.kind==='ramp'?1:visit.kind==='crate'?.65:.3);
         if(progress>=1){
           if(up){visit.phase='watch';visit.until=time+8;setCompanionBubble(companion,'...',time,2)}
           else{companion.ledgeVisit=null;setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+2}
@@ -3432,7 +3459,7 @@
           }
         }else if(!companion.escortUfo&&companion.name==='Binx'&&
           !['startled','peek','cuddle','shy-rest','shy-cuddle','graffiti-watch','pounce','zoomies','tail-bat',
-            'football-chase','football-bat','box-hop','box-nap','ledge-approach','ledge-watch'].includes(companion.mode)&&
+            'football-chase','football-bat','box-hop','box-nap','ledge-approach','ramp-approach','crate-approach','ledge-watch'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(34,58);
           if(!isSleeping&&Math.random()<.13){
@@ -3472,10 +3499,15 @@
               rememberRoamSpot(companion.recentSpots,actor.position);
             }
             companion.target=null;companion.stuckElapsed=0;companion.pauseUntil=time+THREE.MathUtils.randFloat(1.4,3.6);
-            if(companion.mode==='ledge-approach'&&skateLedge){
-              companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone()};
+            if((companion.mode==='ledge-approach'&&skateLedge)||(companion.mode==='ramp-approach'&&halfpipe&&skateRide?.kind!=='halfpipe')||
+              (companion.mode==='crate-approach'&&skateArea)){
+              const isRamp=companion.mode==='ramp-approach',isCrate=companion.mode==='crate-approach';
+              companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone(),
+                kind:isRamp?'ramp':isCrate?'crate':'ledge',
+                lookout:(isRamp?halfpipe.lookout:isCrate?skateArea.crateLookout:skateLedge.lookout).clone()};
               companion.mode='ledge-watch';actor.rotation.y=Math.PI/2;
-              log('Binx hopped onto the skate ledge to watch the plaza.');
+              log(isRamp?'Binx perched on the halfpipe deck to watch the plaza.':
+                isCrate?'Binx climbed the skate spot crates to watch the plaza.':'Binx hopped onto the skate ledge to watch the plaza.');
             }
             if(companion.mode==='box-hop'&&companion.boxNapState==='approach'){
               companion.boxNapState='inside';companion.mode='box-nap';companion.pauseUntil=time+THREE.MathUtils.randFloat(5,8);
@@ -3649,8 +3681,11 @@
     const alienGraffitiRaycaster=new THREE.Raycaster(),alienGraffitiHits=[];
     function alienGraffitiCenterUv(side){
       if(side==='billboard')return new THREE.Vector2(.5,.5);
+      if(side==='halfpipe')return new THREE.Vector2(.88,.38);
+      if(side==='funbox')return new THREE.Vector2(.5,.5);
       const center=graffitiWallCenter(side);
       const origin=character.getWorldPosition(new THREE.Vector3());origin.y+=characterHeight*.52;
+      if(side==='east'||side==='west')center.z=origin.z;
       const direction=new THREE.Vector3(center.x-origin.x,0,center.z-origin.z);
       if(direction.lengthSq()<.001)return new THREE.Vector2(.5,.5);
       alienGraffitiRaycaster.set(origin,direction.normalize());alienGraffitiRaycaster.near=0;alienGraffitiRaycaster.far=8;
@@ -3659,109 +3694,119 @@
       const hit=alienGraffitiHits.find(entry=>entry.uv);
       return hit?hit.uv.clone():new THREE.Vector2(.5,.5);
     }
-    function drawAlienGraffitiStage(session,stage){
-      const context=graffitiSurfaces[session.side].context;
-      const {x,y}=session.center,phrase=session.phrase,accent=session.accent;
-      const palette=['#f05a9d','#6ee6e8','#ffd25f','#9d83ff'];
-      context.save();context.lineJoin='round';context.lineCap='round';
-      if(stage===0){
-        const haze=context.createRadialGradient(x,y,10,x,y,185);
-        haze.addColorStop(0,`${accent}55`);haze.addColorStop(1,`${accent}00`);
-        context.fillStyle=haze;context.beginPath();context.ellipse(x,y,185,118,-.08,0,Math.PI*2);context.fill();
-      }else if(stage===1){
-        context.font='900 122px "Arial Black",system-ui,sans-serif';context.textAlign='center';context.textBaseline='middle';
-        context.strokeStyle='#20272d';context.lineWidth=34;context.strokeText(phrase,x,y);
-        context.strokeStyle='#f1e8cf';context.lineWidth=15;context.strokeText(phrase,x,y);
-      }else if(stage===2){
-        context.font='900 122px "Arial Black",system-ui,sans-serif';context.textAlign='center';context.textBaseline='middle';
-        const fill=context.createLinearGradient(x-150,y-70,x+150,y+70);
-        fill.addColorStop(0,palette[0]);fill.addColorStop(.52,palette[1]);fill.addColorStop(1,palette[2]);
-        context.fillStyle=fill;context.fillText(phrase,x,y);
-      }else if(stage===3){
-        context.font='900 122px "Arial Black",system-ui,sans-serif';context.textAlign='center';context.textBaseline='middle';
-        context.fillStyle=accent;
-        const drips=[-118,-66,-5,61,119],dripDirection=1;
-        drips.forEach((offset,index)=>{
-          const dripX=x+offset,dripY=y+62+Math.sin(index*2.7)*7,length=22+(index*19)%58;
-          context.beginPath();context.moveTo(dripX-7,dripY);context.quadraticCurveTo(dripX-5,dripY+length*.6*dripDirection,dripX,dripY+length*dripDirection);
-          context.quadraticCurveTo(dripX+7,dripY+length*.62*dripDirection,dripX+7,dripY);context.closePath();context.fill();
-        });
-      }else if(stage===4){
-        context.translate(x-208,y-111);context.strokeStyle='#b8ffdc';context.lineWidth=11;
-        context.beginPath();context.arc(0,0,38,.22,Math.PI*1.72);context.moveTo(-26,-28);context.lineTo(-54,-75);
-        context.moveTo(26,-28);context.lineTo(55,-74);context.moveTo(-54,-75);context.lineTo(-66,-88);
-        context.moveTo(55,-74);context.lineTo(69,-91);context.stroke();
-        context.fillStyle='#b8ffdc';
-        for(const [gx,gy] of [[-66,-88],[69,-91]]){context.beginPath();context.arc(gx,gy,8,0,Math.PI*2);context.fill()}
-        context.beginPath();context.arc(-12,4,5,0,Math.PI*2);context.arc(13,4,5,0,Math.PI*2);context.fill();
-        context.beginPath();context.moveTo(-12,20);context.quadraticCurveTo(0,34,13,20);context.stroke();
-      }else{
-        context.translate(x+166,y-93);context.rotate(-.12);
-        context.font='900 48px "Arial Black",system-ui,sans-serif';context.textAlign='center';context.textBaseline='middle';
-        context.strokeStyle='#20272d';context.lineWidth=10;context.strokeText('BLIP',0,0);
-        context.fillStyle='#ffe9a8';context.fillText('BLIP',0,0);
-        context.strokeStyle='#6ee6e8';context.lineWidth=4;
-        for(let wave=0;wave<3;wave++){
-          const waveY=31+wave*8;
-          context.beginPath();context.moveTo(-43,waveY);
-          context.quadraticCurveTo(-22,waveY-10,0,waveY);
-          context.quadraticCurveTo(22,waveY+10,43,waveY);
-          context.stroke();
-        }
-        context.fillStyle='#6ee6e8';context.beginPath();context.arc(-51,31,4,0,Math.PI*2);context.fill();
+    function chooseTunnelPaintingSpot(side){
+      const bounds=graffitiWallBounds(side);
+      if(!bounds)return null;
+      const wallX=side==='east'?bounds.min.x:bounds.max.x;
+      const x=wallX+(side==='east'?-1:1)*1.05,candidates=[];
+      const raycaster=new THREE.Raycaster(),direction=new THREE.Vector3(side==='east'?1:-1,0,0);
+      for(let i=0;i<13;i++){
+        const z=THREE.MathUtils.lerp(bounds.min.z+2,bounds.max.z-2,i/12);
+        const y=findWalkableGround(x,z,character.position.y,2,.55);
+        const point=new THREE.Vector3(x,y??0,z);
+        if(y===null||!isOpenGroundSpot(x,z,y)||isRecentRoamSpot(alienRecentSpots,point)||
+          isRecentRoamSpot(alienBlockedSpots,point))continue;
+        raycaster.set(new THREE.Vector3(x,y+characterHeight*.52,z),direction);
+        const hit=raycaster.intersectObjects(graffitiSurfaces[side].meshes,false).find(entry=>entry.uv);
+        if(!hit)continue;
+        const pixel=graffitiPixel(side,hit.uv),surface=graffitiSurfaces[side];
+        const left=Math.max(0,Math.floor(pixel.x-80)),top=Math.max(0,Math.floor(pixel.y-65));
+        const width=Math.min(160,graffitiWidth-left),height=Math.min(130,graffitiHeight-top);
+        const pixels=surface.context.getImageData(left,top,width,height).data;
+        let coverage=0;
+        for(let n=3;n<pixels.length;n+=64)coverage+=pixels[n];
+        candidates.push({position:point,lookAt:hit.point.clone(),coverage,tie:Math.random()});
       }
-      context.restore();graffitiSurfaces[session.side].texture.needsUpdate=true;
+      candidates.sort((a,b)=>a.coverage-b.coverage||a.tie-b.tie);
+      return candidates[0]||null;
     }
     let activeAlienGraffiti=null,lastAlienGraffitiAt=0;
     function beginAlienGraffitiPainting(side){
       const uv=alienGraffitiCenterUv(side),pixel=graffitiPixel(side,uv);
+      const tunnel=side==='east'||side==='west',width=tunnel?170:500,height=tunnel?130:300;
       const center={
-        x:THREE.MathUtils.clamp(pixel.x,250,graffitiWidth-250),
-        y:THREE.MathUtils.clamp(pixel.y,180,graffitiHeight-175)
+        x:THREE.MathUtils.clamp(pixel.x,width/2,graffitiWidth-width/2),
+        y:THREE.MathUtils.clamp(pixel.y,height/2,graffitiHeight-height/2)
       };
+      const inspiration=side==='billboard'&&shopCommission&&!shopCommission.completedAt?shopCommission.topic:
+        personality.lastResearch?.title||null;
+      const piece=generateAlienPiece({level:graffitiSkillLevel(),topic:inspiration||'',motifs:graffitiStudioState.motifs});
+      const arm=alienModel?.getObjectByName('RightArm');
       activeAlienGraffiti={
-        id:`${side}-${Date.now()}`,side,center,
-        phrase:side==='billboard'&&shopCommission&&!shopCommission.completedAt
-          ?shopCommission.topic.toUpperCase().replace(/[^A-Z0-9 ]/g,'').slice(0,8)||'BLIP'
-          :['ZORP','BLIP','MIO!','BLOOP'][Math.floor(Math.random()*4)],
+        id:`${side}-${Date.now()}`,side,center,width,height,strokes:piece.strokes,motif:piece.learnedMotif,
+        arm,armBase:arm?.quaternion.clone(),
         accent:['#6ee6e8','#f05a9d','#ffd25f','#9d83ff'][Math.floor(Math.random()*4)],
-        inspiration:side==='billboard'&&shopCommission&&!shopCommission.completedAt?shopCommission.topic:
-          personality.lastResearch&&!personality.lastResearch.inspired?personality.lastResearch.title:null,
-        elapsed:0,nextStage:0,duration:(boomboxTrack==='artifacts'||boomboxTrack==='garage')&&boomboxPlaying?7.1/1.5:7.1
+        inspiration:personality.lastResearch&&!personality.lastResearch.inspired?inspiration:null,
+        elapsed:0,nextStroke:0,duration:Math.max(9,piece.strokes.length*.09)/
+          (((boomboxTrack==='artifacts'||boomboxTrack==='garage')&&boomboxPlaying)?1.5:1)
       };
       alienSprayCanMaterial.color.set(activeAlienGraffiti.accent);
       alienSprayCanMaterial.emissive.set(activeAlienGraffiti.accent);
+      alienSprayNozzle.material.emissive.set(activeAlienGraffiti.accent);
+      alienSprayGlow.color.set(activeAlienGraffiti.accent);mistMaterial.color.set(activeAlienGraffiti.accent);
       alienSprayCanGroup.visible=true;
       thoughtBubble.textContent=side==='billboard'
         ?"That advert's got more space than me... let's borrow some."
+        :side==='funbox'?'This funbox needs some alien colour.'
+        :side==='halfpipe'?'This ramp needs some proper alien artwork.'
         :side==='skate'?'This little concrete ledge could use a splash of colour.'
           :'Easy does it... a little colour for this grey old tunnel.';
-      const location=side==='billboard'?'estate billboard':side==='skate'?'skate ledge':`${side} tunnel wall`;
+      const location=side==='billboard'?'estate billboard':side==='funbox'?'funbox':side==='halfpipe'?'halfpipe':side==='skate'?'skate ledge':`${side} tunnel wall`;
       thoughtBubble.style.display='block';log(`Started spraying a new piece on the ${location}.`);
     }
     function updateAlienGraffiti(dt,time){
       const session=activeAlienGraffiti;if(!session)return;
       session.elapsed+=dt;
-      const stageNow=Math.min(5,Math.floor(session.elapsed/(session.duration/6)));
-      while(session.nextStage<=stageNow){
-        drawAlienGraffitiStage(session,session.nextStage);
-        if(session.nextStage===2)thoughtBubble.textContent='That bubble shape is coming together nicely.';
-        if(session.nextStage===4)thoughtBubble.textContent='A tiny alien face. Has to be done.';
-        session.nextStage++;
+      const strokeCount=Math.min(session.strokes.length,Math.floor(session.elapsed/session.duration*session.strokes.length)+1);
+      const context=graffitiSurfaces[session.side].context;
+      while(session.nextStroke<strokeCount){
+        const stroke=session.strokes[session.nextStroke++];
+        context.save();
+        context.translate(session.center.x-session.width/2,session.center.y-session.height/2);
+        context.scale(session.width/1024,session.height/512);
+        drawBlipStroke(context,stroke);
+        context.restore();
+        session.tip=stroke.tip;
       }
+      graffitiSurfaces[session.side].texture.needsUpdate=true;
+      const tip=session.tip||{x:512,y:256};
+      const sweep=THREE.MathUtils.clamp((tip.x/1024-.5),-.5,.5);
+      const lift=THREE.MathUtils.clamp((.5-tip.y/512),-.5,.5);
+      alienSprayCanGroup.position.set(.32+sweep*.24,.12+lift*.28,.28);
+      characterMotion.rotation.x=-.06+lift*.12;
+      if(session.arm&&session.armBase){
+        session.arm.quaternion.copy(session.armBase).multiply(
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(-.6+lift*.45,0,-.55+sweep*.4)));
+      }
+      for(let i=0;i<24;i++){
+        const t=(time*2+i/24)%1,spread=.02+t*.1,angle=i*2.4;
+        mistPositions[i*3]=Math.cos(angle)*spread;mistPositions[i*3+1]=.13+Math.sin(angle)*spread;
+        mistPositions[i*3+2]=.04+t*.42;
+      }
+      mistGeometry.attributes.position.needsUpdate=true;
       if(session.elapsed<session.duration)return;
       if(session.side==='billboard'&&shopCommission&&!shopCommission.completedAt){
         shopCommission.blipTag=true;saveShopState();
       }
+      if(session.arm&&session.armBase)session.arm.quaternion.copy(session.armBase);
+      if(!graffitiStudioState.motifs.includes(session.motif))graffitiStudioState.motifs.push(session.motif);
+      if(session.side==='east'||session.side==='west'){
+        graffitiStudioState.lastWall=session.side;
+        graffitiStudioState.placements[session.side].push(session.center.x/graffitiWidth);
+        graffitiStudioState.placements[session.side]=graffitiStudioState.placements[session.side].slice(-64);
+      }
       saveGraffitiSurface(session.side);alienSprayCanGroup.visible=false;
-      const label=`Alien graffiti · ${session.phrase}`;
-      const location=session.side==='billboard'?'estate billboard':session.side==='skate'?'skate ledge':`${session.side} tunnel wall`;
-      const opinion=`Painted a bright ${session.phrase} throw-up and a little alien glyph on the ${location}.`;
+      const label='Alien graffiti';
+      const location=session.side==='billboard'?'estate billboard':session.side==='funbox'?'funbox':session.side==='halfpipe'?'halfpipe':session.side==='skate'?'skate ledge':`${session.side} tunnel wall`;
+      const opinion=`Painted a hand-drawn piece on the ${location}.`;
       recordDiscovery(`alien-graffiti:${session.side}:${Date.now()}`,label,opinion,2);
       recordWallGraffitiXp(session.side);
-      billboardState.graffitiSessions++;saveBillboardState();updateBillboardPosterStatus();
+      billboardState.graffitiSessions++;graffitiStudioState.sessions=billboardState.graffitiSessions;
+      void postFileSave();updateBillboardPosterStatus();
       thoughtBubble.textContent=session.side==='billboard'
         ?"There. A bit of me right over the chicken advert."
+        :session.side==='funbox'?'The funbox looks more like home now.'
+        :session.side==='halfpipe'?'A splash of colour for the ramp.'
         :session.side==='skate'?'A little colour for the skate ledge.':'There. That wall needed a bit of me on it.';
       thoughtBubble.style.display='block';
       lastAlienGraffitiAt=Date.now();activeAlienGraffiti=null;atWaypoint=true;waypointPause=time+2.2;
@@ -3779,7 +3824,7 @@
     const alienNeedsTitle=document.querySelector('#alienNeedsTitle'),identityEditButton=document.querySelector('#identityEdit');
     const needs={energy:75,fullness:75,wonder:55,joy:60,calm:70};
     try{
-      const savedNeeds=JSON.parse(localStorage.getItem('underpassNeeds')||'{}');
+      const savedNeeds=JSON.parse(worldStore.getItem('underpassNeeds')||'{}');
       if(savedNeeds&&typeof savedNeeds==='object')for(const key of Object.keys(needs)){
         if(Number.isFinite(savedNeeds[key]))needs[key]=THREE.MathUtils.clamp(savedNeeds[key],0,100);
       }
@@ -3808,7 +3853,7 @@
       if(needMood.textContent!==mood)needMood.textContent=mood;
     }
     function saveNeeds(){
-      try{localStorage.setItem('underpassNeeds',JSON.stringify(needs))}
+      try{worldStore.setItem('underpassNeeds',JSON.stringify(needs))}
       catch(error){console.warn('Alien needs could not be saved:',error)}
     }
     addEventListener('beforeunload',saveNeeds);
@@ -3934,7 +3979,7 @@
     const comfySpotList=document.querySelector('#comfySpotList'),fragmentList=document.querySelector('#fragmentList');
     let alienMemory={familiarity:0,learned:[],fragments:[],milestones:[]};
     try{
-      const savedMemory=JSON.parse(localStorage.getItem('underpassAlienMemory')||'{}');
+      const savedMemory=JSON.parse(worldStore.getItem('underpassAlienMemory')||'{}');
       if(savedMemory&&typeof savedMemory==='object'){
         if(Number.isFinite(savedMemory.familiarity))alienMemory.familiarity=THREE.MathUtils.clamp(savedMemory.familiarity,0,100);
         if(Array.isArray(savedMemory.learned))alienMemory.learned=savedMemory.learned.filter(entry=>entry&&typeof entry.id==='string'&&typeof entry.label==='string'&&typeof entry.opinion==='string').slice(-24);
@@ -3964,7 +4009,7 @@
     let identityThoughtUntil=0;
     let alienIdentity={trueNameDiscovered:false,displayName:unnamedVisitor};
     try{
-      const savedIdentity=JSON.parse(localStorage.getItem('underpassAlienIdentity')||'null');
+      const savedIdentity=JSON.parse(worldStore.getItem('underpassAlienIdentity')||'null');
       if(savedIdentity&&typeof savedIdentity==='object'){
         alienIdentity.trueNameDiscovered=savedIdentity.trueNameDiscovered===true;
         if(typeof savedIdentity.displayName==='string'&&savedIdentity.displayName.trim()){
@@ -3975,7 +4020,7 @@
     if(alienMemory.fragments.includes('blip-identity'))alienIdentity.trueNameDiscovered=true;
     if(alienIdentity.trueNameDiscovered&&alienIdentity.displayName===unnamedVisitor)alienIdentity.displayName='Blip';
     function saveAlienIdentity(){
-      try{localStorage.setItem('underpassAlienIdentity',JSON.stringify(alienIdentity))}
+      try{worldStore.setItem('underpassAlienIdentity',JSON.stringify(alienIdentity))}
       catch(error){console.warn('Alien identity could not be saved:',error)}
     }
     function renderAlienIdentity(){
@@ -3988,7 +4033,7 @@
     renderAlienIdentity();
     let comfySpotState={discovered:['underpass'],favorite:'underpass',visits:{}};
     try{
-      const savedSpots=JSON.parse(localStorage.getItem('underpassComfySpots')||'null');
+      const savedSpots=JSON.parse(worldStore.getItem('underpassComfySpots')||'null');
       if(savedSpots&&typeof savedSpots==='object'){
         if(Array.isArray(savedSpots.discovered))comfySpotState.discovered=savedSpots.discovered.filter(id=>comfySpots.some(spot=>spot.id===id));
         if(savedSpots.visits&&typeof savedSpots.visits==='object')comfySpotState.visits=savedSpots.visits;
@@ -4002,11 +4047,11 @@
     if(!comfySpotState.discovered.includes(comfySpotState.favorite))comfySpotState.favorite=comfySpotState.discovered[0];
     let restingComfySpotId=comfySpotState.favorite;
     function saveComfySpotState(){
-      try{localStorage.setItem('underpassComfySpots',JSON.stringify(comfySpotState))}
+      try{worldStore.setItem('underpassComfySpots',JSON.stringify(comfySpotState))}
       catch(error){console.warn('Comfy Spot preferences could not be saved:',error)}
     }
     function saveAlienMemory(){
-      try{localStorage.setItem('underpassAlienMemory',JSON.stringify(alienMemory))}
+      try{worldStore.setItem('underpassAlienMemory',JSON.stringify(alienMemory))}
       catch(error){console.warn('Alien memory could not be saved:',error)}
     }
     function renderComfySpots(){
@@ -4164,7 +4209,7 @@
       return true;
     }
     let wrongSideUnlocked=false;
-    try{wrongSideUnlocked=localStorage.getItem('underpassWrongSideTrack')==='true'}
+    try{wrongSideUnlocked=worldStore.getItem('underpassWrongSideTrack')==='true'}
     catch(error){console.warn('Music discovery could not be read:',error)}
     if(wrongSideUnlocked&&!hasDiscovery('music:wrong-side-da-tracks')){
       alienMemory.learned.push({
@@ -4178,7 +4223,7 @@
     function unlockWrongSideTrack(source='discovery'){
       if(wrongSideUnlocked)return false;
       wrongSideUnlocked=true;
-      try{localStorage.setItem('underpassWrongSideTrack','true')}
+      try{worldStore.setItem('underpassWrongSideTrack','true')}
       catch(error){console.warn('Music discovery could not be saved:',error)}
       recordDiscovery(
         'music:wrong-side-da-tracks',
@@ -4226,7 +4271,7 @@
     ];
     let pocketChangePence=0,shopPurchaseHistory=[],shopCommission=null,shopSaveTimer=null;
     try{
-      const savedShop=JSON.parse(localStorage.getItem('underpassShopState')||'{}');
+      const savedShop=JSON.parse(worldStore.getItem('underpassShopState')||'{}');
       if(Number.isFinite(savedShop.pence))pocketChangePence=Math.max(0,Math.floor(savedShop.pence));
       if(Array.isArray(savedShop.purchases))shopPurchaseHistory=savedShop.purchases.filter(entry=>entry&&typeof entry.id==='string').slice(-20);
       const commission=savedShop.commission;
@@ -4239,7 +4284,7 @@
     }catch(error){console.warn('Bossman shop state could not be read:',error)}
     function saveShopState(){
       try{
-        localStorage.setItem('underpassShopState',JSON.stringify({pence:pocketChangePence,purchases:shopPurchaseHistory,commission:shopCommission}));
+        worldStore.setItem('underpassShopState',JSON.stringify({pence:pocketChangePence,purchases:shopPurchaseHistory,commission:shopCommission}));
       }
       catch(error){console.warn('Bossman shop state could not be saved:',error);showToast('SHOP PROGRESS COULD NOT BE SAVED');return false}
       if(shopCommission&&document.querySelector('#shopMenu').classList.contains('open'))renderShopCommission();
@@ -4426,7 +4471,7 @@
     document.querySelector('#shopMenuClose').addEventListener('click',closeBossmanMenu);
     document.querySelector('#shopMenuDone').addEventListener('click',closeBossmanMenu);
     let savedLogs=[];
-    try{savedLogs=JSON.parse(localStorage.getItem('underpassDiary')||'[]');if(!Array.isArray(savedLogs))savedLogs=[];if(savedLogs.length>80)savedLogs.splice(0,savedLogs.length-80)}catch(error){console.warn('Diary storage could not be read:',error)}
+    try{savedLogs=JSON.parse(worldStore.getItem('underpassDiary')||'[]');if(!Array.isArray(savedLogs))savedLogs=[];if(savedLogs.length>80)savedLogs.splice(0,savedLogs.length-80)}catch(error){console.warn('Diary storage could not be read:',error)}
     function renderLogs(){
       diaryList.replaceChildren();
       const entries=savedLogs.slice(-10).reverse();
@@ -4441,7 +4486,7 @@
         ?`${alienIdentity.displayName}: ${entryText}`:entryText;
       const now=new Date();savedLogs.push({time:now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),text:namedEntry});
       if(savedLogs.length>80)savedLogs.splice(0,savedLogs.length-80);
-      localStorage.setItem('underpassDiary',JSON.stringify(savedLogs));renderLogs();
+      worldStore.setItem('underpassDiary',JSON.stringify(savedLogs));renderLogs();
     }
     renderLogs();
     const personalityMoods=['curious','inspired','nostalgic','playful','overwhelmed','cozy'];
@@ -4450,7 +4495,7 @@
     let personalityStorageSupported=true,personalityFileSaveTimer=null,personalityListeningTrack=null,personalityLastDecayAt=Date.now();
     const personalityText=(value,max=180)=>typeof value==='string'?value.trim().slice(0,max):'';
     try{
-      const saved=JSON.parse(localStorage.getItem('underpassPersonality')||'null');
+      const saved=JSON.parse(worldStore.getItem('underpassPersonality')||'null');
       if(saved&&typeof saved==='object'){
         if(saved.version!==1){
           personalityStorageSupported=false;
@@ -4480,7 +4525,7 @@
     }catch(error){console.warn('Blip personality could not be read:',error)}
     function savePersonality(){
       if(!personalityStorageSupported)return;
-      try{localStorage.setItem('underpassPersonality',JSON.stringify(personality))}
+      try{worldStore.setItem('underpassPersonality',JSON.stringify(personality))}
       catch(error){console.warn('Blip personality could not be saved:',error);return}
       if(location.protocol!=='file:'&&!personalityFileSaveTimer){
         personalityFileSaveTimer=setTimeout(async()=>{
@@ -4624,8 +4669,8 @@
     let guestbookEntries=[],guestbookDisplay=null;
     const visitorNameInput=document.querySelector('#visitorName');
     try{
-      visitorNameInput.value=(browserStorage.getItem('underpassVisitorName')||'').slice(0,24);
-      const saved=JSON.parse(browserStorage.getItem('underpassGuestbook')||'[]');
+      visitorNameInput.value=(worldStore.getItem('underpassVisitorName')||'').slice(0,24);
+      const saved=JSON.parse(worldStore.getItem('underpassGuestbook')||'[]');
       if(Array.isArray(saved))guestbookEntries=saved.filter(entry=>entry&&typeof entry.name==='string'&&
         entry.name.length<=24&&typeof entry.message==='string'&&entry.message.length<=100).slice(-40);
     }catch(error){console.warn('Guestbook could not be read:',error);showToast('GUESTBOOK COULD NOT BE READ')}
@@ -4659,8 +4704,8 @@
       if(!name||!message){showToast('ADD A VISITOR NAME AND MESSAGE');return}
       const next=[...guestbookEntries,{name,message}].slice(-40);
       try{
-        browserStorage.setItem('underpassVisitorName',name);
-        browserStorage.setItem('underpassGuestbook',JSON.stringify(next));
+        worldStore.setItem('underpassVisitorName',name);
+        worldStore.setItem('underpassGuestbook',JSON.stringify(next));
       }catch(error){console.warn('Guestbook could not be saved:',error);showToast('GUESTBOOK COULD NOT BE SAVED');return}
       guestbookEntries=next;visitorNameInput.value=name;input.value='';
       renderGuestbook();showToast('MESSAGE POSTED TO THE NOTICEBOARD');void postFileSave();
@@ -4749,6 +4794,166 @@
         approach:new THREE.Vector3(placement.x+1.3,placement.ground,placement.z),
         lookout:new THREE.Vector3(placement.x,placement.ground+.52,placement.z),
         lookoutApproach:new THREE.Vector3(placement.x+1.3,placement.ground,placement.z)};
+      renderer.shadowMap.needsUpdate=true;
+    }
+    function createHalfpipe(model){
+      const sideWall=findSceneObject(model,'billboardwall001'),backWall=findSceneObject(model,'billboardwall002');
+      if(!sideWall||!backWall)throw new Error('Plaza corner walls are missing');
+      const sideBounds=new THREE.Box3().setFromObject(sideWall),backBounds=new THREE.Box3().setFromObject(backWall);
+      const x=sideBounds.max.x+2.25,z=backBounds.min.z-4.1;
+      const ground=findWalkableGround(x,z,5.5,2,.55);
+      if(ground===null)throw new Error('No walkable ground at the plaza corner');
+      for(const [dx,dz] of [[0,0],[-1.45,-2.4],[-1.45,2.4],[1.45,-2.4],[1.45,2.4],[2.65,0]]){
+        const y=findWalkableGround(x+dx,z+dz,ground,2,.55);
+        if(y===null||Math.abs(y-ground)>.08||!isOpenGroundSpot(x+dx,z+dz,y)){
+          throw new Error('Plaza corner is not clear and level');
+        }
+      }
+      const plywood=new THREE.MeshStandardMaterial({color:'#967552',roughness:1,flatShading:true});
+      const framing=new THREE.MeshStandardMaterial({color:'#604832',roughness:1,flatShading:true});
+      const metal=new THREE.MeshStandardMaterial({color:'#abb2b2',metalness:.8,roughness:.4,flatShading:true});
+      const ramp=new THREE.Group();ramp.name='DIY Mini Halfpipe';
+      ramp.position.set(x,ground,z);ramp.rotation.y=Math.PI/2;
+      const curveStart=.85,lipHeight=.005,curveRadius=1.2-lipHeight,curveEnd=curveStart+curveRadius;
+      const extrude={depth:3,bevelEnabled:false,curveSegments:20};
+      for(const sign of [-1,1]){
+        const shape=new THREE.Shape();
+        shape.moveTo(sign*curveStart,lipHeight);shape.lineTo(sign*curveEnd,0);shape.lineTo(sign*curveEnd,1.2);
+        shape.absarc(sign*curveStart,1.2,curveRadius,sign<0?Math.PI:0,sign<0?Math.PI*1.5:-Math.PI/2,sign>0);
+        shape.closePath();
+        const transition=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,extrude),plywood);
+        transition.position.z=-1.5;transition.castShadow=true;transition.receiveShadow=true;ramp.add(transition);
+        const deck=new THREE.Mesh(new THREE.BoxGeometry(2.5-curveEnd,.12,3),plywood);
+        deck.position.set(sign*(2.5+curveEnd)/2,1.14,0);deck.castShadow=true;deck.receiveShadow=true;ramp.add(deck);
+        const coping=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,3.05,10),metal);
+        coping.rotation.x=Math.PI/2;coping.position.set(sign*curveEnd,1.2,0);ramp.add(coping);
+        const back=new THREE.Mesh(new THREE.BoxGeometry(.1,1.2,3),framing);
+        back.position.set(sign*2.45,.6,0);ramp.add(back);
+      }
+      const profile=new THREE.Shape();
+      profile.moveTo(-2.5,0);profile.lineTo(2.5,0);profile.lineTo(2.5,1.2);profile.lineTo(curveEnd,1.2);
+      profile.absarc(curveStart,1.2,curveRadius,0,-Math.PI/2,true);
+      profile.lineTo(-curveStart,lipHeight);profile.absarc(-curveStart,1.2,curveRadius,-Math.PI/2,-Math.PI,true);
+      profile.lineTo(-2.5,1.2);profile.closePath();
+      const panelGeometry=new THREE.ShapeGeometry(profile,20),positions=panelGeometry.getAttribute('position');
+      const uvs=panelGeometry.getAttribute('uv');
+      for(let i=0;i<positions.count;i++)uvs.setXY(i,(positions.getX(i)+2.5)/5,positions.getY(i)/1.2);
+      const panels=[];
+      for(const side of [-1,1]){
+        const panel=new THREE.Mesh(panelGeometry,addGraffitiOverlay(plywood,'halfpipe'));
+        panel.material.side=THREE.DoubleSide;panel.position.z=side*1.501;
+        panel.name='Halfpipe Graffiti';panel.castShadow=true;panel.receiveShadow=true;ramp.add(panel);panels.push(panel);
+        for(const offset of [-2.32,2.32]){
+          const support=new THREE.Mesh(new THREE.BoxGeometry(.1,1.2,.06),framing);
+          support.position.set(offset,.6,side*1.47);ramp.add(support);
+        }
+      }
+      world.add(ramp);ramp.updateMatrixWorld(true);
+      for(const panel of panels){registerCollisionModel(panel);graffitiSurfaces.halfpipe.meshes.push(panel);graffitiMeshes.push(panel);graffitiMeshSides.set(panel,'halfpipe')}
+      for(const child of ramp.children)if(child.material===framing)registerCollisionModel(child);
+      halfpipe={ramp,panels,groundY:ground,curveStart,curveRadius,lipHeight,center:new THREE.Vector3(x,ground,z),
+        approach:new THREE.Vector3(x+2.65,ground,z),
+        lookout:new THREE.Vector3(x,ground+1.2,z-2.27),
+        lookoutApproach:new THREE.Vector3(x+2.65,ground,z-2.27)};
+      renderer.shadowMap.needsUpdate=true;
+    }
+    function createSkateArea(){
+      if(!halfpipe||!skateLedge)throw new Error('Skate area landmarks are missing');
+      const x=halfpipe.center.x+.7,z=(halfpipe.center.z+skateLedge.ledge.position.z)/2;
+      const ground=findWalkableGround(x,z,halfpipe.groundY,2,.55);
+      if(ground===null)throw new Error('No walkable ground for the funbox');
+      const railX=x+4.4,crateX=halfpipe.center.x+2.7,crateZ=halfpipe.center.z+3.15;
+      const locations=[[x,z],[x-1,z-1.6],[x+1,z+1.6],[railX,z],[railX,z-1.2],[railX,z+1.2],
+        [x-1.6,z+2.7],[railX+1.1,z-2.8],[crateX,crateZ],[crateX+1.1,crateZ],
+        [halfpipe.center.x+2.9,halfpipe.center.z+2],[x-1.75,z+4.7]];
+      for(const [px,pz] of locations){
+        const y=findWalkableGround(px,pz,ground,2,.55);
+        if(y===null||Math.abs(y-ground)>.08||!isOpenGroundSpot(px,pz,y)){
+          throw new Error('Skate area props need clear, level ground');
+        }
+      }
+      const plywood=new THREE.MeshStandardMaterial({color:'#987b5a',roughness:1,flatShading:true});
+      const concrete=new THREE.MeshStandardMaterial({color:'#777c79',roughness:1,flatShading:true});
+      const metal=new THREE.MeshStandardMaterial({color:'#8d9698',metalness:.8,roughness:.48,flatShading:true});
+      const orange=new THREE.MeshStandardMaterial({color:'#c76e32',roughness:.95,flatShading:true});
+      const white=new THREE.MeshStandardMaterial({color:'#d9d4c3',roughness:.95,flatShading:true});
+      const crateMaterial=new THREE.MeshStandardMaterial({color:'#566862',roughness:1,flatShading:true});
+      const funbox=new THREE.Group();funbox.name='DIY Funbox';funbox.position.set(x,ground,z);funbox.rotation.y=Math.PI/2;
+      const shape=new THREE.Shape();
+      shape.moveTo(-1.6,0);shape.lineTo(1.6,0);shape.lineTo(.55,.5);shape.lineTo(-.55,.5);shape.closePath();
+      const body=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:2,bevelEnabled:false}),plywood);
+      body.position.z=-1;body.castShadow=true;body.receiveShadow=true;funbox.add(body);
+      const hubba=new THREE.Mesh(new THREE.BoxGeometry(1.1,.15,.22),concrete);
+      hubba.position.set(0,.575,-.82);hubba.castShadow=true;funbox.add(hubba);
+      for(const edge of [-.55,.55]){
+        const coping=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,2,8),metal);
+        coping.rotation.x=Math.PI/2;coping.position.set(edge,.51,0);funbox.add(coping);
+      }
+      const panelGeometry=new THREE.ShapeGeometry(shape),positions=panelGeometry.getAttribute('position'),uvs=panelGeometry.getAttribute('uv');
+      for(let i=0;i<positions.count;i++)uvs.setXY(i,(positions.getX(i)+1.6)/3.2,positions.getY(i)/.5);
+      const panels=[];
+      for(const side of [-1,1]){
+        const panel=new THREE.Mesh(panelGeometry,addGraffitiOverlay(plywood,'funbox'));
+        panel.material.side=THREE.DoubleSide;panel.position.z=side*1.001;panel.name='Funbox Graffiti';
+        panel.castShadow=true;panel.receiveShadow=true;funbox.add(panel);panels.push(panel);
+      }
+      world.add(funbox);funbox.updateMatrixWorld(true);registerCollisionModel(body);
+      for(const panel of panels){graffitiSurfaces.funbox.meshes.push(panel);graffitiMeshes.push(panel);graffitiMeshSides.set(panel,'funbox')}
+
+      const rail=new THREE.Group();rail.name='Steel Flatbar';rail.position.set(railX,ground,z);
+      const railBar=new THREE.Mesh(new THREE.BoxGeometry(.08,.08,2.4),metal);
+      railBar.position.y=.28;railBar.castShadow=true;rail.add(railBar);
+      for(const offset of [-.83,.83]){
+        const post=new THREE.Mesh(new THREE.BoxGeometry(.07,.25,.07),metal);post.position.set(0,.125,offset);rail.add(post);
+        const base=new THREE.Mesh(new THREE.BoxGeometry(.38,.025,.32),metal);base.position.set(0,.0125,offset);rail.add(base);
+      }
+      world.add(rail);rail.updateMatrixWorld(true);registerCollisionModel(rail);
+
+      const cone=(px,pz,fallen)=>{
+        const prop=new THREE.Group();prop.name=fallen?'Fallen traffic cone':'Traffic cone';prop.position.set(px,ground+(fallen ? .23 : 0),pz);
+        if(fallen)prop.rotation.z=Math.PI/2;
+        const base=new THREE.Mesh(new THREE.BoxGeometry(.46,.055,.46),orange);base.position.y=.0275;prop.add(base);
+        const body=new THREE.Mesh(new THREE.CylinderGeometry(.045,.2,.48,8),orange);body.position.y=.29;prop.add(body);
+        const band=new THREE.Mesh(new THREE.CylinderGeometry(.095,.135,.12,8),white);band.position.y=.31;prop.add(band);
+        world.add(prop);
+      };
+      cone(x-1.6,z+2.7,false);cone(railX+1.1,z-2.8,true);
+      const crates=new THREE.Group();crates.name='Stacked skate spot crates';crates.position.set(crateX,ground,crateZ);
+      for(let i=0;i<2;i++){
+        const crate=new THREE.Mesh(new THREE.BoxGeometry(.62,.28,.62),crateMaterial);
+        crate.position.y=.14+i*.28;crate.castShadow=true;crate.receiveShadow=true;crates.add(crate);
+        for(const dx of [-.2,0,.2]){
+          const slat=new THREE.Mesh(new THREE.BoxGeometry(.035,.18,.012),concrete);
+          slat.position.set(dx,.14+i*.28,.316);crates.add(slat);
+        }
+      }
+      world.add(crates);crates.updateMatrixWorld(true);registerCollisionModel(crates);
+      const canColors=['#ed6e7c','#6bc6cf','#e5b65e'];
+      for(let i=0;i<canColors.length;i++){
+        const can=new THREE.Group();can.position.set(halfpipe.center.x+2.9+i*.17,ground+.075,halfpipe.center.z+2);
+        can.rotation.z=Math.PI/2;
+        const material=new THREE.MeshStandardMaterial({color:canColors[i],roughness:.65,metalness:.15,flatShading:true});
+        can.add(new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.27,8),material));
+        const cap=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.04,8),metal);cap.position.y=.15;can.add(cap);world.add(can);
+      }
+      const lamp=new THREE.Group();lamp.name='Clamped skate worklight';lamp.position.set(x-1.75,ground,z+4.7);
+      const stand=new THREE.Mesh(new THREE.BoxGeometry(.12,1.3,.12),metal);stand.position.y=.65;lamp.add(stand);
+      const arm=new THREE.Mesh(new THREE.BoxGeometry(1.25,.06,.08),metal);arm.position.set(-.6,.95,0);lamp.add(arm);
+      const clamp=new THREE.Mesh(new THREE.BoxGeometry(.1,.22,.16),metal);clamp.position.set(-1.18,.95,0);lamp.add(clamp);
+      const housing=new THREE.Mesh(new THREE.BoxGeometry(.5,.3,.2),metal);
+      housing.position.y=1.3;lamp.add(housing);
+      const glow=new THREE.MeshStandardMaterial({color:'#ffd48c',emissive:'#ff9c36',emissiveIntensity:0});
+      const bulb=new THREE.Mesh(new THREE.BoxGeometry(.38,.21,.03),glow);bulb.position.set(0,1.3,.12);lamp.add(bulb);
+      const light=new THREE.PointLight('#ffad57',0,14,2);light.position.set(0,1.35,.2);lamp.add(light);world.add(lamp);
+      const sparks=new THREE.Group();sparks.name='Flatbar grind sparks';sparks.visible=false;
+      const sparkMaterial=new THREE.MeshBasicMaterial({color:'#ffd27a'});
+      for(let i=0;i<9;i++)sparks.add(new THREE.Mesh(new THREE.IcosahedronGeometry(.025+(i%3)*.008,0),sparkMaterial));
+      world.add(sparks);
+      skateArea={funbox,panels,rail,light,glow,sparks,groundY:ground,
+        funboxCenter:new THREE.Vector3(x,ground,z),railCenter:new THREE.Vector3(railX,ground,z),
+        graffitiApproach:new THREE.Vector3(x+1.8,ground,z),
+        crateLookout:new THREE.Vector3(crateX,ground+.56,crateZ),
+        crateApproach:new THREE.Vector3(crateX+1.1,ground,crateZ)};
       renderer.shadowMap.needsUpdate=true;
     }
     let busStop=null;
@@ -4970,6 +5175,10 @@
       registerGroundModel(model);
       try{createSkateLedge(model)}
       catch(error){console.error('Skate ledge could not be created:',error);showToast('SKATE LEDGE COULD NOT BE PLACED')}
+      try{createHalfpipe(model)}
+      catch(error){console.error('Halfpipe could not be created:',error);showToast('HALFPIPE COULD NOT BE PLACED')}
+      try{createSkateArea()}
+      catch(error){console.error('Skate area could not be created:',error);showToast('SKATE AREA COULD NOT BE PLACED')}
       try{createGuestbookNoticeboard()}
       catch(error){console.error('Guestbook noticeboard could not be created:',error);showToast('NOTICEBOARD COULD NOT BE PLACED')}
       shopFrontMesh=findSceneObject(model,'geometry_0.002');
@@ -5079,7 +5288,7 @@
     ];
     let unlockedRadioTransmissions=[];
     try{
-      const savedTransmissions=JSON.parse(localStorage.getItem('underpassRadioTransmissions')||'[]');
+      const savedTransmissions=JSON.parse(worldStore.getItem('underpassRadioTransmissions')||'[]');
       if(Array.isArray(savedTransmissions)){
         const validIds=new Set(homeworldTransmissions.map(transmission=>transmission.id));
         unlockedRadioTransmissions=[...new Set(savedTransmissions.filter(id=>validIds.has(id)))];
@@ -5087,7 +5296,7 @@
     }catch(error){console.warn('Homeworld radio transmissions could not be read:',error)}
     let antennaSource=null;
     function saveRadioTransmissions(){
-      try{localStorage.setItem('underpassRadioTransmissions',JSON.stringify(unlockedRadioTransmissions))}
+      try{worldStore.setItem('underpassRadioTransmissions',JSON.stringify(unlockedRadioTransmissions))}
       catch(error){console.warn('Homeworld radio transmissions could not be saved:',error)}
     }
     function renderRadioArchive(){
@@ -5115,7 +5324,7 @@
     }
     let ufoTunerState={frequency:94.7,locked:false,activePart:null,parts:[]};
     try{
-      const savedTuner=JSON.parse(localStorage.getItem('underpassUfoTuner')||'{}');
+      const savedTuner=JSON.parse(worldStore.getItem('underpassUfoTuner')||'{}');
       if(Number.isFinite(savedTuner.frequency))ufoTunerState.frequency=THREE.MathUtils.clamp(savedTuner.frequency,88,108);
       ufoTunerState.locked=savedTuner.locked===true;
       if(savedTuner.activePart&&Number.isFinite(savedTuner.activePart.x)&&Number.isFinite(savedTuner.activePart.z)){
@@ -5249,7 +5458,7 @@
       gravityEffects.dust.geometry.attributes.position.needsUpdate=true;
     }
     function saveUfoTunerState(){
-      try{localStorage.setItem('underpassUfoTuner',JSON.stringify(ufoTunerState))}
+      try{worldStore.setItem('underpassUfoTuner',JSON.stringify(ufoTunerState))}
       catch(error){console.warn('UFO tuner state could not be saved:',error)}
     }
     function renderShipPartCollection(){
@@ -5475,12 +5684,12 @@
     let lastLocalObservedWeather='CLEAR DUSK',lastLocalObservedBlueLed=true,lastRainShelterNoted=false;
     let localThoughtHistory=[];
     try{
-      const history=JSON.parse(localStorage.getItem('underpassLocalThoughtHistory')||'[]');
+      const history=JSON.parse(worldStore.getItem('underpassLocalThoughtHistory')||'[]');
       if(Array.isArray(history))localThoughtHistory=history.filter(value=>typeof value==='string').slice(-20);
     }catch(error){console.warn('Local thought history could not be read:',error)}
     const apiInput=document.querySelector('#apiKey'),keyStatus=document.querySelector('#keyStatus');
-    apiInput.value=localStorage.getItem('underpassGeminiKey')||'';
-    const updateKeyStatus=()=>keyStatus.textContent=(localStorage.getItem('underpassGeminiKey')||'').trim()?'GEMINI THOUGHTS ON':'USING LOCAL THOUGHTS';
+    apiInput.value=worldStore.getItem('underpassGeminiKey')||'';
+    const updateKeyStatus=()=>keyStatus.textContent=(worldStore.getItem('underpassGeminiKey')||'').trim()?'GEMINI THOUGHTS ON':'USING LOCAL THOUGHTS';
     updateKeyStatus();
     document.querySelector('#settingsTrigger').addEventListener('click',()=>document.querySelector('#settingsPanel').classList.toggle('open'));
     document.querySelector('#batterySaverToggle')?.addEventListener('click',()=>{
@@ -5488,20 +5697,10 @@
     });
     document.querySelector('#saveNowButton')?.addEventListener('click',async()=>{
       const status=document.querySelector('#fileSaveStatus');
-      if(!fileSaveSupported){showToast('BROWSER STORAGE ONLY · NO FILE SYNC');return}
+      if(!fileSaveSupported){showToast('SESSION ONLY · NO FILE SYNC');return}
       if(status)status.textContent='SAVING TO LOCAL SERVER';
       const saved=await postFileSave();
       showToast(saved?'SAVED TO LOCAL SERVER':'FILE SAVE UNAVAILABLE');
-    });
-    document.querySelector('#cleanStorageButton')?.addEventListener('click',async()=>{
-      const saved=await postFileSave();
-      if(saved){
-        showToast('STORAGE CLEANED · FILE SAVE CONFIRMED');
-        const status=document.querySelector('#fileSaveStatus');
-        if(status)status.textContent='STORAGE CLEAN · SAVED TO LOCAL SERVER';
-      }else{
-        showToast('CLEAN STORAGE FAILED · FILE SAVE NOT CONFIRMED');
-      }
     });
     document.querySelector('#leftPanelCollapse').addEventListener('click',event=>{
       const stack=document.querySelector('#leftPanelStack'),collapsed=stack.classList.toggle('collapsed');
@@ -5514,10 +5713,10 @@
       event.currentTarget.setAttribute('aria-label',collapsed?'Expand diary':'Collapse diary');
     });
     document.querySelector('#saveKey').addEventListener('click',()=>{
-      const key=apiInput.value.trim();if(key)localStorage.setItem('underpassGeminiKey',key);else localStorage.removeItem('underpassGeminiKey');
-      updateKeyStatus();showToast(key?'Gemini key saved in this browser.':'Using the local thoughts.');scheduleAlienFreeWill();
+      const key=apiInput.value.trim();if(key)worldStore.setItem('underpassGeminiKey',key);else worldStore.removeItem('underpassGeminiKey');
+      updateKeyStatus();showToast(key?'Gemini key kept for this session.':'Using the local thoughts.');scheduleAlienFreeWill();
     });
-    document.querySelector('#clearKey').addEventListener('click',()=>{apiInput.value='';localStorage.removeItem('underpassGeminiKey');updateKeyStatus();showToast('Gemini key cleared.');scheduleAlienFreeWill()});
+    document.querySelector('#clearKey').addEventListener('click',()=>{apiInput.value='';worldStore.removeItem('underpassGeminiKey');updateKeyStatus();showToast('Gemini key cleared.');scheduleAlienFreeWill()});
     const visualPreferenceInput=document.querySelector('#visualPreference');
     visualPreferenceInput.value=String(visualPreference);
     updateVisualPreferenceReadout();
@@ -5526,7 +5725,7 @@
       resizeLowTarget();updateVisualPreferenceReadout();applyTimeOfDay(0);
     });
     visualPreferenceInput.addEventListener('change',()=>{
-      try{localStorage.setItem('underpassVisualPreference',String(visualPreference))}
+      try{worldStore.setItem('underpassVisualPreference',String(visualPreference))}
       catch(error){console.warn('Visual preference could not be saved:',error);showToast('Brightness setting could not be saved.')}
     });
     function setThought(index,extra=''){
@@ -5800,7 +5999,7 @@
       const thought=matchingWant&&Math.random()<.65?matchingWant.text:chooseLocalText(freshThoughts.length?freshThoughts:thoughtPool);
       localThoughtHistory.push(thought);
       if(localThoughtHistory.length>20)localThoughtHistory.splice(0,localThoughtHistory.length-20);
-      try{localStorage.setItem('underpassLocalThoughtHistory',JSON.stringify(localThoughtHistory))}
+      try{worldStore.setItem('underpassLocalThoughtHistory',JSON.stringify(localThoughtHistory))}
       catch(error){console.warn('Local thought history could not be saved:',error)}
 
       const diaryEntries=[];
@@ -6146,7 +6345,7 @@
     ];
     let foundBeacons=[];
     try{
-      const savedBeacons=JSON.parse(localStorage.getItem('underpassAlienBeacons')||'{}');
+      const savedBeacons=JSON.parse(worldStore.getItem('underpassAlienBeacons')||'{}');
       if(Array.isArray(savedBeacons.found))foundBeacons=savedBeacons.found.filter(id=>beaconSpots.some(spot=>spot.id===id));
     }catch(error){console.warn('Alien beacon collection could not be read:',error)}
     const beaconGroups=new Map();
@@ -6170,7 +6369,7 @@
       }
     }
     function saveBeaconCollection(){
-      try{localStorage.setItem('underpassAlienBeacons',JSON.stringify({found:foundBeacons}))}
+      try{worldStore.setItem('underpassAlienBeacons',JSON.stringify({found:foundBeacons}))}
       catch(error){console.warn('Alien beacon collection could not be saved:',error)}
     }
     function renderBeaconCount(){
@@ -6228,7 +6427,7 @@
     let offeringSequence=0;
     let blipBuilds=[];
     try{
-      const savedBuilds=JSON.parse(localStorage.getItem('underpassBlipBuilds')||'[]');
+      const savedBuilds=JSON.parse(worldStore.getItem('underpassBlipBuilds')||'[]');
       if(Array.isArray(savedBuilds))blipBuilds=savedBuilds.filter(entry=>entry&&typeof entry.type==='string').slice(-20);
     }catch(error){console.warn('Blip builds could not be read:',error)}
     let pendingBlipBuild=null;
@@ -6257,7 +6456,7 @@
       group.position.set(placement.x,placement.y,placement.z);world.add(group);group.updateMatrixWorld(true);
       const build={type,topic,at:Date.now(),x:placement.x,y:placement.y,z:placement.z};
       blipBuilds.push(build);blipBuilds=blipBuilds.slice(-20);
-      try{localStorage.setItem('underpassBlipBuilds',JSON.stringify(blipBuilds))}
+      try{worldStore.setItem('underpassBlipBuilds',JSON.stringify(blipBuilds))}
       catch(error){console.warn('Blip build could not be saved:',error)}
       thoughtBubble.textContent=`I built a ${type.replaceAll('-',' ')} inspired by ${topic}.`;
       thoughtBubble.style.display='block';log(`Blip Build — ${type.replaceAll('-',' ')} inspired by ${topic}.`);
@@ -6772,35 +6971,194 @@
       }
       return best;
     }
+    function halfpipeTransferClear(){
+      if(!halfpipe||!skateLedge||companions.some(cat=>cat.mode==='ramp-approach'||cat.ledgeVisit?.kind==='ramp'))return false;
+      const start=skateLedge.board.position,end=halfpipe.approach;
+      const dx=end.x-start.x,dz=end.z-start.z,length=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(length/.5));
+      for(let i=1;i<=steps;i++){
+        const x=start.x+dx*i/steps,z=start.z+dz*i/steps,y=findWalkableGround(x,z,start.y,2,.55);
+        if(y===null||Math.abs(y-start.y)>.15||!isOpenGroundSpot(x,z,y)||
+          hasSolidCollision(start.x+dx*(i-1)/steps,start.z+dz*(i-1)/steps,dx/steps,dz/steps,start.y,characterHeight,.36))return false;
+      }
+      return Boolean(skateDismountAt(end));
+    }
+    function skateTrickPlan(kind){
+      if(!skateArea||!skateLedge)return null;
+      const center=kind==='funbox'?skateArea.funboxCenter:skateArea.railCenter;
+      const obstacle=kind==='funbox'?skateArea.funbox:skateArea.rail;
+      const span=kind==='funbox'?2.35:1.95,start=skateLedge.board.position;
+      const direction=start.z<=center.z?1:-1;
+      const entry=new THREE.Vector3(center.x,center.y,center.z-direction*span);
+      const exit=new THREE.Vector3(center.x,center.y,center.z+direction*span);
+      const dx=entry.x-start.x,dz=entry.z-start.z,steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.5));
+      for(let i=1;i<=steps;i++){
+        const x=start.x+dx*i/steps,z=start.z+dz*i/steps,y=findWalkableGround(x,z,start.y,2,.55);
+        if(y===null||Math.abs(y-start.y)>.15||!isOpenGroundSpot(x,z,y)||
+          hasSolidCollision(start.x+dx*(i-1)/steps,start.z+dz*(i-1)/steps,dx/steps,dz/steps,start.y,characterHeight,.36))return null;
+      }
+      const exitY=findWalkableGround(exit.x,exit.z,center.y,2,.55);
+      if(exitY===null||Math.abs(exitY-center.y)>.15||!isOpenGroundSpot(exit.x,exit.z,exitY)||!skateDismountAt(exit))return null;
+      const count=Math.ceil(span*4);
+      for(let i=0;i<count;i++){
+        const z=entry.z+(exit.z-entry.z)*i/count,dz=(exit.z-entry.z)/count;
+        if(hasSolidCollision(center.x,z,0,dz,center.y,characterHeight,.36,obstacle))return null;
+      }
+      return{entry,exit,direction};
+    }
+    function updateSkateTrick(ride,dt,time){
+      const board=skateLedge.board,plan=ride.plan,center=ride.kind==='funbox'?skateArea.funboxCenter:skateArea.railCenter;
+      if(ride.phase==='trick-transfer'){
+        const dx=plan.entry.x-board.position.x,dz=plan.entry.z-board.position.z,distance=Math.hypot(dx,dz);
+        const step=Math.min(distance,dt*1.6),sx=distance?dx/distance*step:0,sz=distance?dz/distance*step:0;
+        const y=findWalkableGround(board.position.x+sx,board.position.z+sz,board.position.y,2,.55);
+        if(y===null||Math.abs(y-board.position.y)>.15||
+          hasSolidCollision(board.position.x,board.position.z,sx,sz,board.position.y,characterHeight,.36)||
+          !isOpenGroundSpot(board.position.x+sx,board.position.z+sz,y)){
+          ride.phase='dismount';ride.started=time;ride.dismount=skateDismountAt(board.position);
+        }else{
+          board.position.set(board.position.x+sx,y,board.position.z+sz);ride.distance+=step;
+          character.rotation.y=Math.atan2(sx,sz);
+          for(const wheel of skateLedge.wheels)wheel.rotateY(step/.085);
+          if(distance<=step+.001){board.position.copy(plan.entry);ride.phase='trick';ride.elapsed=0;board.rotation.y=0}
+        }
+      }else{
+        const duration=ride.kind==='funbox'?4:3.2;
+        const next=Math.min(ride.elapsed+dt,duration),progress=next/duration;
+        const z=THREE.MathUtils.lerp(plan.entry.z,plan.exit.z,progress),dz=z-board.position.z;
+        const obstacle=ride.kind==='funbox'?skateArea.funbox:skateArea.rail;
+        if(hasSolidCollision(board.position.x,board.position.z,0,dz,board.position.y,characterHeight,.36,obstacle)){
+          if(!ride.blocked){showToast('SKATE ROUTE BLOCKED · WAITING FOR SPACE');ride.blocked=true}
+          skateArea.sparks.visible=false;
+        }else{
+          ride.blocked=false;ride.elapsed=next;
+          let height=0,pitch=0;
+          if(ride.kind==='funbox'){
+            const offset=z-center.z,abs=Math.abs(offset);
+            height=abs<=.55?.5:abs<1.6?.5*(1.6-abs)/1.05:0;
+            const slope=abs>.55&&abs<1.6?-.5/1.05*Math.sign(offset):0;
+            pitch=-Math.atan(slope);
+            if(progress>.48&&progress<.82)height+=.35*Math.sin(Math.PI*(progress-.48)/.34);
+          }else{
+            const enter=THREE.MathUtils.smoothstep(progress,0,.2),leave=1-THREE.MathUtils.smoothstep(progress,.8,1);
+            height=.32*enter*leave;
+            if(progress<.2)height+=.16*Math.sin(Math.PI*progress/.2);
+            if(progress>.8)height+=.16*Math.sin(Math.PI*(progress-.8)/.2);
+          }
+          board.position.set(center.x,center.y+height,z);board.rotation.x=pitch;
+          character.rotation.y=plan.direction>0?0:Math.PI;
+          characterMotion.rotation.x=pitch*plan.direction;
+          for(const wheel of skateLedge.wheels)wheel.rotateY(dz/.085);
+          const grinding=ride.kind==='rail'&&progress>=.2&&progress<=.8;
+          skateArea.sparks.visible=grinding;
+          if(grinding){
+            skateArea.sparks.position.set(board.position.x,board.position.y,board.position.z);
+            skateArea.sparks.children.forEach((spark,i)=>{
+              const t=(time*2+i*.19)%1;
+              spark.position.set((i%3-1)*.12*t,.04+t*.24-Math.pow(t,2)*.2,(i%2?1:-1)*t*.3);
+            });
+          }
+          if(progress>=1){
+            board.position.copy(plan.exit);board.rotation.x=0;characterMotion.rotation.x=0;skateArea.sparks.visible=false;
+            ride.completed=true;ride.phase='dismount';ride.started=time;ride.dismount=skateDismountAt(plan.exit);
+          }
+        }
+      }
+      character.position.copy(board.position);
+      character.position.y+=skateLedge.deckHeight*Math.cos(board.rotation.x);
+      character.position.z+=skateLedge.deckHeight*Math.sin(board.rotation.x);
+    }
+    function halfpipeSurface(z){
+      const offset=z-halfpipe.center.z,run=Math.max(0,Math.abs(offset)-halfpipe.curveStart);
+      const root=Math.sqrt(Math.max(.001,halfpipe.curveRadius**2-run**2));
+      const blend=Math.min(run/.1,1);
+      const height=halfpipe.curveRadius-root+halfpipe.lipHeight*blend*blend*(3-2*blend);
+      const slope=Math.sign(offset)*(run/root+halfpipe.lipHeight*6*blend*(1-blend)/.1);
+      return{height,pitch:-Math.atan(slope)};
+    }
+    function updateHalfpipeRide(ride,dt,time){
+      const board=skateLedge.board,stage=halfpipe.approach;
+      if(ride.phase==='transfer'){
+        const dx=stage.x-board.position.x,dz=stage.z-board.position.z,distance=Math.hypot(dx,dz);
+        const step=Math.min(distance,dt*1.6),sx=distance?dx/distance*step:0,sz=distance?dz/distance*step:0;
+        const y=findWalkableGround(board.position.x+sx,board.position.z+sz,board.position.y,2,.55);
+        if(y===null||Math.abs(y-board.position.y)>.15||
+          hasSolidCollision(board.position.x,board.position.z,sx,sz,board.position.y,characterHeight,.36)||
+          !isOpenGroundSpot(board.position.x+sx,board.position.z+sz,y)){
+          ride.phase='dismount';ride.started=time;ride.dismount=skateDismountAt(board.position);
+        }else{
+          board.position.set(board.position.x+sx,y,board.position.z+sz);ride.distance+=step;
+          character.rotation.y=Math.atan2(sx,sz);
+          for(const wheel of skateLedge.wheels)wheel.rotateY(step/.085);
+          if(distance<=step+.001){ride.phase='ramp-in';ride.started=time;ride.from=board.position.clone()}
+        }
+      }else if(ride.phase==='ramp-in'||ride.phase==='ramp-out'){
+        const progress=THREE.MathUtils.clamp((time-ride.started)/1.1,0,1);
+        const inward=ride.phase==='ramp-in',center=halfpipe.center.clone();
+        board.position.lerpVectors(inward?ride.from:center,inward?center:stage,THREE.MathUtils.smoothstep(progress,0,1));
+        board.position.y+=Math.sin(Math.PI*progress)*.9;
+        if(progress>=1){
+          if(inward){ride.phase='ramp';ride.started=time;board.position.copy(center);board.rotation.y=0}
+          else{board.position.copy(stage);ride.phase='dismount';ride.started=time;ride.dismount=skateDismountAt(stage)}
+        }
+      }else if(ride.phase==='ramp'){
+        const elapsed=Math.min(time-ride.started,9),z=halfpipe.center.z+1.88*Math.sin(elapsed*Math.PI*2/3);
+        const surface=halfpipeSurface(z),previousZ=board.position.z;
+        board.position.set(halfpipe.center.x,halfpipe.groundY+surface.height,z);
+        board.rotation.x=surface.pitch;characterMotion.rotation.x=surface.pitch;
+        character.rotation.y=0;
+        for(const wheel of skateLedge.wheels)wheel.rotateY((z-previousZ)/.085);
+        if(elapsed>=9){
+          board.rotation.x=0;characterMotion.rotation.x=0;
+          if(isOpenGroundSpot(stage.x,stage.z,stage.y)&&skateDismountAt(stage)){
+            ride.completed=true;ride.phase='ramp-out';ride.started=time;
+          }
+        }
+      }
+      character.position.copy(board.position);
+      character.position.y+=skateLedge.deckHeight*Math.cos(board.rotation.x);
+      character.position.z+=skateLedge.deckHeight*Math.sin(board.rotation.x);
+    }
     function maybeAssignSkateVisit(time){
       if(!skateLedge||skateRide||gravityLeak||busStop?.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||
         needs.energy<70||needs.wonder<70||getNeedsGoal()||offeringQueue.length||
         time<nextSkateVisitAt||(alienDecisionTarget&&!alienDecisionTarget.reached))return;
       nextSkateVisitAt=time+90;
-      if(!findSkateRoute())return;
+      const choices=['plaza'];
+      if(halfpipe&&halfpipeTransferClear())choices.push('halfpipe');
+      if(skateArea&&skateTrickPlan('funbox'))choices.push('funbox');
+      if(skateArea&&skateTrickPlan('rail'))choices.push('rail');
+      const rideKind=choices[Math.floor(Math.random()*choices.length)];
+      if(rideKind==='plaza'&&!findSkateRoute())return;
       const position=skateLedge.board.position.clone();
       const waypoints=shopAccessWaypoints(position),first=waypoints.shift();
       alienDecisionTarget={action:'skate_approach',position:first.position.clone(),objectName:first.objectName,
-        waypoints,lookAt:null,reached:false,pace:1.35};
+        waypoints,lookAt:null,reached:false,pace:1.35,rideKind};
       atWaypoint=false;waypointPause=0;
       thoughtBubble.textContent='That tiny wheeled plank looks worth a try.';thoughtBubble.style.display='block';
       playAlienAnimation('walk');
     }
-    function startSkateRide(time){
+    function startSkateRide(time,kind='plaza'){
       if(!skateLedge||gravityLeak||needs.energy<70||needs.wonder<70)return false;
-      const route=findSkateRoute(),board=skateLedge.board;
-      if(!route||!skateDismountAt(board.position))return false;
-      skateRide={phase:'mount',started:time,route,distance:0,from:character.position.clone(),dismount:null};
+      const plan=kind==='funbox'||kind==='rail'?skateTrickPlan(kind):null;
+      const route=kind==='plaza'?findSkateRoute():null,board=skateLedge.board;
+      if((kind==='halfpipe'?!halfpipeTransferClear():kind==='plaza'?!route:!plan)||!skateDismountAt(board.position))return false;
+      skateRide={kind,phase:'mount',started:time,route,plan,distance:0,from:character.position.clone(),dismount:null};
       nextAlienDecisionAt=Infinity;playAlienAnimation('idle');
       return true;
     }
     function updateSkateRide(dt,time){
       const ride=skateRide,board=skateLedge.board;
+      if((ride.kind==='funbox'||ride.kind==='rail')&&['trick-transfer','trick'].includes(ride.phase)){
+        updateSkateTrick(ride,dt,time);return;
+      }
+      if(ride.kind==='halfpipe'&&['transfer','ramp-in','ramp','ramp-out'].includes(ride.phase)){
+        updateHalfpipeRide(ride,dt,time);return;
+      }
       if(ride.phase==='mount'){
         const progress=THREE.MathUtils.clamp((time-ride.started)/.9,0,1);
         character.position.lerpVectors(ride.from,board.position,THREE.MathUtils.smoothstep(progress,0,1));
         character.position.y=board.position.y+skateLedge.deckHeight*progress+Math.sin(Math.PI*progress)*.2;
-        if(progress>=1){ride.phase='roll';ride.started=time}
+        if(progress>=1){ride.phase=ride.kind==='halfpipe'?'transfer':ride.kind==='plaza'?'roll':'trick-transfer';ride.started=time}
       }else if(ride.phase==='roll'){
         const distance=Math.min(1.5*dt,ride.route.length-ride.distance),dz=ride.route.direction*distance;
         const y=findWalkableGround(board.position.x,board.position.z+dz,board.position.y,2,.55);
@@ -6829,11 +7187,15 @@
         if(progress>=1){
           character.position.copy(ride.dismount);
           skateRide=null;board.rotation.y=0;alienDecisionTarget=null;nextAlienDecisionAt=time+5;
-          if(ride.distance>=1){
+          if(ride.kind==='plaza'?ride.distance>=1:ride.completed){
             changeNeed('joy',10);renderNeeds();saveNeeds();
             thoughtBubble.textContent='Wobbly wheels! That was brilliant.';thoughtBubble.style.display='block';
-            log('I rode the scavenged skateboard across the plaza and hopped off grinning.');
-            showToast('SKATEBOARD RIDE · JOY +10');
+            log(ride.kind==='halfpipe'?'I rode the mini halfpipe back and forth and hopped off grinning.':
+              ride.kind==='funbox'?'I rolled up the funbox and popped a tiny ollie.':
+              ride.kind==='rail'?'I balanced along the flatbar with a shower of sparks.':
+                'I rode the scavenged skateboard across the plaza and hopped off grinning.');
+            showToast(ride.kind==='halfpipe'?'HALFPIPE SESSION · JOY +10':
+              ride.kind==='funbox'?'FUNBOX OLLIE · JOY +10':ride.kind==='rail'?'FLATBAR GRIND · JOY +10':'SKATEBOARD RIDE · JOY +10');
           }else{
             thoughtBubble.textContent='A bit crowded for skating. I will try again later.';thoughtBubble.style.display='block';
           }
@@ -6849,8 +7211,11 @@
       if(action==='paint_graffiti'){
         const commissionActive=shopCommission&&!shopCommission.completedAt;
         const canControlReady=commissionActive||billboardState.graffitiSessions>=3||needs.wonder>=82;
-        graffitiSide=!commissionActive&&skateLedge&&Math.random()<.25?'skate':
-          billboardScreenReady&&canControlReady&&Math.random()<(commissionActive ? .65 : .28)?'billboard':Math.random()<.5?'east':'west';
+        graffitiSide=!commissionActive&&skateArea&&Math.random()<.18?'funbox':
+          !commissionActive&&halfpipe&&Math.random()<.18?'halfpipe':
+          !commissionActive&&skateLedge&&Math.random()<.25?'skate':
+          billboardScreenReady&&canControlReady&&Math.random()<(commissionActive ? .65 : .28)?'billboard':
+            graffitiStudioState.lastWall==='east'?'west':'east';
         const anchor=targetAnchors[graffitiSide==='east'?'graffitiEast':'graffitiWest'];
         if(graffitiSide==='billboard'){
           position=anchorPosition(targetAnchors.billboard);objectName='BillboardScreen';
@@ -6858,9 +7223,17 @@
         }else if(graffitiSide==='skate'){
           position=skateLedge.approach.clone();objectName='Skate Ledge Graffiti';
           lookAt=graffitiWallCenter('skate');
+        }else if(graffitiSide==='halfpipe'){
+          position=halfpipe.lookoutApproach.clone();objectName='Halfpipe Graffiti';
+          lookAt=graffitiWallCenter('halfpipe');
+        }else if(graffitiSide==='funbox'){
+          position=skateArea.graffitiApproach.clone();objectName='Funbox Graffiti';
+          lookAt=graffitiWallCenter('funbox');
         }else{
-          position=anchorPosition(anchor);objectName=`GraffitiWall${graffitiSide==='east'?'East':'West'}`;
-          lookAt=graffitiWallCenter(graffitiSide);
+          const spot=chooseTunnelPaintingSpot(graffitiSide);
+          if(!spot)return assignAlienTarget('wander');
+          position=spot.position;objectName=`GraffitiWall${graffitiSide==='east'?'East':'West'}`;
+          lookAt=spot.lookAt;
         }
       }else if(action==='inspect_billboard'){
         position=anchorPosition(targetAnchors.billboard);objectName='Estate Billboard';
@@ -6912,7 +7285,7 @@
       }
       const tunnelAction=['inspect_entrance','explore_underpass','shelter_from_rain','stare_at_blue_led','paint_graffiti','visit_boombox'].includes(action);
       const hillWaypoints=action==='wander'?hillAccessWaypoints(position):[];
-      const shopWaypoints=(action==='wander'&&/Bossman/i.test(objectName)||graffitiSide==='skate')
+      const shopWaypoints=(action==='wander'&&/Bossman/i.test(objectName)||['skate','halfpipe','funbox'].includes(graffitiSide))
         ?shopAccessWaypoints(position).slice(0,-1):[];
       const tunnelWaypoints=underpassAccessWaypoints(position);
       const waypoints=(hillWaypoints.length?hillWaypoints:shopWaypoints.length?shopWaypoints:
@@ -7017,7 +7390,7 @@
       if(!force&&alienDecisionTarget?.reached&&clock.elapsedTime<nextAlienDecisionAt)return;
       isThinking=true;
       try{
-        const apiKey=(localStorage.getItem('underpassGeminiKey')||'').trim();
+        const apiKey=(worldStore.getItem('underpassGeminiKey')||'').trim();
         updateKeyStatus();
         let worldState=getWorldState(),decision;
         if(!apiKey){
@@ -7237,7 +7610,7 @@
       event.preventDefault();event.stopImmediatePropagation();
       requestWalkPointerLock();
       const hit=graffitiHitAt(event);
-      if(!hit){showToast('Spray Can is on · paint a tunnel wall, billboard or skate ledge.');return}
+      if(!hit){showToast('Spray Can is on · paint a wall, billboard or skate prop.');return}
       sprayDrawing=true;activeSpraySide=hit.side;previousSprayUv=hit.uv;
       paintSpraySegment(hit.side,hit.uv,hit.uv);
       if(document.pointerLockElement!==renderer.domElement)renderer.domElement.setPointerCapture(event.pointerId);
@@ -7499,14 +7872,14 @@
     }
     function readSavedVolume(key,fallback){
       try{
-        const saved=localStorage.getItem(key);
+        const saved=worldStore.getItem(key);
         if(saved===null)return fallback;
         const value=Number(saved);
         return Number.isFinite(value)?THREE.MathUtils.clamp(value,0,1):fallback;
       }catch(error){console.warn(`${key} could not be read:`,error);return fallback}
     }
     let soundOn=false;
-    try{soundOn=localStorage.getItem('underpassSoundEnabled')==='true'}
+    try{soundOn=worldStore.getItem('underpassSoundEnabled')==='true'}
     catch(error){console.warn('Master audio preference could not be read:',error)}
     let boomboxVolume=readSavedVolume('underpassBoomboxVolume',1);
     let ambientVolume=readSavedVolume('underpassAmbientVolume',1);
@@ -7524,18 +7897,18 @@
     let crateTracks=[],crateScanPending=true;
     const extraTrackAudio=new Map();
     try{
-      const savedTrack=localStorage.getItem('underpassBoomboxTrack');
+      const savedTrack=worldStore.getItem('underpassBoomboxTrack');
       if(['playlist','garage','sterling','artifacts','mute'].includes(savedTrack)||savedTrack?.startsWith('file:'))boomboxTrack=savedTrack;
     }catch(error){console.warn('Boombox track preference could not be read:',error)}
     const weather=document.querySelector('#weatherSelect');
     let realSheffieldWeather=false,realWeatherTimer=null;
     let earthResearch=[];let researchNextAt=0;
     try{
-      const savedResearch=JSON.parse(localStorage.getItem('underpassEarthResearch')||'[]');
+      const savedResearch=JSON.parse(worldStore.getItem('underpassEarthResearch')||'[]');
       if(Array.isArray(savedResearch))earthResearch=savedResearch.filter(entry=>entry&&typeof entry.title==='string').slice(-30);
     }catch(error){console.warn('Earth research archive could not be read:',error)}
     function saveEarthResearch(){
-      try{localStorage.setItem('underpassEarthResearch',JSON.stringify(earthResearch))}
+      try{worldStore.setItem('underpassEarthResearch',JSON.stringify(earthResearch))}
       catch(error){console.warn('Earth research archive could not be saved:',error)}
     }
     function renderEarthResearch(){
@@ -7662,14 +8035,14 @@
     }
     function setRealSheffieldWeather(enabled){
       realSheffieldWeather=enabled;
-      try{localStorage.setItem('underpassRealSheffieldWeather',String(enabled))}
+      try{worldStore.setItem('underpassRealSheffieldWeather',String(enabled))}
       catch(error){console.warn('Real weather preference could not be saved:',error)}
       const button=document.querySelector('#realSheffieldWeather');
       if(button){button.classList.toggle('active',enabled);button.setAttribute('aria-pressed',String(enabled));button.textContent=enabled?'ON':'OFF'}
       if(realWeatherTimer){clearInterval(realWeatherTimer);realWeatherTimer=null}
       if(enabled){void syncSheffieldWeather();realWeatherTimer=setInterval(()=>void syncSheffieldWeather(),900000)}
     }
-    try{realSheffieldWeather=localStorage.getItem('underpassRealSheffieldWeather')==='true'}
+    try{realSheffieldWeather=worldStore.getItem('underpassRealSheffieldWeather')==='true'}
     catch(error){console.warn('Real weather preference could not be read:',error)}
     document.querySelector('#realSheffieldWeather')?.addEventListener('click',()=>{
       setRealSheffieldWeather(!realSheffieldWeather);
@@ -7757,7 +8130,7 @@
       }
     }
     function saveBoomboxTrack(){
-      try{localStorage.setItem('underpassBoomboxTrack',boomboxTrack)}
+      try{worldStore.setItem('underpassBoomboxTrack',boomboxTrack)}
       catch(error){console.warn('Boombox track preference could not be saved:',error)}
     }
     async function startArtifactsAudio(){
@@ -7942,9 +8315,9 @@
     }
     function saveSoundPreferences(){
       try{
-        localStorage.setItem('underpassSoundEnabled',String(soundOn));
-        localStorage.setItem('underpassBoomboxVolume',String(boomboxVolume));
-        localStorage.setItem('underpassAmbientVolume',String(ambientVolume));
+        worldStore.setItem('underpassSoundEnabled',String(soundOn));
+        worldStore.setItem('underpassBoomboxVolume',String(boomboxVolume));
+        worldStore.setItem('underpassAmbientVolume',String(ambientVolume));
       }catch(error){console.warn('Audio preferences could not be saved:',error)}
       if(soundSaveTimer)clearTimeout(soundSaveTimer);
       soundSaveTimer=setTimeout(()=>{soundSaveTimer=null;void postFileSave()},400);
@@ -8243,7 +8616,7 @@
     let blipRequestsStorageSupported=true,blipChatStorageSupported=true;
     function saveBlipData(key,value){
       if((key==='underpassBlipRequests'&&!blipRequestsStorageSupported)||(key==='underpassBlipChat'&&!blipChatStorageSupported))return;
-      try{localStorage.setItem(key,JSON.stringify(value))}
+      try{worldStore.setItem(key,JSON.stringify(value))}
       catch(error){console.warn(`${key} could not be saved:`,error);showToast('BLIP DATA COULD NOT BE SAVED');return}
       if(location.protocol!=='file:'&&!blipSaveTimer){
         blipSaveTimer=setTimeout(async()=>{
@@ -8310,7 +8683,7 @@
     ];
     let blipRequests={version:1,active:[],completed:[]};
     try{
-      const saved=JSON.parse(localStorage.getItem('underpassBlipRequests')||'null');
+      const saved=JSON.parse(worldStore.getItem('underpassBlipRequests')||'null');
       if(saved?.version===1){
         const seen=new Set();
         if(Array.isArray(saved.active))blipRequests.active=saved.active.filter(request=>request&&
@@ -8439,7 +8812,7 @@
 
     let blipChat={version:1,messages:[]},blipChatBusy=false;
     try{
-      const saved=JSON.parse(localStorage.getItem('underpassBlipChat')||'null');
+      const saved=JSON.parse(worldStore.getItem('underpassBlipChat')||'null');
       if(saved?.version===1&&Array.isArray(saved.messages)){
         blipChat.messages=saved.messages.filter(message=>message&&['user','blip'].includes(message.role)&&
           typeof message.text==='string').slice(-60).map(message=>({
@@ -8756,6 +9129,10 @@
         return;
       }
       applyTimeOfDay(time,dt);
+      if(skateArea){
+        skateArea.light.intensity=nightBlend*5*sceneBrightness();
+        skateArea.glow.emissiveIntensity=nightBlend*2;
+      }
       updateGravityLeak(time);
       updateBusStop(time);
       updateSnowReaction(time);
@@ -8839,7 +9216,7 @@
           if(alienDecisionTarget.action!=='idle_chill')rememberRoamSpot(alienRecentSpots,character.position);
           nextAlienDecisionAt=time+THREE.MathUtils.randFloat(4,10);
           if(alienDecisionTarget.action==='skate_approach'){
-            if(!startSkateRide(time)){
+            if(!startSkateRide(time,alienDecisionTarget.rideKind)){
               thoughtBubble.textContent='The plaza is too crowded to skate just now.';thoughtBubble.style.display='block';
               alienDecisionTarget.action='idle_chill';
             }

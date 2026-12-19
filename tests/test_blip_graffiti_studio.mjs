@@ -1,0 +1,142 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+// Import as an ES module even when the host project has no package.json.
+const source = await readFile(new URL('../blip-graffiti-studio.js', import.meta.url), 'utf8');
+const { generateAlienPiece, drawBlipStroke } = await import(
+  `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+);
+
+function randomSeed(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+}
+
+function context() {
+  const calls = [];
+  let depth = 0;
+  const ctx = new Proxy({}, {
+    get(target, property) {
+      if (property === 'calls') return calls;
+      if (property === 'depth') return depth;
+      if (property === 'fillText' || property === 'strokeText' || property === 'setTransform' || property === 'resetTransform') {
+        return () => { throw new Error(`Unexpected ${property}`); };
+      }
+      if (property === 'createLinearGradient') return (...args) => {
+        calls.push([property, ...args]);
+        return { addColorStop: (...stop) => calls.push(['addColorStop', ...stop]) };
+      };
+      if (!(property in target)) {
+        target[property] = (...args) => {
+          calls.push([property, ...args]);
+          if (property === 'save') depth++;
+          if (property === 'restore') depth--;
+        };
+      }
+      return target[property];
+    }
+  });
+  return ctx;
+}
+
+test('seeded pieces are deterministic, serializable, and contain drawable incremental marks', () => {
+  const make = seed => generateAlienPiece({ level: 'Bomber', topic: 'alien', random: randomSeed(seed) });
+  const piece = make(42);
+  assert.deepEqual(piece, make(42));
+  assert.notDeepEqual(piece, make(43));
+  assert.deepEqual(JSON.parse(JSON.stringify(piece)), piece);
+  assert.ok(piece.strokes.length > 40);
+  assert.ok(piece.strokes.every(s => Number.isFinite(s.tip.x) && Number.isFinite(s.tip.y)));
+  assert.ok(piece.strokes.some(s => s.type === 'dot'));
+  assert.ok(piece.strokes.some(s => s.commands?.some(command => command[0] === 'C')));
+
+  const ctx = context();
+  for (const stroke of JSON.parse(JSON.stringify(piece.strokes))) drawBlipStroke(ctx, stroke);
+  assert.equal(ctx.depth, 0);
+  assert.equal(ctx.calls.filter(([name]) => name === 'save').length, piece.strokes.length);
+  assert.equal(ctx.calls.filter(([name]) => name === 'restore').length, piece.strokes.length);
+  assert.ok(ctx.calls.some(([name]) => name === 'fill'));
+  assert.ok(ctx.calls.some(([name]) => name === 'stroke'));
+  const replay = context();
+  for (const stroke of make(42).strokes) drawBlipStroke(replay, stroke);
+  assert.deepEqual(ctx.calls, replay.calls);
+});
+
+test('Toy, Bomber and King have progressively richer, distinct marks', () => {
+  const pieces = ['Toy', 'Bomber', 'King'].map(level =>
+    generateAlienPiece({ level, random: randomSeed(9) }));
+  const roles = piece => new Set(piece.strokes.map(stroke => stroke.role));
+  assert.ok(pieces[0].strokes.length < pieces[1].strokes.length);
+  assert.ok(pieces[1].strokes.length < pieces[2].strokes.length);
+  assert.ok(!roles(pieces[0]).has('shadow'));
+  assert.ok(!roles(pieces[0]).has('letter-fill'));
+  const toyOutlines = pieces[0].strokes.filter(s => s.role === 'letter-outline');
+  assert.equal(new Set(toyOutlines.map(s => s.stroke)).size, 1);
+  assert.ok(roles(pieces[0]).has('drip'));
+  assert.notDeepEqual(toyOutlines, generateAlienPiece({ level: 'Toy', random: randomSeed(10) }).strokes.filter(s => s.role === 'letter-outline'));
+  for (const role of ['shadow', 'highlight', 'drip', 'arrow']) assert.ok(roles(pieces[1]).has(role));
+  for (const role of ['crown', 'sparkle', 'king-accent']) assert.ok(roles(pieces[2]).has(role));
+  const gradients = piece => piece.strokes.filter(s => s.role === 'letter-fill').map(s => s.fill);
+  assert.equal(gradients(pieces[1]).length, 4);
+  assert.ok(gradients(pieces[1]).every(g => g.type === 'linear' && g.stops.length === 2 && g.stops[0][1] !== g.stops[1][1]));
+  assert.ok(gradients(pieces[2]).every(g => g.type === 'linear' && g.stops.length >= 3));
+  assert.equal(pieces[1].strokes.filter(s => s.role === 'shadow').length, 4);
+  assert.equal(pieces[2].strokes.filter(s => s.role === 'shadow').length, 12);
+  const ctx = context();
+  for (const stroke of JSON.parse(JSON.stringify(pieces[2].strokes))) drawBlipStroke(ctx, stroke);
+  assert.equal(ctx.calls.filter(([name]) => name === 'createLinearGradient').length, 4);
+  assert.equal(ctx.calls.filter(([name]) => name === 'addColorStop').length, 12);
+  for (const piece of pieces) {
+    assert.ok(roles(piece).has('signature'));
+    assert.ok(roles(piece).has('radar-underline'));
+  }
+});
+
+test('each letter outline advances one connected curve or line at a time', () => {
+  for (const level of ['Toy', 'Bomber', 'King']) {
+    const piece = generateAlienPiece({ level, random: randomSeed(17) });
+    for (let i = 0; i < 4; i++) {
+      const segments = piece.strokes.filter(s => s.role === 'letter-outline' && s.letterIndex === i);
+      assert.ok(segments.length >= 4);
+      assert.ok(segments.some(s => s.commands[1][0] === 'C'));
+      for (let j = 0; j < segments.length; j++) {
+        const segment = segments[j];
+        assert.equal(segment.commands.length, 2);
+        assert.equal(segment.commands[0][0], 'M');
+        assert.ok(!segment.fill);
+        assert.deepEqual([segment.tip.x, segment.tip.y], segment.commands[1].slice(-2));
+        if (j) assert.deepEqual(segment.commands[0].slice(1), [segments[j - 1].tip.x, segments[j - 1].tip.y]);
+      }
+    }
+  }
+});
+
+test('recognized motifs and unknown topics choose a visible canonical doodle', () => {
+  for (const [topic, expected] of [
+    ['friendly alien', 'alien'], ['radar beacon', 'radar'], ['planet', 'planet'],
+    ['flying saucer', 'saucer'], ['cat', 'cat'], ['science research', 'research'],
+    ['lightning', 'lightning'], ['crystal', 'crystal'], ['star', 'star'],
+    ['crown', 'crown'], ['eye', 'eye'], ['skateboard', 'skateboard'],
+    ['something unexpected', 'alien']
+  ]) {
+    const piece = generateAlienPiece({ topic, random: randomSeed(1) });
+    assert.equal(piece.learnedMotif, expected);
+    assert.ok(piece.strokes.filter(stroke => stroke.role === `motif-${expected}`).length >= 3);
+  }
+  assert.equal(generateAlienPiece({ topic: 'cat', motifs: ['unknown', 'radar'], random: () => 0 }).learnedMotif, 'cat');
+  assert.equal(generateAlienPiece({ topic: 'unknown', motifs: ['unknown', 'radar'], random: () => 0 }).learnedMotif, 'radar');
+});
+
+test('drawing restores context even if an operation fails', () => {
+  const ctx = context();
+  ctx.bezierCurveTo = () => { throw new Error('paint failed'); };
+  const stroke = generateAlienPiece({ random: () => 0 }).strokes.find(s =>
+    s.commands?.some(command => command[0] === 'C'));
+  assert.throws(() => drawBlipStroke(ctx, stroke), /paint failed/);
+  assert.equal(ctx.depth, 0);
+  assert.throws(() => drawBlipStroke(ctx, { type: 'unknown' }), /Unknown BLIP stroke/);
+  assert.equal(ctx.depth, 0);
+});

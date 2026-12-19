@@ -46,14 +46,19 @@ export async function decodeWorldSnapshot(value){
   return validateWorldSnapshot(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
 }
 
-export function temporaryWorldStorage(snapshot){
-  const data=new Map(),storage={
+export function createWorldStore(){
+  const data=new Map();
+  return {
     get length(){return data.size},
     key:index=>Array.from(data.keys())[index]??null,
     getItem:key=>data.has(String(key))?data.get(String(key)):null,
     setItem:(key,value)=>data.set(String(key),String(value)),
     removeItem:key=>data.delete(String(key))
   };
+}
+
+export function temporaryWorldStorage(snapshot){
+  const storage=createWorldStore();
   storage.setItem('underpassNeeds',JSON.stringify(Object.fromEntries(
     ['energy','fullness','wonder','joy','calm'].map((key,index)=>[key,snapshot.s[index]]))));
   storage.setItem('underpassAlienIdentity',JSON.stringify({displayName:snapshot.i[0],trueNameDiscovered:snapshot.i[1]}));
@@ -63,6 +68,5 @@ export function temporaryWorldStorage(snapshot){
   storage.setItem('underpassAlienBeacons',JSON.stringify({found:snapshot.b}));
   storage.setItem('underpassDiary',JSON.stringify(snapshot.d?[snapshot.d]:[]));
   storage.setItem('underpassShopState',JSON.stringify({pence:snapshot.p}));
-  storage.setItem('underpassGraffitiSkill',JSON.stringify({xp:snapshot.x}));
   return storage;
 }

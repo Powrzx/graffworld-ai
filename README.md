@@ -17,7 +17,7 @@ The required `assets/models/underpass.glb` is approximately 19 MiB, below
 Cloudflare Pages' 25 MiB per-file limit. Its large PNG textures were resized
 to 2048px without mesh compression. The three flats are embedded at their
 Blender positions; do not load a separate flats model on top of them. Local
-backups are kept in `backups/`, which is not published. The optional
+backups are kept in `saves/backups/`, which is not published. The optional
 `tools/optimize_underpass.py` script is for the earlier two-texture export and
 requires Pillow; it cannot optimize the current five-texture export.
 
@@ -26,7 +26,7 @@ already tracked, remove it from the Git index without deleting the local file
 using `git rm --cached -- assets/models/shop.glb`; existing commits may still
 contain it. GitHub Pages does not have Cloudflare's 25 MiB asset limit.
 
-Commit `index.html`, `stylized-trees.js`, `world-snapshot.mjs`, `.nojekyll`, `vendor/`, the required `assets/`, and
+Commit `index.html`, `stylized-trees.js`, `blip-graffiti-studio.js`, `world-snapshot.mjs`, `.nojekyll`, `vendor/`, the required `assets/`, and
 `assets/audio/tracks.json`. Before publishing any music or other assets,
 ensure you have permission to distribute them. Raw Blender sources, local
 saves, backups and generated LAN links are excluded by `.gitignore`.
@@ -37,10 +37,11 @@ in the audio folder automatically on refresh. `python server.py --export-tracks`
 lists every local MP3, including ignored files: do not commit its output unless
 the corresponding audio is actually included and you have distribution rights.
 
-Static hosting stores progress in browser localStorage, separately per browser
-and device. It does not provide the local server's file-save API or sync saves
-between devices; clearing browser data can remove progress. Run
-`python server.py` locally for file saves and live track scanning.
+The app removes its old `underpass` browser-storage keys at startup and keeps
+all session state in memory. On static hosting, progress is lost on reload.
+Run `python server.py` and open its HTTP URL for file saves in `saves/` and
+live track scanning. A Gemini API key is kept only in memory and is never
+included in file saves.
 GitHub Pages skips the file-save API probe. The app does not rewrite `blob:`
 or `data:` texture URLs; if ImageBitmap decoding fails, it retries with a
 regular image element. Any hosting CSP must allow `blob:` and `data:` in
@@ -59,15 +60,15 @@ beacons, pocket change, Can Control XP, familiarity and latest diary entry.
 The compressed link is not encrypted: anyone with it can read those details.
 Opening it starts a temporary world without changing the recipient's saved
 progress; remove the `#world=...` fragment and reload to return to their world.
-Changes made in a shared world are not saved, except guestbook posts.
+Changes made in a shared world are not saved, including guestbook posts.
 Creating and opening links requires browser Compression Streams support.
 Links do not include audio files; tracks must already be available on the site.
 
 The **Leave a Little Something** panel still creates offerings. Its separate
-guestbook form saves a visitor name and up to 40 one-line messages in the
-current browser; the latest five appear in the panel and on the noticeboard
-beside the south underpass entrance. GitHub Pages has no guestbook backend:
-posts are not sent to, or visible in, other browsers or devices.
+guestbook form keeps a visitor name and up to 40 one-line messages; the latest
+five appear in the panel and on the noticeboard beside the south underpass
+entrance. The local server saves these in `saves/`. On GitHub Pages they last
+only for the current session and are not shared with other visitors.
 
 The Sheffield bus stop uses a simulated 52 service, not live transit data.
 Use **WAIT AT BUS STOP** to bring it forward; otherwise it arrives periodically.
@@ -92,6 +93,20 @@ The plaza skate ledge has a sprayable front face, saved locally like the
 tunnel walls. Blip may paint it or, when his energy and wonder are high,
 ride the nearby skateboard if the route is clear. Binx sometimes uses the
 ledge as a lookout.
+
+With the local Python server running, all wall, billboard and skate-area
+paintings and Blip's drawing XP and learned motifs are stored in
+`saves/blip_save.json`. Old browser graffiti keys are removed, not migrated;
+legacy graffiti already in the server save can still be loaded. Blip
+alternates between the inner tunnel walls and chooses less-painted sections.
+
+The mini halfpipe sits in the back corner of the plaza, with the plaza floor
+as its flat bottom. Its plywood sides can also be painted and saved locally.
+When the path is clear, Blip may take the skateboard there for a ramp session,
+while Binx can perch on a deck.
+The skate spot also has a paintable funbox, flatbar, and worklight. Blip can
+ollie the funbox or grind the rail when his energy and wonder are high; Binx
+can perch on the nearby crates.
 
 ## Stylized trees
 
