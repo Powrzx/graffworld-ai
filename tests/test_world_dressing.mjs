@@ -12,8 +12,10 @@ const source=readFileSync(new URL('../src/world-dressing.js',import.meta.url),'u
   .replace("from 'three'",`from '${threeUrl}'`)
   .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`);
 const {createWorldDressing}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const {createCharacterCollision}=await import(
+const {createCharacterCollision,registerWorldDressingInteractions}=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
+const {createWorldZoneRegistry}=await import(
+  `data:text/javascript;base64,${readFileSync(new URL('../src/poi-interactions.js',import.meta.url)).toString('base64')}`);
 
 const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vector3(146.6,.05,119.9));
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
@@ -117,6 +119,56 @@ function makeRoadFixture(){
   dressing.group.updateMatrixWorld(true);
   return {ground,dressing,road:dressing.roadNetwork};
 }
+
+test('street props are grounded, avoid the main pavement, and register usable collision and curiosity zones',()=>{
+  const {ground,dressing,road}=makeRoadFixture();
+  const collision=createCharacterCollision(THREE,()=>{},()=>0);
+  collision.registerGroundModel(ground);collision.registerGroundHeightProvider(road.groundHeight);
+  const zones=createWorldZoneRegistry(THREE);
+  registerWorldDressingInteractions(dressing,collision.registerCollisionModel,zones);
+  assert.deepEqual(zones.all().map(zone=>zone.id),['phone-box','vending-machine']);
+  assert.equal(collision.collisionMeshes.length,2);
+  for(const [index,target] of dressing.curiosityTargets.entries()){
+    const collider=dressing.colliders[index],box=new THREE.Box3().setFromObject(collider);
+    assert.ok(Math.abs(box.min.y-(.044+.08))<1e-5);
+    assert.ok(road.distanceToRoad(box.getCenter(new THREE.Vector3()).x,box.getCenter(new THREE.Vector3()).z)>4.2);
+    const groundY=collision.findWalkableGround(target.position.x,target.position.z,2);
+    assert.notEqual(groundY,null);
+    for(const [dx,dz] of [[.2,0],[-.2,0],[0,.2],[0,-.2]]){
+      assert.equal(collision.hasSolidCollision(target.position.x,target.position.z,dx,dz,groundY,1.15,.45),false);
+    }
+    const center=box.getCenter(new THREE.Vector3());
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const halfWidth=dx?box.max.x-center.x:box.max.z-center.z;
+      const start=center.clone().add(new THREE.Vector3(-dx*(halfWidth+.3),0,-dz*(halfWidth+.3)));
+      for(const [height,radius] of [[1.7,.45],[1.15,.45],[.42,.24]]){
+        assert.ok(collision.hasSolidCollision(start.x,start.z,dx*.2,dz*.2,groundY,height,radius));
+      }
+    }
+    assert.equal(zones.all()[index].position(),target.position);
+    assert.ok(target.lookAt.distanceTo(target.position)>1);
+  }
+  for(const [x,z] of [[54,-42.37],[76.15,42.1],[74.35,42.1]]){
+    assert.equal(road.heightOffset(x,z),.08);
+    assert.ok(Math.abs(collision.findWalkableGround(x,z,2)-.124)<1e-5);
+  }
+});
+
+test('phone and vending lights soften by day, brighten by night, and the tube flickers',()=>{
+  const {dressing}=makeRoadFixture();
+  const tube=dressing.group.getObjectByName('Phone box fluorescent tube').material;
+  const display=dressing.group.getObjectByName('Vending display').material;
+  const phoneLight=dressing.group.getObjectByName('Retro phone box').children.find(child=>child.isPointLight);
+  const vendingLight=dressing.group.getObjectByName('Cold-drinks vending machine').children.find(child=>child.isPointLight);
+  dressing.update(10,0,{nightBlend:0});
+  const day=[tube.emissiveIntensity,display.emissiveIntensity,phoneLight.intensity,vendingLight.intensity];
+  dressing.update(10,0,{nightBlend:1});
+  const night=[tube.emissiveIntensity,display.emissiveIntensity,phoneLight.intensity,vendingLight.intensity];
+  night.forEach((value,index)=>assert.ok(value>day[index]));
+  dressing.update(0,Math.PI/(2*1.17),{nightBlend:1});
+  assert.ok(tube.emissiveIntensity<night[0]);
+  assert.ok(phoneLight.intensity<night[2]);
+});
 
 test('road paths connect the loop, bus route and all pavement destinations',()=>{
   const {road}=makeRoadFixture();

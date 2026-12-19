@@ -61,6 +61,26 @@ test('registered and subsequently added metadata zones are discovered at world p
   assert.throws(()=>registry.register({id:'bad',label:'Bad',tags:[],position:()=>null,radius:0}),/Invalid world zone/);
 });
 
+test('Blip chooses a registered curiosity approach and looks at the prop',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=html.indexOf('    function pickWanderDestination(){');
+  const end=html.indexOf('    const alienStuckAnchor=',start);
+  assert.ok(start>=0&&end>start);
+  const zones=createWorldZoneRegistry(THREE);
+  const target={id:'vending-machine',label:'Cold-drinks vending machine',tags:['food','signal'],
+    position:new THREE.Vector3(10,.12,0),lookAt:new THREE.Vector3(12,1.3,0),radius:2};
+  zones.register({...target,position:()=>target.position});
+  const context={THREE,worldDressing:{curiosityTargets:[target]},worldZones:zones,
+    pickWanderCandidate:()=>null,isRecentRoamSpot:()=>false,alienBlockedSpots:[],
+    findWalkableGround:()=>.12,isOpenGroundSpot:()=>true,character:{position:new THREE.Vector3()},
+    hillAccessWaypoints:()=>[],underpassAccessWaypoints:()=>[],hasSolidCollision:()=>false,characterHeight:1.15,
+    novelty:{score:()=>1},chooseNovelCandidate:candidates=>candidates[0]};
+  runInNewContext(`${html.slice(start,end)}\nglobalThis.result=pickWanderDestination();`,context);
+  assert.equal(context.result.zoneId,target.id);
+  assert.equal(context.result.lookAt,target.lookAt);
+  assert.equal(context.result.position.x,target.position.x);
+});
+
 function scene(zoneId,options={}){
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const start=html.indexOf('    const noveltyActors='),end=html.indexOf('    const clock=new THREE.Clock()',start);

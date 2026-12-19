@@ -148,6 +148,10 @@ function buildRoadNetwork(group,groundSurfaces){
     groundSurfaces.some(surface=>!surface?.isMesh||!surface.geometry?.attributes.position)){
     throw new TypeError('Road network requires the estate ground meshes');
   }
+  const recesses=[
+    {minX:52.9,maxX:55.1,minZ:-43.04,maxZ:-41.7},
+    {minX:73.2,maxX:76.86,minZ:40.95,maxZ:43.25}
+  ];
   const paths=[
     [[-110,45],[-110,-27],[-106,-34],[-98,-37.5],[58,-37.5],[66,-34],[69,-26],
       [69,48],[65,55],[57,59],[-98,59],[-106,55],[-110,45]],
@@ -174,7 +178,7 @@ function buildRoadNetwork(group,groundSurfaces){
   }
   function heightOffset(x,z){
     const distance=distanceToRoad(x,z);
-    if(distance>4.2)return null;
+    if(distance>4.2)return recesses.some(area=>x>=area.minX&&x<=area.maxX&&z>=area.minZ&&z<=area.maxZ)? .08 : null;
     return .02+.06*THREE.MathUtils.clamp((distance-2.8)/.35,0,1);
   }
   const junctions=[[69,31.2],[-110,20],[-110,45],[-110,75],[-110,96]];
@@ -305,6 +309,26 @@ function buildRoadNetwork(group,groundSurfaces){
     }));
     paintMesh.name=`Road markings ${surfaceIndex}`;roadGroup.add(paintMesh);
   }
+  const groundRay=new THREE.Raycaster(),groundOrigin=new THREE.Vector3(),down=new THREE.Vector3(0,-1,0);
+  function groundAt(x,z){
+    groundOrigin.set(x,50,z);groundRay.set(groundOrigin,down);
+    const hit=groundRay.intersectObjects(groundSurfaces,false)[0];
+    if(!hit)throw new Error(`No estate ground at ${x}, ${z}`);
+    return hit.point.y;
+  }
+  const recessMaterial=new THREE.MeshStandardMaterial({color:'#858884',roughness:1,side:THREE.DoubleSide});
+  for(const area of recesses){
+    const positions=[];
+    for(const [x,z] of [[area.minX,area.minZ],[area.minX,area.maxZ],[area.maxX,area.minZ],
+      [area.maxX,area.minZ],[area.minX,area.maxZ],[area.maxX,area.maxZ]]){
+      positions.push(x,groundAt(x,z)+.08,z);
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.computeVertexNormals();
+    const recess=new THREE.Mesh(geometry,recessMaterial);
+    recess.name='Pavement recess';recess.receiveShadow=true;roadGroup.add(recess);
+  }
   const pavementNodes=[
     {id:'pavement-bus',label:'Bus stop pavement',x:35,z:27.5},
     {id:'pavement-green',label:'Green pavement',x:-35,z:34.9},
@@ -315,8 +339,94 @@ function buildRoadNetwork(group,groundSurfaces){
     {id:'pavement-skatepark',label:'Skatepark pavement',x:-127,z:99.7},
     {id:'pavement-chippy',label:'Chippy pavement',x:-120,z:113.2}
   ];
-  return {group:roadGroup,paths,pavementNodes,distanceToRoad,heightOffset,
+  return {group:roadGroup,paths,pavementNodes,distanceToRoad,heightOffset,groundAt,
     groundHeight:(x,z,hit)=>surfaces.has(hit.object)?heightOffset(x,z):null};
+}
+
+function addBoxBatch(parent,name,material,boxes,geometry){
+  const mesh=new THREE.InstancedMesh(geometry,material,boxes.length),part=new THREE.Object3D();
+  mesh.name=name;
+  boxes.forEach(([x,y,z,w,h,d],index)=>{
+    part.position.set(x,y,z);part.scale.set(w,h,d);part.updateMatrix();mesh.setMatrixAt(index,part.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate=true;parent.add(mesh);
+  return mesh;
+}
+
+function buildPhoneBox(group,groundY,colliders,curiosityTargets,boxGeometry){
+  const booth=new THREE.Group();booth.name='Retro phone box';
+  booth.position.set(54,groundY,-42.37);group.add(booth);
+  const red=new THREE.MeshStandardMaterial({color:'#8d2826',roughness:.82,metalness:.18});
+  const dark=new THREE.MeshStandardMaterial({color:'#242d30',roughness:.85});
+  const glass=new THREE.MeshStandardMaterial({color:'#9ab9bb',roughness:.24,metalness:.1,
+    transparent:true,opacity:.27,depthWrite:false,side:THREE.DoubleSide});
+  const sign=new THREE.MeshStandardMaterial({color:'#eee3bd',emissive:'#ffe4a8',emissiveIntensity:.2});
+  const tube=new THREE.MeshStandardMaterial({color:'#d2eff3',emissive:'#bbeeff',emissiveIntensity:.2});
+  const frame=[[0,.06,0,1.08,.12,1.08],[0,2.38,0,1.12,.14,1.12]];
+  for(const x of [-.49,.49])for(const z of [-.49,.49])frame.push([x,1.2,z,.1,2.3,.1]);
+  for(const y of [.48,1.28,1.95]){
+    for(const z of [-.49,.49])frame.push([0,y,z,.9,.07,.07]);
+    for(const x of [-.49,.49])frame.push([x,y,0,.07,.07,.9]);
+  }
+  addBoxBatch(booth,'Phone box frame',red,frame,boxGeometry);
+  addBoxBatch(booth,'Phone box glass',glass,[
+    [0,1.2,-.48,.88,1.55,.025],[-.48,1.2,0,.025,1.55,.88],
+    [.48,1.2,0,.025,1.55,.88],[0,1.2,.48,.88,1.55,.025]
+  ],boxGeometry);
+  addBoxBatch(booth,'Phone box interior',dark,[
+    [0,1.19,-.4,.48,.65,.12],[-.16,1.25,-.31,.09,.38,.09],
+    [-.16,1.42,-.27,.18,.08,.12],[-.16,1.08,-.27,.18,.08,.12],
+    [.08,1.22,-.32,.19,.15,.035],[.39,.31,.49,.09,.2,.025]
+  ],boxGeometry);
+  addBoxBatch(booth,'Phone box sign',sign,[[0,2.18,.5,.84,.21,.03]],boxGeometry);
+  const letters=['110101110100100','101101111101101','111101101101111','101111111111101','111100110100111'];
+  const lettering=[];
+  letters.forEach((letter,index)=>[...letter].forEach((pixel,cell)=>{
+    if(pixel==='1')lettering.push([-.32+index*.16+(cell%3)*.035,2.24-Math.floor(cell/3)*.03,.52,.025,.025,.01]);
+  }));
+  addBoxBatch(booth,'Phone sign lettering',dark,lettering,boxGeometry);
+  addBoxBatch(booth,'Phone box fluorescent tube',tube,[[0,2.27,0,.62,.045,.06]],boxGeometry);
+  const light=new THREE.PointLight('#c8e8f3',0,4,2);light.position.set(0,2.1,.15);booth.add(light);
+  const collider=new THREE.Mesh(new THREE.BoxGeometry(1.08,2.45,1.08),
+    new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
+  collider.name='Phone box collider';collider.position.y=1.225;booth.add(collider);colliders.push(collider);
+  curiosityTargets.push({id:'phone-box',label:'Retro phone box',tags:['signal'],
+    position:new THREE.Vector3(54,groundY,-40.5),lookAt:new THREE.Vector3(54,groundY+1.25,-42.37),radius:2});
+  return {sign,tube,light};
+}
+
+function buildVendingMachine(group,groundY,colliders,curiosityTargets,boxGeometry){
+  const machine=new THREE.Group();machine.name='Cold-drinks vending machine';
+  machine.position.set(76.15,groundY,42.1);machine.rotation.y=-Math.PI/2;group.add(machine);
+  const body=new THREE.MeshStandardMaterial({color:'#275275',roughness:.7,metalness:.25});
+  const dark=new THREE.MeshStandardMaterial({color:'#101a28',roughness:.75});
+  const display=new THREE.MeshStandardMaterial({color:'#93dcea',emissive:'#51dff2',emissiveIntensity:.2});
+  const trim=new THREE.MeshStandardMaterial({color:'#e4a0f4',emissive:'#e866ff',emissiveIntensity:.2});
+  addBoxBatch(machine,'Vending cabinet',body,[[0,.96,0,1.02,1.92,.88]],boxGeometry);
+  addBoxBatch(machine,'Vending display',display,[[-.1,1.23,.445,.69,1.08,.02]],boxGeometry);
+  addBoxBatch(machine,'Vending neon trim',trim,[
+    [-.47,1.23,.46,.035,1.15,.025],[.27,1.23,.46,.035,1.15,.025],
+    [-.1,1.81,.46,.78,.035,.025],[-.1,.65,.46,.78,.035,.025],
+    [.38,1.25,.46,.08,.17,.025]
+  ],boxGeometry);
+  addBoxBatch(machine,'Vending controls and chute',dark,[
+    [0,.28,.46,.7,.22,.025],[.38,.98,.46,.08,.18,.025]
+  ],boxGeometry);
+  const canColors=['#fc7b65','#f4c970','#65a9e3','#ad8bea'],cans=[];
+  for(let row=0;row<3;row++)for(let column=0;column<4;column++){
+    cans.push([-.34+column*.16,.86+row*.34,.464,.095,.2,.035]);
+  }
+  const canMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.48,metalness:.25});
+  const cansMesh=addBoxBatch(machine,'Vending drink rows',canMaterial,cans,boxGeometry);
+  cans.forEach((_,index)=>cansMesh.setColorAt(index,new THREE.Color(canColors[index%canColors.length])));
+  cansMesh.instanceColor.needsUpdate=true;
+  const light=new THREE.PointLight('#80eaff',0,4,2);light.position.set(0,1.25,.6);machine.add(light);
+  const collider=new THREE.Mesh(new THREE.BoxGeometry(1.02,1.92,.88),
+    new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
+  collider.name='Vending machine collider';collider.position.y=.96;machine.add(collider);colliders.push(collider);
+  curiosityTargets.push({id:'vending-machine',label:'Cold-drinks vending machine',tags:['food','signal'],
+    position:new THREE.Vector3(74.35,groundY,42.1),lookAt:new THREE.Vector3(76.15,groundY+1.2,42.1),radius:2});
+  return {display,trim,light};
 }
 
 export function createWorldDressing(scene,options={}){
@@ -331,7 +441,13 @@ export function createWorldDressing(scene,options={}){
   const colliders=[],comfySpots=[],curiosityTargets=[];
   const materials=buildHorizonSkyline(group,bounds,bounds.max.y);
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
-  scene.add(group);
+  let phone=null,vending=null;
+  if(roadNetwork){
+    const boxGeometry=new THREE.BoxGeometry(1,1,1);
+    phone=buildPhoneBox(group,roadNetwork.groundAt(54,-42.37)+.08,colliders,curiosityTargets,boxGeometry);
+    vending=buildVendingMachine(group,roadNetwork.groundAt(76.15,42.1)+.08,colliders,curiosityTargets,boxGeometry);
+  }
+  scene.add(group);group.updateMatrixWorld(true);
   let glow=0;
   function update(dt,elapsed,timeState){
     if(!Number.isFinite(dt)||dt<0||!Number.isFinite(elapsed)||!Number.isFinite(timeState?.nightBlend)){
@@ -342,6 +458,16 @@ export function createWorldDressing(scene,options={}){
     materials.coolMaterial.emissiveIntensity=.07+glow*1.15;
     materials.streetMaterial.emissiveIntensity=.06+glow*1.6;
     materials.beaconMaterial.emissiveIntensity=.04+glow*(.35+.85*(.5+.5*Math.sin(elapsed*1.8)));
+    if(phone&&vending){
+      const flicker=1-.18*Math.pow(Math.max(0,Math.sin(elapsed*1.17)),32)*
+        (.5+.5*Math.sin(elapsed*27));
+      phone.sign.emissiveIntensity=.2+glow*.85;
+      phone.tube.emissiveIntensity=.2+glow*1.3*flicker;
+      phone.light.intensity=glow*2*flicker;
+      vending.display.emissiveIntensity=.25+glow*1.15;
+      vending.trim.emissiveIntensity=.25+glow*1.4;
+      vending.light.intensity=glow*1.8;
+    }
   }
   return {group,colliders,comfySpots,curiosityTargets,roadNetwork,update};
 }

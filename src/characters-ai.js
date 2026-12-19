@@ -1,3 +1,11 @@
+export function registerWorldDressingInteractions(dressing,registerCollisionModel,worldZones){
+  for(const collider of dressing.colliders)registerCollisionModel(collider);
+  for(const target of dressing.curiosityTargets){
+    worldZones.register({id:target.id,label:target.label,tags:target.tags,
+      position:()=>target.position,radius:target.radius});
+  }
+}
+
 export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
   const collisionMeshes=[],collisionMeshSet=new WeakSet();
   const staticWalkableMeshes=[],groundMeshSet=new WeakSet(),groundHeightProviders=[];

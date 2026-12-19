@@ -670,7 +670,7 @@
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti } from './src/blip-graffiti-studio.js';
-    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor } from './src/characters-ai.js';
+    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,registerWorldDressingInteractions } from './src/characters-ai.js';
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
@@ -5092,6 +5092,7 @@
         if(!grassland?.isMesh)throw new Error('The oval grassland mesh is missing');
         worldDressing=createWorldDressing(world,{bounds:estateBounds,groundSurfaces:[estateGround,grassland]});
         registerGroundHeightProvider(worldDressing.roadNetwork.groundHeight);
+        registerWorldDressingInteractions(worldDressing,registerCollisionModel,worldZones);
         for(const node of worldDressing.roadNetwork.pavementNodes){
           const ground=findWalkableGround(node.x,node.z,3);
           if(ground===null)throw new Error(`No walkable ground at ${node.label}`);
@@ -6713,7 +6714,8 @@
         if(!hillAccessWaypoints(position).length&&!underpassAccessWaypoints(position).length&&
           hasSolidCollision(character.position.x,character.position.z,position.x-character.position.x,
             position.z-character.position.z,character.position.y,characterHeight,.36))continue;
-        candidates.push({target:{objectName:zone.label,position,zoneId:zone.id},
+        const curiosity=worldDressing?.curiosityTargets.find(target=>target.id===zone.id);
+        candidates.push({target:{objectName:zone.label,position,zoneId:zone.id,lookAt:curiosity?.lookAt},
           weight:novelty.score('Blip','wander',zone.id,zone.tags)});
       }
       return chooseNovelCandidate(candidates)?.target||null;
@@ -7223,7 +7225,9 @@
         action,position:firstWaypoint.position.clone(),objectName:firstWaypoint.objectName,
         waypoints,lookAt,reached:false,pace:chooseAlienPace(action),zoneId,
         graffitiSide,
-        arrivalAnimation:/GraffitiWall/.test(objectName)||action==='visit_boombox'||(action==='wander'&&Math.random()<.35)?'look':undefined
+        arrivalAnimation:/GraffitiWall/.test(objectName)||action==='visit_boombox'||
+          worldDressing?.curiosityTargets.some(target=>target.id===zoneId)||
+          (action==='wander'&&Math.random()<.35)?'look':undefined
       };
       if(action==='investigate_ufo_crash'){
         alienDecisionTarget.fragment=nextAmbientMemoryFragment()||null;
