@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
-const environmentSource=readFileSync(new URL('../world-environment.js',import.meta.url));
+const environmentSource=readFileSync(new URL('../src/world-environment.js',import.meta.url));
 const {createPrecipitation,createSkySystem,setupSheffieldWeather}=await import(`data:text/javascript;base64,${environmentSource.toString('base64')}`);
 
 test('sky presets and clock transitions retain their lighting and phase',()=>{

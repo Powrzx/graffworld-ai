@@ -4,7 +4,7 @@ import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-const poiSource=readFileSync(new URL('../poi-interactions.js',import.meta.url));
+const poiSource=readFileSync(new URL('../src/poi-interactions.js',import.meta.url));
 const {createChippyController}=await import(`data:text/javascript;base64,${poiSource.toString('base64')}`);
 function section(start,end){
   const first=source.indexOf(start),last=source.indexOf(end,first);

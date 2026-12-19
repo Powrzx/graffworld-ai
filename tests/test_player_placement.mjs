@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
-const source=readFileSync(new URL('../characters-ai.js',import.meta.url));
+const source=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
 const {createPlayerPlacement}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
 function setup(){

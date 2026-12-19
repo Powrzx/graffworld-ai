@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 
 export function createStylizedTrees(scene, options = {}) {
   const {

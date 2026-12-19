@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
-const ladderSource=readFileSync(new URL('../walk-ladders.js',import.meta.url));
+const ladderSource=readFileSync(new URL('../src/walk-ladders.js',import.meta.url));
 const {createWalkLadders}=await import(`data:text/javascript;base64,${ladderSource.toString('base64')}`);
 
 test('installation adds only the billboard ladder and its gantry collision',()=>{

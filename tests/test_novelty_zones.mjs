@@ -5,8 +5,8 @@ import test from 'node:test';
 
 const load=async path=>import(`data:text/javascript;base64,${readFileSync(new URL(path,import.meta.url)).toString('base64')}`);
 const THREE=await load('../vendor/three.module.js');
-const {createNoveltyEngine}=await load('../characters-ai.js');
-const {createWorldZoneRegistry}=await load('../poi-interactions.js');
+const {createNoveltyEngine}=await load('../src/characters-ai.js');
+const {createWorldZoneRegistry}=await load('../src/poi-interactions.js');
 
 test('each character retains only their latest five actions and four visits',()=>{
   const engine=createNoveltyEngine();

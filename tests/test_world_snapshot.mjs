@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
-import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from '../world-snapshot.mjs';
+import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from '../src/world-snapshot.mjs';
 
 const snapshot={
   v:1,s:[11.5,22.3,33.4,44.5,55.6],i:['Étoile 🛸',true],t:true,

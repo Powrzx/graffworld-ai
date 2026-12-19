@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
-const moduleSource=readFileSync(new URL('../mobile-walk-controls.js',import.meta.url));
+const moduleSource=readFileSync(new URL('../src/mobile-walk-controls.js',import.meta.url));
 const {createMobileWalkControls}=await import(`data:text/javascript;base64,${moduleSource.toString('base64')}`);
 const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));

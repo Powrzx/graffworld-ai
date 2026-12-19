@@ -3,6 +3,8 @@
 /backups/
 /iPhone_Link.txt
 /Launch_PC.url
+/tools/iPhone_Link.txt
+/tools/Launch_PC.url
 
 # Unused model, too large for Cloudflare Pages
 /assets/models/shop.glb

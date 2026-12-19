@@ -17,7 +17,7 @@ The required `assets/models/underpass.glb` is approximately 19 MiB, below
 Cloudflare Pages' 25 MiB per-file limit. Its large PNG textures were resized
 to 2048px without mesh compression. The three flats are embedded at their
 Blender positions; do not load a separate flats model on top of them. Local
-backups are kept in `saves/backups/`, which is not published. The optional
+backups are kept in `backups/`, which is not published. The optional
 `tools/optimize_underpass.py` script is for the earlier two-texture export and
 requires Pillow; it cannot optimize the current five-texture export.
 
@@ -26,8 +26,7 @@ already tracked, remove it from the Git index without deleting the local file
 using `git rm --cached -- assets/models/shop.glb`; existing commits may still
 contain it. GitHub Pages does not have Cloudflare's 25 MiB asset limit.
 
-Commit `index.html`, `world-environment.js`, `poi-interactions.js`, `characters-ai.js`,
-`ui-hud.js`, `stylized-trees.js`, `estate-pigeons.js`, `blip-graffiti-studio.js`, `world-snapshot.mjs`, `.nojekyll`, `vendor/`, the required `assets/`, and
+Commit `index.html`, `src/`, `.nojekyll`, `vendor/`, the required `assets/`, and
 `assets/audio/tracks.json`. Before publishing any music or other assets,
 ensure you have permission to distribute them. Raw Blender sources, local
 saves, backups and generated LAN links are excluded by `.gitignore`.
@@ -43,6 +42,9 @@ all session state in memory. On static hosting, progress is lost on reload.
 Run `python server.py` and open its HTTP URL for file saves in `saves/` and
 live track scanning. A Gemini API key is kept only in memory and is never
 included in file saves.
+Server backups are written to `backups/server/`; existing `saves/backups/`
+directories are moved to a separate `backups/legacy*` directory on startup.
+The stop launcher is in the root; generated PC/phone links are in `tools/`.
 GitHub Pages skips the file-save API probe. The app does not rewrite `blob:`
 or `data:` texture URLs; if ImageBitmap decoding fails, it retries with a
 regular image element. Any hosting CSP must allow `blob:` and `data:` in
@@ -169,10 +171,10 @@ can perch on the nearby crates.
 
 The scene places a cluster on the UFO grassland, sampling the terrain height
 and leaving the crater clear. The trees are visual and do not add collisions.
-`stylized-trees.js` can also be reused with the existing `three` import map:
+`src/stylized-trees.js` can also be reused with the existing `three` import map:
 
 ```js
-import { createStylizedTrees } from './stylized-trees.js';
+import { createStylizedTrees } from './src/stylized-trees.js';
 
 const trees = createStylizedTrees(scene, {
   center: { x: 0, y: 0, z: 0 }, // y is the ground height

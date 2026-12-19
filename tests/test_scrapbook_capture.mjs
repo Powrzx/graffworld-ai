@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
-const source=readFileSync(new URL('../ui-hud.js',import.meta.url));
+const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
 const {createScrapbook}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
 function setup({saved=[],renderFails=false,storageFails=false}={}){

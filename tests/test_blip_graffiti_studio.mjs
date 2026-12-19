@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 // Import as an ES module even when the host project has no package.json.
-const source = await readFile(new URL('../blip-graffiti-studio.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../src/blip-graffiti-studio.js', import.meta.url), 'utf8');
 const { generateAlienPiece, drawBlipStroke } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 );

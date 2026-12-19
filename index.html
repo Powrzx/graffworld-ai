@@ -581,16 +581,16 @@
     import * as THREE from './vendor/three.module.js';
     import { OrbitControls } from './vendor/OrbitControls.js';
     import { GLTFLoader } from './vendor/GLTFLoader.js';
-    import { createStylizedTrees } from './stylized-trees.js';
-    import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './world-snapshot.mjs';
-    import { generateAlienPiece,drawBlipStroke } from './blip-graffiti-studio.js';
-    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine } from './characters-ai.js';
-    import { createScrapbook,createDiary } from './ui-hud.js';
-    import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './world-environment.js';
-    import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry } from './poi-interactions.js';
-    import { createMobileWalkControls } from './mobile-walk-controls.js';
-    import { createWalkLadders } from './walk-ladders.js';
-    import { createEstatePigeons } from './estate-pigeons.js';
+    import { createStylizedTrees } from './src/stylized-trees.js';
+    import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
+    import { generateAlienPiece,drawBlipStroke } from './src/blip-graffiti-studio.js';
+    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine } from './src/characters-ai.js';
+    import { createScrapbook,createDiary } from './src/ui-hud.js';
+    import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
+    import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry } from './src/poi-interactions.js';
+    import { createMobileWalkControls } from './src/mobile-walk-controls.js';
+    import { createWalkLadders } from './src/walk-ladders.js';
+    import { createEstatePigeons } from './src/estate-pigeons.js';
 
     let sharedWorld=null,worldLinkError=null;
     const worldHash=new URLSearchParams(location.hash.slice(1)).getAll('world');

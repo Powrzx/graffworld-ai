@@ -1,11 +1,13 @@
 import json
+import re
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.parse import urljoin
+from urllib.request import Request, urlopen
 
 import server
 
@@ -63,11 +65,59 @@ class TracksEndpointTests(unittest.TestCase):
 
     def test_extracted_modules_are_served_as_javascript(self):
         root = f"http://127.0.0.1:{self.httpd.server_port}"
-        for name in ("world-environment.js", "poi-interactions.js", "characters-ai.js", "ui-hud.js"):
-            with self.subTest(module=name), urlopen(f"{root}/{name}") as response:
+        for name in ("world-environment.js", "poi-interactions.js", "characters-ai.js", "ui-hud.js",
+                     "stylized-trees.js", "blip-graffiti-studio.js", "world-snapshot.mjs",
+                     "estate-pigeons.js", "mobile-walk-controls.js", "walk-ladders.js"):
+            with self.subTest(module=name), urlopen(f"{root}/src/{name}") as response:
                 self.assertEqual(response.status, 200)
                 self.assertIn("javascript", response.headers["Content-Type"])
-                self.assertIn(b"export function", response.read())
+                self.assertIn(b"export ", response.read())
+
+    def test_generated_links_are_in_tools(self):
+        links = self.audio_dir / "tools"
+        with patch.object(server, "TOOLS_DIR", links), patch.object(server, "detect_local_ipv4", return_value="192.168.1.23"):
+            server.write_network_links(12345)
+        self.assertEqual((links / "iPhone_Link.txt").read_text(encoding="utf-8").strip(),
+                         "http://192.168.1.23:12345/index.html")
+        self.assertIn("http://127.0.0.1:12345/index.html",
+                      (links / "Launch_PC.url").read_text(encoding="utf-8"))
+
+    def test_module_graph_and_assets_resolve_under_a_static_subpath(self):
+        class SubpathHandler(server.GraffworldHandler):
+            def translate_path(self, path):
+                return super().translate_path(path.removeprefix("/graffworld-ai"))
+
+        httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), SubpathHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            page_url = f"http://127.0.0.1:{httpd.server_port}/graffworld-ai/index.html"
+            with urlopen(page_url) as response:
+                html = response.read().decode("utf-8")
+            imports = re.findall(r"\bfrom\s+['\"](\./[^'\"]+)['\"]", html)
+            pending = [urljoin(page_url, path) for path in imports]
+            visited = set()
+            while pending:
+                url = pending.pop()
+                if url in visited:
+                    continue
+                visited.add(url)
+                with urlopen(url) as response:
+                    self.assertIn("javascript", response.headers["Content-Type"])
+                    module = response.read().decode("utf-8")
+                pending.extend(urljoin(url, path) for path in
+                               re.findall(r"\bfrom\s+['\"](\.{1,2}/[^'\"]+)['\"]", module))
+            self.assertTrue(any(url.endswith("/src/stylized-trees.js") for url in visited))
+            self.assertTrue(any(url.endswith("/vendor/BufferGeometryUtils.js") for url in visited))
+            for path in ("assets/models/underpass.glb", "assets/models/alien.glb",
+                         "assets/models/binx.glb", "assets/models/chip.glb", "assets/models/ufo.glb",
+                         "assets/audio/tracks.json"):
+                with urlopen(Request(urljoin(page_url, path), method="HEAD")) as response:
+                    self.assertEqual(response.status, 200)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join()
 
     def test_unused_shop_model_is_not_required(self):
         with patch.object(server, "MODELS_DIR", self.audio_dir):

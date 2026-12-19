@@ -82,6 +82,19 @@ class GraffitiSaveTests(unittest.TestCase):
         )
         self.assertEqual(server.load_payload()["data"]["localStorage"], {"underpassNeeds": "{}"})
 
+    def test_legacy_backups_are_moved_without_overwriting_existing_backups(self):
+        legacy = Path(self.temp.name) / "old-backups"
+        legacy.mkdir()
+        (legacy / "old.json").write_text("old", encoding="utf-8")
+        existing = server.BACKUP_DIR.parent / "legacy"
+        existing.mkdir()
+        (existing / "old.json").write_text("existing", encoding="utf-8")
+        with patch.object(server, "LEGACY_BACKUP_DIR", legacy):
+            server.migrate_legacy_backups()
+        self.assertFalse(legacy.exists())
+        self.assertEqual((existing / "old.json").read_text(encoding="utf-8"), "existing")
+        self.assertEqual((server.BACKUP_DIR.parent / "legacy-1" / "old.json").read_text(encoding="utf-8"), "old")
+
 
 if __name__ == "__main__":
     unittest.main()

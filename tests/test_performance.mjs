@@ -6,7 +6,7 @@ import test from 'node:test';
 const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
-const collisionSource=readFileSync(new URL('../characters-ai.js',import.meta.url));
+const collisionSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
 const {createCharacterCollision}=await import(`data:text/javascript;base64,${collisionSource.toString('base64')}`);
 
 function section(start,end){

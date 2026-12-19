@@ -16,8 +16,8 @@ if not defined PORT_LISTENING (
 
 timeout /t 1 /nobreak >nul
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$rule=Get-NetFirewallRule -DisplayName 'Graffworld 8765' -ErrorAction SilentlyContinue; if(-not $rule){Start-Process -FilePath netsh.exe -ArgumentList 'advfirewall','firewall','add','rule','name=Graffworld 8765','dir=in','action=allow','protocol=TCP','localport=8765','profile=private' -Verb RunAs -Wait}"
-if exist "%APP_DIR%\iPhone_Link.txt" (
-  for /f "usebackq delims=" %%I in ("%APP_DIR%\iPhone_Link.txt") do echo iPhone URL: %%I
+if exist "%APP_DIR%tools\iPhone_Link.txt" (
+  for /f "usebackq delims=" %%I in ("%APP_DIR%tools\iPhone_Link.txt") do echo iPhone URL: %%I
 ) else (
   echo iPhone URL: server link file unavailable. Check http://127.0.0.1:%PORT%/api/network-info
 )

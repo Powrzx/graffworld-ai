@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
-const source=readFileSync(new URL('../estate-pigeons.js',import.meta.url));
+const source=readFileSync(new URL('../src/estate-pigeons.js',import.meta.url));
 const {createEstatePigeons}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
 function setup(overrides={}){

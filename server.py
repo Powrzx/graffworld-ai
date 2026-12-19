@@ -19,10 +19,12 @@ APP_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = APP_DIR / "assets"
 MODELS_DIR = ASSETS_DIR / "models"
 AUDIO_DIR = ASSETS_DIR / "audio"
+TOOLS_DIR = APP_DIR / "tools"
 SAVE_DIR = APP_DIR / "saves"
 GRAFFITI_DIR = SAVE_DIR / "graffiti"
 POLAROIDS_DIR = SAVE_DIR / "polaroids"
-BACKUP_DIR = SAVE_DIR / "backups"
+BACKUP_DIR = APP_DIR / "backups" / "server"
+LEGACY_BACKUP_DIR = SAVE_DIR / "backups"
 SAVE_FILE = SAVE_DIR / "blip_save.json"
 MAX_REQUEST_BYTES = 100 * 1024 * 1024
 
@@ -30,6 +32,17 @@ MAX_REQUEST_BYTES = 100 * 1024 * 1024
 def ensure_save_folders() -> None:
     for folder in (SAVE_DIR, GRAFFITI_DIR, POLAROIDS_DIR, BACKUP_DIR):
         folder.mkdir(parents=True, exist_ok=True)
+
+
+def migrate_legacy_backups() -> None:
+    if not LEGACY_BACKUP_DIR.exists():
+        return
+    destination = BACKUP_DIR.parent / "legacy"
+    suffix = 1
+    while destination.exists():
+        destination = BACKUP_DIR.parent / f"legacy-{suffix}"
+        suffix += 1
+    LEGACY_BACKUP_DIR.rename(destination)
 
 
 def decode_data_url(value: object) -> bytes:
@@ -85,8 +98,9 @@ def network_urls(port: int = 8765) -> dict:
 
 def write_network_links(port: int = 8765) -> None:
     urls = network_urls(port)
-    (APP_DIR / "iPhone_Link.txt").write_text(urls["phoneUrl"] + "\n", encoding="utf-8")
-    (APP_DIR / "Launch_PC.url").write_text(
+    TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+    (TOOLS_DIR / "iPhone_Link.txt").write_text(urls["phoneUrl"] + "\n", encoding="utf-8")
+    (TOOLS_DIR / "Launch_PC.url").write_text(
         "[InternetShortcut]\nURL=" + urls["pcUrl"] + "\n",
         encoding="utf-8"
     )
@@ -284,6 +298,7 @@ def main() -> None:
         print(f"Track manifest written to {export_track_manifest()}")
         return
     ensure_save_folders()
+    migrate_legacy_backups()
     write_network_links(args.port)
     missing_assets = validate_asset_paths()
     if missing_assets:
