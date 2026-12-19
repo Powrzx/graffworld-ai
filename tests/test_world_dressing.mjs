@@ -210,7 +210,7 @@ test('consuming a cone-shaped food offering removes it from the physics pool',()
   const offerings=[offering],offeringQueue=[offering];
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const start=html.indexOf('    function updateEatingTreatPiles(time){');
-  const end=html.indexOf('    let cassetteTapeProp=',start);
+  const end=html.indexOf('    function leaveOffering()',start);
   assert.ok(start>=0&&end>start);
   const context={THREE,worldDressing:dressing,world,offerings,offeringQueue,
     collisionMeshSet:new WeakSet(),collisionMeshes:[],companions:[]};

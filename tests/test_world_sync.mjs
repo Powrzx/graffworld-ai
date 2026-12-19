@@ -4,8 +4,11 @@ import test from 'node:test';
 
 const currencySource=readFileSync(new URL('../src/pocket-change.js',import.meta.url));
 const currencyUrl=`data:text/javascript;base64,${currencySource.toString('base64')}`;
+const legacySource=readFileSync(new URL('../src/legacy-music.js',import.meta.url));
+const legacyUrl=`data:text/javascript;base64,${legacySource.toString('base64')}`;
 const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8')
-  .replace("'./pocket-change.js'",`'${currencyUrl}'`);
+  .replace("'./pocket-change.js'",`'${currencyUrl}'`)
+  .replace("'./legacy-music.js'",`'${legacyUrl}'`);
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const actorSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
@@ -122,6 +125,30 @@ test('a late joiner receives the host’s unsaved wall and values',async()=>{
   await guest.sync.start();guest.sync.activate();await settle();
   assert.deepEqual(guest.walls,[['west',image]]);
   assert.deepEqual(guest.values,[['underpassBoomboxTrack','mute']]);
+});
+
+test('legacy music unlocks, selections and discoveries are removed from shared state',async()=>{
+  const retired={id:'music:wrong-side-da-tracks',label:'Old track',opinion:'Old discovery'};
+  const keep={id:'other',label:'Other',opinion:'Keep'};
+  const room=fakeRoom({walls:{},values:{
+    underpassWrongSideTrack:'true',underpassBoomboxTrack:'artifacts',
+    underpassAlienMemory:JSON.stringify({familiarity:22,learned:[retired,keep]}),
+    underpassDiary:JSON.stringify([{time:'1',text:'New Track Discovered — Artifacts - Wrong Side of da Tracks (cassette-tape).'},
+      {time:'2',text:'A different memory'}]),otherFeature:'keep'
+  }});
+  const host=peer(room,'host',100),guest=peer(room,'guest',200);
+  const initial=await host.sync.start();host.sync.activate();
+  assert.equal(initial.values.underpassBoomboxTrack,'playlist');
+  assert.deepEqual(JSON.parse(initial.values.underpassAlienMemory).learned,[keep]);
+  assert.deepEqual(JSON.parse(initial.values.underpassDiary),[{time:'2',text:'A different memory'}]);
+  await guest.sync.start();guest.sync.activate();await settle();
+  guest.sync.setValue('underpassBoomboxTrack','artifacts');await settle();
+  assert.equal(host.values.filter(([name])=>name==='underpassBoomboxTrack').at(-1)[1],'playlist');
+  room.runSaves();await settle();
+  const saved=room.writes.at(-1).values;
+  assert.equal(saved.underpassWrongSideTrack,undefined);
+  assert.equal(saved.underpassBoomboxTrack,'playlist');
+  assert.equal(saved.otherFeature,'keep');
 });
 
 test('host serializes guest spray purchases and synchronizes money, paint and glow',async()=>{

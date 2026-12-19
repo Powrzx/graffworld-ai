@@ -1,4 +1,5 @@
 import { validCurrencyState } from './pocket-change.js';
+import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
 
 const url='https://wuwttkylumdnzghejnps.supabase.co';
 const key='sb_publishable_TmBdedkb_5UA-7Nz4kgc6Q_mMN7waHC';
@@ -171,8 +172,9 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(!allowedValues.has(payload.name)||!validValue(payload.name,payload.value)){
         report(new Error('Invalid shared value'));return;
       }
-      applyValue(payload.name,payload.value,true);
-      if(isHost()&&payload.sender!==id)publish('value',{sender:id,name:payload.name,value:payload.value});
+      const value=migrateRetiredMusicValue(payload.name,payload.value);
+      applyValue(payload.name,value,true);
+      if(isHost()&&payload.sender!==id)publish('value',{sender:id,name:payload.name,value});
     }
     else if(event==='pose'){
       if(payload.sender===hostId){
@@ -261,6 +263,8 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       state={...data.data,walls:{...walls},values:{...values}};
       for(const [name,value] of Object.entries(values)){
         if(allowedValues.has(name)&&!validValue(name,value))throw new Error(`Invalid saved shared value: ${name}`);
+        if(isRetiredMusicKey(name))delete state.values[name];
+        else if(allowedValues.has(name))state.values[name]=migrateRetiredMusicValue(name,value);
       }
       for(const [side,image] of Object.entries(walls)){
         if(allowedWalls.has(side)&&(typeof image!=='string'||!image.startsWith('data:image/webp;')||image.length>maxImageLength)){
@@ -289,6 +293,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     if(!connected||!allowedValues.has(name))return;
     if((name==='underpassNeeds'||name==='underpassAlienMemory'||name==='underpassShopState')&&!isHost())return;
     if(!validValue(name,value)){report(new Error(`Invalid shared value: ${name}`));return}
+    value=migrateRetiredMusicValue(name,value);
     if(name==='underpassGuestbook'&&isGuest()){
       const entries=JSON.parse(value);
       if(!entries.length){report(new Error('Cannot submit an empty guestbook entry'));return}

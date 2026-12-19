@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 from urllib.request import Request, urlopen
 
 import server
@@ -125,6 +125,12 @@ class TracksEndpointTests(unittest.TestCase):
                          "assets/audio/tracks.json", "assets/ufo_badge.ico", "assets/ufo_badge.png",
                          "assets/speed_dial_banner.png"):
                 with urlopen(Request(urljoin(page_url, path), method="HEAD")) as response:
+                    self.assertEqual(response.status, 200)
+            with urlopen(urljoin(page_url, "assets/audio/tracks.json")) as response:
+                tracks = json.load(response)["tracks"]
+            self.assertTrue(tracks)
+            for name in tracks:
+                with urlopen(Request(urljoin(page_url, "assets/audio/" + quote(name)), method="HEAD")) as response:
                     self.assertEqual(response.status, 200)
             with urlopen(urljoin(page_url, "assets/ufo_badge.png")) as response:
                 header = response.read(24)

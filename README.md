@@ -44,9 +44,12 @@ Commit `index.html`, `src/`, `.nojekyll`, `vendor/`, the required `assets/`, and
 ensure you have permission to distribute them. Raw Blender sources, local
 saves, backups and generated LAN links are excluded by `.gitignore`.
 
-MP3 files are ignored and remain local; the published track manifest is empty,
-so the boombox safely shows an empty crate. The local Python server scans MP3s
-in the audio folder automatically on refresh. `python server.py --export-tracks`
+The six approved MP3s in the audio manifest are available to hosted and local
+players; other MP3s remain ignored by Git. The local Python server scans MP3s
+in the audio folder automatically on refresh. Play All loops the available
+tracks, and the track menu can cycle forwards or backwards. Older saves and
+world links still load after the retired collectible is removed.
+`python server.py --export-tracks`
 lists every local MP3, including ignored files: do not commit its output unless
 the corresponding audio is actually included and you have distribution rights.
 

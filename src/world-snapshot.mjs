@@ -1,3 +1,5 @@
+import { migrateRetiredMusicValue } from './legacy-music.js';
+
 const beaconIds=['billboard-ladder','embankment-ridge','bossman-back','flats-dark-corner','ufo-crater'];
 
 async function transformSnapshot(bytes,compress,limit){
@@ -21,14 +23,14 @@ function validateWorldSnapshot(data){
   if(!data||typeof data!=='object'||data.v!==1||
     !Array.isArray(data.s)||data.s.length!==5||!data.s.every(value=>bounded(value,100))||
     !Array.isArray(data.i)||data.i.length!==2||typeof data.i[0]!=='string'||!data.i[0].trim()||data.i[0].length>24||typeof data.i[1]!=='boolean'||
-    typeof data.t!=='boolean'||!Array.isArray(data.b)||data.b.length>5||
+    !Array.isArray(data.b)||data.b.length>5||
     !data.b.every(id=>beaconIds.includes(id))||new Set(data.b).size!==data.b.length||
     !Number.isSafeInteger(data.p)||!bounded(data.p,1000000000)||!bounded(data.x,1000000000)||!bounded(data.f,100)||
     !(data.d===null||(data.d&&typeof data.d==='object'&&typeof data.d.time==='string'&&data.d.time.length<=50&&
       typeof data.d.text==='string'&&data.d.text.length<=2048))){
     throw new Error('Invalid world snapshot');
   }
-  return data;
+  return {v:data.v,s:data.s,i:data.i,b:data.b,d:data.d,p:data.p,x:data.x,f:data.f};
 }
 
 export async function encodeWorldSnapshot(data){
@@ -64,9 +66,8 @@ export function temporaryWorldStorage(snapshot){
   storage.setItem('underpassAlienIdentity',JSON.stringify({displayName:snapshot.i[0],trueNameDiscovered:snapshot.i[1]}));
   storage.setItem('underpassAlienMemory',JSON.stringify({familiarity:snapshot.f,learned:[],
     fragments:snapshot.i[1]?['blip-identity']:[],milestones:[]}));
-  storage.setItem('underpassWrongSideTrack',String(snapshot.t));
   storage.setItem('underpassAlienBeacons',JSON.stringify({found:snapshot.b}));
-  storage.setItem('underpassDiary',JSON.stringify(snapshot.d?[snapshot.d]:[]));
+  storage.setItem('underpassDiary',migrateRetiredMusicValue('underpassDiary',JSON.stringify(snapshot.d?[snapshot.d]:[])));
   storage.setItem('underpassShopState',JSON.stringify({pence:snapshot.p}));
   return storage;
 }

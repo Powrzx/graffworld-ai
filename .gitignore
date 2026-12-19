@@ -10,8 +10,14 @@
 
 # Unused model, too large for Cloudflare Pages
 /assets/models/shop.glb
-# Local-only music; do not publish without distribution rights
+# Keep other music local unless distribution is authorized
 *.[mM][pP]3
+!/assets/audio/catchy-garage.mp3
+!/assets/audio/club-garage.mp3
+!/assets/audio/groove-boom-bap.mp3
+!/assets/audio/jazzy-boom-bap.mp3
+!/assets/audio/soft-garage.mp3
+!/assets/audio/soulful-boom-bap.mp3
 
 # Blender sources and backups
 /source_blender/

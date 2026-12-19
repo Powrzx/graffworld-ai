@@ -395,7 +395,8 @@
         <button class="track-menu-item" type="button" data-track="playlist"><span>Play All (Auto-Loop Crate)</span><span class="track-dot">●</span></button>
         <button class="track-menu-item" type="button" data-track="garage"><span>1. N'n'G – Right Before My Eyes (UK Garage)</span><span class="track-dot">●</span></button>
         <button class="track-menu-item" type="button" data-track="sterling"><span>2. Silva Bumpa x Kepler – Test Us</span><span class="track-dot">●</span></button>
-        <button class="track-menu-item" type="button" data-track="artifacts"><span>3. Artifacts – Wrong Side of da Tracks (90s Hip-Hop)</span><span class="track-dot">●</span></button>
+        <button class="track-menu-item" type="button" data-step="-1">Previous track</button>
+        <button class="track-menu-item" type="button" data-step="1">Next track</button>
         <button class="track-menu-item" type="button" data-track="mute"><span>Mute Boombox</span><span class="track-dot">●</span></button>
       </div>
     </div>
@@ -563,7 +564,7 @@
     </section>
     <section class="offering panel" aria-label="Leave a little something">
       <div class="panel-head"><span class="panel-title">Leave a Little Something</span></div>
-      <div class="offering-row"><input id="offeringInput" type="text" maxlength="48" placeholder="Chicken box, cone, cassette..." aria-label="Offering to leave"><button id="leaveOffering" type="button">LEAVE</button></div>
+      <div class="offering-row"><input id="offeringInput" type="text" maxlength="48" placeholder="Chicken box, cone, drink..." aria-label="Offering to leave"><button id="leaveOffering" type="button">LEAVE</button></div>
       <form class="guestbook-form" id="guestbookForm">
         <input id="visitorName" type="text" maxlength="24" placeholder="Visitor name" aria-label="Visitor name" required>
         <div class="offering-row"><input id="guestbookMessage" type="text" maxlength="100" placeholder="Leave a message on the noticeboard..." aria-label="Guestbook message" required><button type="submit">POST</button></div>
@@ -671,6 +672,7 @@
     import { GLTFLoader } from './vendor/GLTFLoader.js';
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
+    import { isRetiredMusicKey,migrateRetiredMusicValue } from './src/legacy-music.js';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti } from './src/blip-graffiti-studio.js';
     import { sprayCanItems,readSpraySupply,buySprayCan,bestAffordableSprayCan,consumeSprayStroke } from './src/spray-supply.js';
     import { MAX_CURRENCY_PICKUPS,rollCurrency,currencyIntervalMs,formatCurrencyPickup,
@@ -775,7 +777,7 @@
         const base=location.protocol==='file:'?networkInfo.phoneUrl:location.href;
         if(!base)throw new Error('A hosted or LAN URL is required');
         const snapshot={v:1,s:[needs.energy,needs.fullness,needs.wonder,needs.joy,needs.calm],
-          i:[alienIdentity.displayName,alienIdentity.trueNameDiscovered],t:wrongSideUnlocked,
+          i:[alienIdentity.displayName,alienIdentity.trueNameDiscovered],
           b:[...new Set(foundBeacons)],d:savedLogs.length?savedLogs[savedLogs.length-1]:null,
           p:pocketChangePence,x:graffitiSkillXp,f:alienMemory.familiarity};
         const url=new URL(base);url.hash=`world=${await encodeWorldSnapshot(snapshot)}`;
@@ -801,7 +803,7 @@
       const snapshot={};
       for(let i=0;i<worldStore.length;i++){
         const key=worldStore.key(i);
-        if(key!==null&&!isLegacyGraffitiKey(key)&&key!=='underpassGeminiKey')snapshot[key]=worldStore.getItem(key);
+        if(key!==null&&!isLegacyGraffitiKey(key)&&!isRetiredMusicKey(key)&&key!=='underpassGeminiKey')snapshot[key]=worldStore.getItem(key);
       }
       let polaroids=[];
       try{
@@ -856,7 +858,10 @@
           const data=result.data;
           const snapshot=data.localStorage&&typeof data.localStorage==='object'?data.localStorage:{};
           for(const [key,value] of Object.entries(snapshot)){
-            if(typeof value==='string'&&!isLegacyGraffitiKey(key)&&key!=='underpassGeminiKey')worldStore.setItem(key,value);
+            if(typeof value==='string'&&!isLegacyGraffitiKey(key)&&!isRetiredMusicKey(key)&&key!=='underpassGeminiKey'){
+              try{worldStore.setItem(key,migrateRetiredMusicValue(key,value))}
+              catch(error){console.warn(`Legacy save value could not be migrated: ${key}`,error);worldStore.setItem(key,value)}
+            }
           }
           const savedArt=data.graffiti&&typeof data.graffiti==='object'?data.graffiti:{};
           for(const side of graffitiImageSides){
@@ -1473,12 +1478,10 @@
     }
     function recordWallGraffitiXp(side){
       if(side!=='east'&&side!=='west')return;
-      const previous=graffitiSkillLevel();
       const dreamMultiplier=isDreamInspired()?1.5:1;
       const snackMultiplier=clock.elapsedTime<snackBuffs.spicyUntil?2:1;
-      graffitiSkillXp+=((boomboxTrack==='artifacts'||boomboxTrack==='garage')&&boomboxPlaying?1.5:1)*dreamMultiplier*snackMultiplier;
+      graffitiSkillXp+=(boomboxTrack==='garage'&&boomboxPlaying?1.5:1)*dreamMultiplier*snackMultiplier;
       saveGraffitiSkill();
-      if(previous==='TOY'&&graffitiSkillLevel()==='BOMBER')unlockWrongSideTrack('graffiti-bomber');
     }
     try{
       const saved=JSON.parse(worldStore.getItem('underpassBillboard')||'{}')||{};
@@ -3706,7 +3709,7 @@
         inspiration:personality.lastResearch&&!personality.lastResearch.inspired?inspiration:null,
         elapsed:0,nextStroke:0,paintSavedAt:0,duration:Math.max(9,piece.strokes.length*.09)/
           (blipSpraySupply.tier==='pro'?1.35:1)/
-          (((boomboxTrack==='artifacts'||boomboxTrack==='garage')&&boomboxPlaying)?1.5:1)
+          ((boomboxTrack==='garage'&&boomboxPlaying)?1.5:1)
       };
       alienSprayCanMaterial.color.set(activeAlienGraffiti.accent);
       alienSprayCanMaterial.emissive.set(activeAlienGraffiti.accent);
@@ -4209,38 +4212,6 @@
         opinion:'A little Earth mystery worth looking at again.',mood:'curious',creativity:2});
       const comfySpot=comfySpots.find(spot=>spot.discoveryId===id);
       if(comfySpot)adoptComfySpot(comfySpot.id);
-      return true;
-    }
-    let wrongSideUnlocked=false;
-    try{wrongSideUnlocked=worldStore.getItem('underpassWrongSideTrack')==='true'}
-    catch(error){console.warn('Music discovery could not be read:',error)}
-    if(wrongSideUnlocked&&!hasDiscovery('music:wrong-side-da-tracks')){
-      alienMemory.learned.push({
-        id:'music:wrong-side-da-tracks',
-        label:'Artifacts - Wrong Side of da Tracks',
-        opinion:'A 1994 graffiti anthem with pure boom-bap fuel.',
-        at:Date.now()
-      });
-      saveAlienMemory();renderAlienMemory();
-    }
-    function unlockWrongSideTrack(source='discovery'){
-      if(wrongSideUnlocked)return false;
-      wrongSideUnlocked=true;
-      try{worldStore.setItem('underpassWrongSideTrack','true')}
-      catch(error){console.warn('Music discovery could not be saved:',error)}
-      recordDiscovery(
-        'music:wrong-side-da-tracks',
-        'Artifacts - Wrong Side of da Tracks',
-        'A 1994 graffiti anthem with pure boom-bap fuel.',
-        18
-      );
-      needs.joy=100;needs.wonder=100;renderNeeds();saveNeeds();
-      thoughtBubble.textContent='Yo... this Earth frequency is pure graffiti fuel! Binx, Chip, listen to this bassline!';
-      thoughtBubble.style.display='block';
-      log(`New Track Discovered — Artifacts - Wrong Side of da Tracks (${source}).`);
-      showToast('NEW TRACK DISCOVERED: Artifacts - Wrong Side of da Tracks');
-      updateTrackSwitcher();
-      void postFileSave();
       return true;
     }
     function unlockCompanionMemory(){
@@ -6624,10 +6595,6 @@
         makeMesh(new THREE.CylinderGeometry(.135,.135,.055,8),'#d7cba7',0,.46,0);
         makeMesh(new THREE.CylinderGeometry(.045,.045,.055,6),'#e46f58',0,.515,0);
         makeMesh(new THREE.BoxGeometry(.13,.11,.015),'#e8d9af',0,.22,.131);
-      }else if(/cassette|tape/.test(normalized)){
-        makeMesh(new THREE.BoxGeometry(.48,.31,.11),'#27313a',0,.16,0);
-        makeMesh(new THREE.BoxGeometry(.3,.1,.018),'#dfbd74',0,.18,.065);
-        for(const x of [-.105,.105])makeMesh(new THREE.CylinderGeometry(.065,.065,.025,10),'#c9d3ca',x,.16,.078,Math.PI/2);
       }else if(/chicken|box|kebab/.test(normalized)){
         makeMesh(new THREE.BoxGeometry(.62,.2,.44),'#bb5234',0,.1,0);
         makeMesh(new THREE.BoxGeometry(.64,.035,.46),'#e2a04b',0,.215,0);
@@ -6737,44 +6704,6 @@
         }
       }
     }
-    let cassetteTapeProp=null,cassetteTapeGroundY=0,cassetteTapeNextSpawnAt=18;
-    function spawnCassetteTape(time){
-      if(cassetteTapeProp||wrongSideUnlocked)return;
-      const candidates=[
-        {x:0,z:10},{x:2.2,z:9.2},{x:-2.2,z:9.2},
-        {x:targetAnchors.billboard.position.x,z:targetAnchors.billboard.position.z}
-      ];
-      for(const candidate of candidates){
-        const groundY=findWalkableGround(candidate.x,candidate.z,5.5,2,.55);
-        if(groundY===null||!isOpenGroundSpot(candidate.x,candidate.z,groundY))continue;
-        const prop=createOfferingProp('Cassette Tape');
-        prop.traverse(object=>{
-          if(object.isMesh&&object.material){
-            object.material.emissive?.set('#b58b35');
-            object.material.emissiveIntensity=.32;
-          }
-        });
-        prop.position.set(candidate.x,groundY+.01,candidate.z);prop.rotation.y=Math.random()*Math.PI*2;
-        world.add(prop);prop.updateMatrixWorld(true);
-        cassetteTapeProp=prop;cassetteTapeGroundY=groundY;cassetteTapeNextSpawnAt=time+45;
-        return;
-      }
-      cassetteTapeNextSpawnAt=time+12;
-    }
-    function updateCassetteTape(time){
-      if(wrongSideUnlocked){
-        if(cassetteTapeProp){world.remove(cassetteTapeProp);cassetteTapeProp=null}
-        return;
-      }
-      if(!cassetteTapeProp&&time>=cassetteTapeNextSpawnAt)spawnCassetteTape(time);
-      if(!cassetteTapeProp)return;
-      cassetteTapeProp.rotation.y=time*.45;
-      cassetteTapeProp.position.y=cassetteTapeGroundY+.01+Math.sin(time*2.4)*.025;
-      if(Math.hypot(cassetteTapeProp.position.x-character.position.x,cassetteTapeProp.position.z-character.position.z)<1.15){
-        world.remove(cassetteTapeProp);cassetteTapeProp=null;
-        unlockWrongSideTrack('cassette-tape');
-      }
-    }
     function leaveOffering(){
       const input=document.querySelector('#offeringInput'),label=input.value.trim();
       if(!label){showToast('Add a name for your little something.');input.focus();return}
@@ -6782,7 +6711,6 @@
       input.value='';
       log(`Left a little something nearby: ${label}.`);
       showToast(`OFFERING LEFT · ${label}`);
-      if(/cassette|tape/.test(label.toLowerCase()))unlockWrongSideTrack('cassette-offering');
       if(isFoodOffering(label))startChipFoodRush(offering);
     }
     document.querySelector('#leaveOffering')?.addEventListener('click',leaveOffering);
@@ -8214,17 +8142,15 @@
     let boomboxTrack='playlist',playlistIndex=0;
     let garageAudio=null,garageMediaSource=null,garageFallback=false;
     let sterlingAudio=null,sterlingMediaSource=null,sterlingFallback=false;
-    let artifactsAudio=null,artifactsMediaSource=null,artifactsFallback=false;
     const builtInTracks=[
       {id:'garage',filename:"N'n'G - Right Before My Eyes - The Remix feat. MC Neat (UK Garage).mp3",label:"N'n'G – Right Before My Eyes (UK Garage)",short:"N'n'G"},
-      {id:'sterling',filename:'Silva Bumpa X Kepler - Test Us (Sterling).mp3',label:'Silva Bumpa x Kepler – Test Us',short:'SILVA BUMPA X KEPLER'},
-      {id:'artifacts',filename:'Wrong Side of da Tracks.mp3',label:'Artifacts – Wrong Side of da Tracks (90s Hip-Hop)',short:'ARTIFACTS'}
+      {id:'sterling',filename:'Silva Bumpa X Kepler - Test Us (Sterling).mp3',label:'Silva Bumpa x Kepler – Test Us',short:'SILVA BUMPA X KEPLER'}
     ];
     let crateTracks=[],crateScanPending=true;
     const extraTrackAudio=new Map();
     try{
       const savedTrack=worldStore.getItem('underpassBoomboxTrack');
-      if(['playlist','garage','sterling','artifacts','mute'].includes(savedTrack)||savedTrack?.startsWith('file:'))boomboxTrack=savedTrack;
+      if(['playlist','garage','sterling','mute'].includes(savedTrack)||savedTrack?.startsWith('file:'))boomboxTrack=savedTrack;
     }catch(error){console.warn('Boombox track preference could not be read:',error)}
     const weather=document.querySelector('#weatherSelect');
     let earthResearch=[];let researchNextAt=0;
@@ -8346,6 +8272,10 @@
       crateTracks.forEach((track,index)=>{
         addItem(track.id,`${index+1}. ${track.label}`);
       });
+      for(const [step,label] of [[-1,'Previous track'],[1,'Next track']]){
+        const item=document.createElement('button');item.type='button';item.className='track-menu-item';
+        item.dataset.step=String(step);item.textContent=label;item.disabled=playableCrateTracks().length===0;menu.append(item);
+      }
       addItem('mute','Mute Boombox');
     }
     async function loadAudioCrate(){
@@ -8404,22 +8334,6 @@
     function saveBoomboxTrack(){
       try{worldStore.setItem('underpassBoomboxTrack',boomboxTrack)}
       catch(error){console.warn('Boombox track preference could not be saved:',error)}
-    }
-    async function startArtifactsAudio(){
-      if(!artifactsAudio){
-        artifactsAudio=new Audio(`./assets/audio/${encodeURIComponent(crateTracks.find(track=>track.id==='artifacts').filename)}`);
-        artifactsAudio.loop=boomboxTrack!=='playlist';artifactsAudio.preload='auto';
-        bindTrackEnded(artifactsAudio);
-        artifactsAudio.addEventListener('error',()=>{
-          artifactsFallback=true;artifactsAudio.pause();showToast('MP3 unavailable · using boom-bap fallback');
-        });
-      }
-      if(!artifactsMediaSource&&audioNodes){
-        artifactsMediaSource=audioContext.createMediaElementSource(artifactsAudio);
-        artifactsMediaSource.connect(audioNodes.boomboxGain);
-      }
-      try{await artifactsAudio.play();artifactsFallback=false}
-      catch(error){artifactsFallback=true;showToast('MP3 unavailable · using boom-bap fallback')}
     }
     async function startGarageAudio(){
       if(!garageAudio){
@@ -8481,8 +8395,20 @@
         :boomboxTrack==='mute'?'BOOMBOX · MUTE'
           :`TRACK · ${crateTracks.find(item=>item.id===boomboxTrack).label}`);
     }
+    function cycleBoomboxTrack(step){
+      const tracks=playableCrateTracks();
+      if(!tracks.length)return;
+      const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
+      const current=tracks.findIndex(track=>track.id===selected);
+      const index=(current<0?(step>0?-1:0):current)+step;
+      const next=(index+tracks.length)%tracks.length;
+      if(boomboxTrack!=='playlist'){setBoomboxTrack(tracks[next].id);return}
+      playlistIndex=next;
+      if(!soundOn||!audioContext)startSound();
+      else{boomboxPlaying=true;void playSelectedBoomboxTrack()}
+      updateBoomboxIndicator();updateTrackSwitcher();
+    }
     function pauseAllTrackAudio(){
-      if(artifactsAudio)artifactsAudio.pause();
       if(garageAudio)garageAudio.pause();
       if(sterlingAudio)sterlingAudio.pause();
       for(const audio of extraTrackAudio.values())audio.pause();
@@ -8525,10 +8451,9 @@
         showToast('NO PLAYABLE MP3 TRACKS IN THE CRATE');
         return;
       }
-      const audio=selected==='artifacts'?artifactsAudio:selected==='sterling'?sterlingAudio:garageAudio;
-      if(audio&&['artifacts','sterling','garage'].includes(selected))audio.loop=boomboxTrack!=='playlist';
-      if(selected==='artifacts')await startArtifactsAudio();
-      else if(selected==='sterling')await startSterlingAudio();
+      const audio=selected==='sterling'?sterlingAudio:garageAudio;
+      if(audio&&['sterling','garage'].includes(selected))audio.loop=boomboxTrack!=='playlist';
+      if(selected==='sterling')await startSterlingAudio();
       else if(selected==='garage')await startGarageAudio();
       else await startExtraTrackAudio(track);
       updateTrackSwitcher();
@@ -8554,6 +8479,13 @@
       document.querySelector('#trackSwitcher')?.setAttribute('aria-expanded',String(menu?.classList.contains('open')));
     });
     document.querySelector('#trackMenuList').addEventListener('click',event=>{
+      const step=event.target.closest('button[data-step]');
+      if(step&&!step.disabled){
+        cycleBoomboxTrack(Number(step.dataset.step));
+        document.querySelector('#trackMenu')?.classList.remove('open');
+        document.querySelector('#trackSwitcher')?.setAttribute('aria-expanded','false');
+        return;
+      }
       const item=event.target.closest('button[data-track]');
       if(!item||item.disabled)return;
       setBoomboxTrack(item.dataset.track);
@@ -8743,8 +8675,7 @@
       if(boomboxTrack==='sterling')sterlingReaction();
       if(!beatTimer){let beat=0;beatTimer=setInterval(()=>{
         const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
-        const fallback=selected==='artifacts'?artifactsFallback:
-          selected==='garage'?garageFallback:selected==='sterling'?sterlingFallback:false;
+        const fallback=selected==='garage'?garageFallback:selected==='sterling'?sterlingFallback:false;
         if(!soundOn||!boomboxPlaying||!fallback)return;
         const now=audioContext.currentTime,osc=audioContext.createOscillator(),gain=audioContext.createGain();
         osc.type='sine';osc.frequency.setValueAtTime(92,now);osc.frequency.exponentialRampToValueAtTime(beat%4===0?42:55,now+.13);
@@ -9349,13 +9280,12 @@
         audioContext?.state==='running'&&Math.hypot(character.position.x-boombox.position.x,character.position.z-boombox.position.z)<18){
         const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
         const track=playableCrateTracks().find(item=>item.id===selected);
-        const audio=selected==='artifacts'?artifactsAudio:selected==='sterling'?sterlingAudio:
+        const audio=selected==='sterling'?sterlingAudio:
           selected==='garage'?garageAudio:extraTrackAudio.get(selected);
         if(track&&audio&&!audio.paused&&!audio.ended&&audio.readyState>=2){
           personalityListeningTrack=personalityText(`music:${selected}`,180);
           const impression=selected==='garage'?'Those skipping garage rhythms make my antennae bounce.':
-            selected==='sterling'?'That bassline makes the estate feel alive.':
-              selected==='artifacts'?'That beat makes me want to paint.':'That rhythm is worth listening to again.';
+            selected==='sterling'?'That bassline makes the estate feel alive.':'That rhythm is worth listening to again.';
           observePersonality({id:personalityListeningTrack,category:'music',label:track.label,
             opinion:impression,mood:'playful',creativity:2});
           if(freshPlayback||previousTrack!==personalityListeningTrack)noteBlipRequestEvent({type:'music',trackId:selected});
@@ -9739,9 +9669,7 @@
                 ?"The little parcel smells like a very brave Earth meal."
                 :/cone/.test(label)
                   ?"A bright orange marker for a road that isn't here. Curious."
-                  :/cassette|tape/.test(label)
-                    ?"A tiny recording. I wonder if the rain is on the other side."
-                    :/drink|can|slush|vimto|energy/.test(label)
+                  :/drink|can|slush|vimto|energy/.test(label)
                       ?"This container promises a fizz. I shall remember the shape."
                       :"A thoughtful little object. It feels nice to be remembered.";
               thoughtBubble.textContent=reaction;thoughtBubble.style.display='block';
@@ -9921,7 +9849,6 @@
       }
       updateEatingTreatPiles(time);
       updateCoins(time,!worldSync||worldSync.isHost());
-      updateCassetteTape(time);
       if(!syncGuest&&performance.now()<identityThoughtUntil&&thoughtBubble.textContent!==blipIdentityThought){
         thoughtBubble.textContent=blipIdentityThought;
       }

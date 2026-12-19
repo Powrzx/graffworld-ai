@@ -7,9 +7,12 @@ const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const start=source.indexOf('    async function buildFileSavePayload()');
 const end=source.indexOf('    function updateFileSaveStatus()',start);
 assert.ok(start>=0&&end>start);
+const legacySource=readFileSync(new URL('../src/legacy-music.js',import.meta.url));
+const {isRetiredMusicKey,migrateRetiredMusicValue}=
+  await import(`data:text/javascript;base64,${legacySource.toString('base64')}`);
 
 function harness(hostname,loadData){
-  const context={hostname,loadData,requests:[]};
+  const context={hostname,loadData,requests:[],isRetiredMusicKey,migrateRetiredMusicValue};
   runInNewContext(`
     const graffitiSides=['east','west','billboard','skate','halfpipe','funbox'];
     const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>\`glow-\${side}\`)];
@@ -84,6 +87,22 @@ test('server restores and saves guestbook, settings, graffiti and skill from mem
   assert.equal(sent.localStorage.underpassBatterySaver,'true');
   assert.equal(sent.localStorage.underpassShopState,data.localStorage.underpassShopState);
   assert.equal(Object.keys(sent.localStorage).some(key=>key.startsWith('underpassGraffiti')),false);
+});
+
+test('local legacy music state is removed while other saved data survives',async()=>{
+  const saved={underpassWrongSideTrack:'true',underpassBoomboxTrack:'artifacts',
+    underpassAlienMemory:JSON.stringify({learned:[{id:'music:wrong-side-da-tracks'},{id:'keep'}]}),
+    underpassGuestbook:'[{"message":"keep"}]'};
+  const {api,requests}=harness('localhost',{localStorage:saved});
+  await api.initializeFileSave();
+  assert.equal(api.worldStore.getItem('underpassWrongSideTrack'),null);
+  assert.equal(api.worldStore.getItem('underpassBoomboxTrack'),'playlist');
+  assert.equal(api.worldStore.getItem('underpassGuestbook'),saved.underpassGuestbook);
+  assert.deepEqual(JSON.parse(api.worldStore.getItem('underpassAlienMemory')).learned,[{id:'keep'}]);
+  await api.postFileSave();
+  const sent=JSON.parse(requests.find(request=>request.url.endsWith('save')).body);
+  assert.equal(sent.localStorage.underpassWrongSideTrack,undefined);
+  assert.equal(sent.localStorage.underpassBoomboxTrack,'playlist');
 });
 
 test('scrapbook is saved once and restored from the polaroid list',async()=>{

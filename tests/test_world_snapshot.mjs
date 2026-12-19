@@ -4,7 +4,7 @@ import { deflateSync } from 'node:zlib';
 import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from '../src/world-snapshot.mjs';
 
 const snapshot={
-  v:1,s:[11.5,22.3,33.4,44.5,55.6],i:['Étoile 🛸',true],t:true,
+  v:1,s:[11.5,22.3,33.4,44.5,55.6],i:['Étoile 🛸',true],
   b:['billboard-ladder','ufo-crater'],d:{time:'8:42 PM',text:'Tea & stars ☕'},
   p:235,x:4.5,f:30
 };
@@ -14,8 +14,11 @@ test('compressed links round-trip all snapshot fields and Unicode',async()=>{
   assert.match(encoded,/^[A-Za-z0-9_-]+$/);
   assert.ok(encoded.length<300);
   assert.deepEqual(await decodeWorldSnapshot(encoded),snapshot);
-  assert.deepEqual(await decodeWorldSnapshot(await encodeWorldSnapshot({...snapshot,t:false,b:[],d:null})),
-    {...snapshot,t:false,b:[],d:null});
+  assert.deepEqual(await decodeWorldSnapshot(await encodeWorldSnapshot({...snapshot,b:[],d:null})),
+    {...snapshot,b:[],d:null});
+  const legacy=deflateSync(Buffer.from(JSON.stringify({...snapshot,t:true}))).toString('base64url');
+  assert.deepEqual(await decodeWorldSnapshot(legacy),snapshot);
+  assert.deepEqual(await decodeWorldSnapshot(await encodeWorldSnapshot({...snapshot,t:true})),snapshot);
 });
 
 test('invalid, oversized and malicious snapshots are rejected',async()=>{
@@ -32,7 +35,9 @@ test('temporary snapshot storage is isolated and seeds saved fields',()=>{
     {energy:11.5,fullness:22.3,wonder:33.4,joy:44.5,calm:55.6});
   assert.deepEqual(JSON.parse(shared.getItem('underpassDiary')),[snapshot.d]);
   assert.deepEqual(JSON.parse(shared.getItem('underpassAlienBeacons')).found,snapshot.b);
-  assert.equal(shared.getItem('underpassWrongSideTrack'),'true');
+  assert.equal(shared.getItem('underpassWrongSideTrack'),null);
+  const retired=temporaryWorldStorage({...snapshot,d:{time:'8:42 PM',text:'New Track Discovered — Artifacts - Wrong Side of da Tracks (cassette-tape).'}});
+  assert.deepEqual(JSON.parse(retired.getItem('underpassDiary')),[]);
   shared.setItem('underpassNeeds','changed');
   shared.removeItem('underpassDiary');
   assert.notEqual(other.getItem('underpassNeeds'),'changed');
