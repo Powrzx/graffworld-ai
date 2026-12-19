@@ -27,7 +27,7 @@ using `git rm --cached -- assets/models/shop.glb`; existing commits may still
 contain it. GitHub Pages does not have Cloudflare's 25 MiB asset limit.
 
 Commit `index.html`, `world-environment.js`, `poi-interactions.js`, `characters-ai.js`,
-`ui-hud.js`, `stylized-trees.js`, `blip-graffiti-studio.js`, `world-snapshot.mjs`, `.nojekyll`, `vendor/`, the required `assets/`, and
+`ui-hud.js`, `stylized-trees.js`, `estate-pigeons.js`, `blip-graffiti-studio.js`, `world-snapshot.mjs`, `.nojekyll`, `vendor/`, the required `assets/`, and
 `assets/audio/tracks.json`. Before publishing any music or other assets,
 ensure you have permission to distribute them. Raw Blender sources, local
 saves, backups and generated LAN links are excluded by `.gitignore`.
@@ -90,6 +90,10 @@ In Walk Around, face a ladder and move forward near its base or top to climb.
 Keep moving forward to climb in the entered direction, move backward to
 reverse, or press Jump to drop off. The billboard gantry provides a guarded
 elevated viewpoint.
+
+Pigeons peck around the chippy and shop during the day and dusk, then roost on
+the billboard and shop roof at night. Nearby characters and the football can
+startle them; their flutter sounds follow the ambient audio controls.
 
 Bossman's counter is on the textured shopfront: click the shop in orbit mode,
 or click while standing near its entrance in Walk Around. Opening the counter

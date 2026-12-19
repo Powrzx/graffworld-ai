@@ -588,6 +588,7 @@
     import { createChippyController,createSkatepark,updateSkateAreaLighting } from './poi-interactions.js';
     import { createMobileWalkControls } from './mobile-walk-controls.js';
     import { createWalkLadders } from './walk-ladders.js';
+    import { createEstatePigeons } from './estate-pigeons.js';
 
     let sharedWorld=null,worldLinkError=null;
     const worldHash=new URLSearchParams(location.hash.slice(1)).getAll('world');
@@ -2720,6 +2721,7 @@
       const isChip=companion.name==='Chip',gait=time*(isChip?12.4:8.6)+companion.gaitPhase;
       const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch'||companion.mode==='chippy-watch';
       const skyWatching=companion.mode==='gravity-leak';
+      const pigeonStalking=companion.mode==='pigeon-stalk',pigeonWatching=companion.mode==='pigeon-watch';
       let hop=moving?Math.pow(Math.max(0,Math.sin(gait)),1.6)*(isChip?.075:.052):0;
       if(companion.mode==='box-hop')hop+=Math.abs(Math.sin(time*12))* .18;
       if(companion.mode==='food-greed')hop+=Math.abs(Math.sin(time*16))* .13;
@@ -2736,9 +2738,10 @@
         !skyWatching&&Math.hypot(companion.actor.position.x-boombox.position.x,companion.actor.position.z-boombox.position.z)<3.5){
         hop+=Math.abs(Math.sin(time*Math.PI*3))* .12;
       }
+      if(pigeonStalking||pigeonWatching)hop=0;
       companion.hopOffset=THREE.MathUtils.damp(companion.hopOffset,Math.max(0,hop),12,dt);
       companion.motion.rotation.x=THREE.MathUtils.damp(companion.motion.rotation.x,
-        skyWatching?-.35:boxNapping?.12:moving?Math.sin(gait)*(isChip?.075:.055):0,9,dt);
+        skyWatching?-.35:pigeonStalking?.22:pigeonWatching?-.24:boxNapping?.12:moving?Math.sin(gait)*(isChip?.075:.055):0,9,dt);
       companion.motion.rotation.z=THREE.MathUtils.damp(companion.motion.rotation.z,
         boxNapping?(isChip?-.2:.2):companion.mode==='zoomies'?Math.sin(gait)*.11:0,8,dt);
       if(companion.name==='Binx'&&companion.mode==='peek'){
@@ -2763,7 +2766,8 @@
           if(pose.kind==='tail')angle=.55+Math.sin(time*1.5+pose.phase)*.08;
           else if(pose.kind==='head')angle=.16;
           else if(pose.kind==='leg')angle=.58;
-        }else if(pose.kind==='tail')angle=Math.sin(time*(isChip?3.4:2.7)+pose.phase)*(isChip?.25:.31);
+        }else if(pigeonStalking&&pose.kind==='leg')angle=.38+Math.sin(gait+pose.phase)*.1;
+        else if(pose.kind==='tail')angle=Math.sin(time*(isChip?3.4:2.7)+pose.phase)*(isChip?.25:.31);
         else if(pose.kind==='head')angle=Math.sin(time*.85+pose.phase)*
           (companion.mode==='wall-watch'||companion.mode==='ufo-curious'?.18:.08);
         else if(moving)angle=wave*.24;
@@ -3052,7 +3056,7 @@
         }
         if(!companion.escortUfo&&companion.name==='Chip'&&!companion.shopRun&&
           !['food-rush','food-greed','startled','peek','cuddle','shop-watch','box-hop','box-nap','snow-shelter',
-            'chippy-approach','chippy-watch'].includes(companion.mode)&&
+            'pigeon-stalk','pigeon-watch','chippy-approach','chippy-watch'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(6,11);
           if(!isSleeping&&Math.random()<.78){
@@ -3061,7 +3065,8 @@
           }
         }else if(!companion.escortUfo&&companion.name==='Binx'&&
           !['startled','peek','cuddle','shy-rest','shy-cuddle','graffiti-watch','pounce','zoomies','tail-bat',
-            'football-chase','football-bat','box-hop','box-nap','ledge-approach','ramp-approach','crate-approach','ledge-watch'].includes(companion.mode)&&
+            'football-chase','football-bat','box-hop','box-nap','ledge-approach','ramp-approach','crate-approach','ledge-watch',
+            'pigeon-stalk','pigeon-watch'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(34,58);
           if(!isSleeping&&Math.random()<.13){
@@ -3086,6 +3091,9 @@
             companion.playTargetKind='snow';companion.specialUntil=time+5;
             setCompanionTarget(companion,target,'pounce');
           }
+        }
+        if(companion.mode==='pigeon-watch'&&time>=companion.specialUntil){
+          setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
         }
         if(!companion.target&&companion.mode==='wander'&&time>=companion.pauseUntil){
           const target=chooseCompanionRoamTarget(companion,time);
@@ -8698,6 +8706,92 @@
       observePersonalityAudio();refreshPersonality();
     }
     setInterval(updatePersonalityEnvironment,15000);
+    let estatePigeons=null,pigeonsInitialized=false,pigeonCuriosityUntil=0,lastPigeonFlutter=-Infinity;
+    const pigeonCuriosityTarget=new THREE.Vector3();
+    function playPigeonFlutter(position,time){
+      if(!soundOn||!audioContext||audioContext.state!=='running'||time-lastPigeonFlutter<.45||
+        camera.position.distanceToSquared(position)>400)return;
+      lastPigeonFlutter=time;
+      const now=audioContext.currentTime;
+      for(const [frequency,duration,volume] of [[420,.22,.012],[1050,.12,.005]]){
+        const oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
+        oscillator.type=frequency===420?'sine':'triangle';oscillator.frequency.setValueAtTime(frequency,now);
+        oscillator.frequency.exponentialRampToValueAtTime(frequency*.68,now+duration);
+        gain.gain.setValueAtTime(volume,now);gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+        oscillator.connect(gain).connect(audioNodes?.masterAmbientGain||audioContext.destination);
+        oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
+        oscillator.start(now);oscillator.stop(now+duration);
+      }
+    }
+    function observePigeons(position,time){
+      pigeonCuriosityTarget.copy(position);pigeonCuriosityUntil=time+3;
+      const observation='The grey pavement birds bob their heads like tiny, feathered traffic wardens.';
+      thoughtBubble.textContent=observation;thoughtBubble.style.display='block';log(observation);
+      if(!earthResearch.some(entry=>entry.source==='pigeon-observation')){
+        earthResearch.push({title:'Grey pavement birds',interpretation:observation,source:'pigeon-observation',
+          time:new Date().toLocaleString(),at:Date.now()});
+        earthResearch=earthResearch.slice(-30);saveEarthResearch();renderEarthResearch();void postFileSave();
+      }
+    }
+    function initializeEstatePigeons(){
+      pigeonsInitialized=true;
+      try{
+        const ladder=walkLadders.walkableLadders.find(entry=>entry.name==='Billboard');
+        if(!chippyVan||!shopCounterReady||!shopFrontMesh||!ladder)throw new Error('Shop, chippy or billboard perches are not ready');
+        const bounds=new THREE.Box3().setFromObject(shopFrontMesh),roofX=bounds.min.x+.5;
+        const roofZ=(bounds.min.z+bounds.max.z)/2;
+        const roofY=findWalkableGround(roofX,roofZ,bounds.max.y,2,.55);
+        if(roofY===null)throw new Error('Shop roof perch could not be located');
+        const shopPerches=[-1,0,1].map(offset=>new THREE.Vector3(roofX,roofY,roofZ+offset));
+        const side=new THREE.Vector3(-ladder.outward.z,0,ladder.outward.x);
+        const billboardPerches=[-1.6,0,1.6].map(offset=>ladder.axis.clone()
+          .addScaledVector(ladder.outward,-2.55).addScaledVector(side,2.52)
+          .addScaledVector(ladder.outward,offset).setY(ladder.topY+.35));
+        const van=chippyVan.group.position;
+        const vanPerches=[-.8,0,.8].map(x=>new THREE.Vector3(van.x+x,van.y+2.34,van.z-.5));
+        const homes=[
+          {name:'the chippy',center:new THREE.Vector3(van.x,van.y,van.z-2.6),perches:vanPerches,roosts:billboardPerches},
+          {name:"Bossman's shop",center:targetAnchors.shop.position.clone(),perches:shopPerches,roosts:shopPerches}
+        ];
+        const flock=createEstatePigeons({THREE,world,homes,findWalkableGround,isOpenGroundSpot,
+          onFlutter:playPigeonFlutter,onBlipObservation:observePigeons});
+        flock.initialize();estatePigeons=flock;
+      }catch(error){
+        console.error('Estate pigeons could not be initialized:',error);
+        showToast('Estate pigeons could not be placed.');
+      }
+    }
+    function updateEstatePigeons(dt,time,isWalking){
+      if(!pigeonsInitialized)initializeEstatePigeons();
+      if(!estatePigeons)return;
+      const available=!isWalking&&!isSleeping&&!isThinking&&!foodComaPending&&!skateRide&&!gravityLeak&&
+        !activeAlienGraffiti&&!activeNeedsGoal&&!getNeedsGoal()&&!offeringQueue.length&&time>=offeringPauseUntil&&
+        (!alienDecisionTarget||alienDecisionTarget.action==='idle_chill');
+      estatePigeons.update(dt,time,{
+        night:document.documentElement.dataset.hudTheme==='night',
+        player:cameraMode==='walk'?camera.position:null,blip:character.position,
+        football:courtyardFootball?.group.position,cats:companions,
+        canStalk:!isSleeping&&!foodComaPending&&!gravityLeak&&weatherMode!=='snow',
+        blipAvailable:available,
+        chooseCatTarget:(cat,position)=>{
+          const dx=cat.actor.position.x-position.x,dz=cat.actor.position.z-position.z,distance=Math.hypot(dx,dz);
+          return distance?companionGroundTarget(cat,position.x+dx/distance*.72,position.z+dz/distance*.72,position.y,false):null;
+        },
+        startStalk:(cat,target)=>{setCompanionTarget(cat,target,'pigeon-stalk');cat.pace=.5},
+        finishStalk:(cat,position,watch,now)=>{
+          if(cat.mode!=='pigeon-stalk')return;
+          setCompanionTarget(cat,null,watch?'pigeon-watch':'wander');
+          if(watch){
+            cat.actor.rotation.y=Math.atan2(position.x-cat.actor.position.x,position.z-cat.actor.position.z);
+            cat.specialUntil=now+3;setCompanionBubble(cat,'?',now,2.5);
+          }else cat.pauseUntil=now+1;
+        }
+      });
+      if(available&&time<pigeonCuriosityUntil){
+        character.rotation.y=Math.atan2(pigeonCuriosityTarget.x-character.position.x,pigeonCuriosityTarget.z-character.position.z);
+        characterMotion.rotation.x=.18+.08*Math.sin(time*8);
+      }else if(!available)pigeonCuriosityUntil=0;
+    }
     const clock=new THREE.Clock(),headProjection=new THREE.Vector3(),routeTarget=new THREE.Vector3();
     if(!sharedWorld)log('The estate is waking up around us.');
     let animationFrameId=null,tabHidden=false,hudInteractionElapsed=0;
@@ -8999,6 +9093,7 @@
         sleepParticleSprites.forEach(particle=>{particle.visible=false});
       }
       updateCompanions(dt,time);
+      updateEstatePigeons(dt,time,isWalking);
       updateEatingTreatPiles(time);
       updateCoins(time);
       updateCassetteTape(time);
