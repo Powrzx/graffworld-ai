@@ -674,7 +674,7 @@
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
-    import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,parseGuestbook } from './src/poi-interactions.js';
+    import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,createGraffShop,parseGuestbook } from './src/poi-interactions.js';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
     import { createFollowCamera } from './src/follow-camera.js';
     import { createWalkLadders } from './src/walk-ladders.js';
@@ -1211,7 +1211,7 @@
       }
       return{name:'texture-image-fallback'};
     });
-    let environmentLoaded=false,alienModelLoaded=false,alienModel=null,navigationReady=false,stylizedTrees=null;
+    let environmentLoaded=false,alienModelLoaded=false,alienModel=null,navigationReady=false,stylizedTrees=null,graffShop=null;
     let gravityLeak=null;
     let entrancePortalObject=null,shelterRoofObject=null;
     const shelterRoofBounds=new THREE.Box3(),tunnelZoneBounds=new THREE.Box3(),moundZoneBounds=new THREE.Box3();
@@ -4979,7 +4979,7 @@
       }
       drawBusBoard(time);
     }
-    const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/graffworld_neighborhood.glb?v=1',import.meta.url).href,{onLoaded:model=>{
+    const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/graffworld_neighborhood.glb?v=2',import.meta.url).href,{onLoaded:model=>{
       suppressEmbeddedUfo(model);
       sceneObjectNames.length=0;
       model.traverse(object=>{if(object.name)sceneObjectNames.push(object.name)});
@@ -5023,8 +5023,6 @@
         shelterRoofBounds.setFromObject(shelterRoofObject);
       }
       configureRainShelter(model);
-      registerCollisionModel(model);
-      registerGroundModel(model);
       for(const name of ['Ground plane | grass at Z zero','Grass bank | left slope','Grass bank | right slope',
         'Grass cap | flat over tunnel roof','Tunnel floor','UFO_Grassland','UFO | scorched dirt berm']){
         const surface=findSceneObject(model,name);
@@ -5034,6 +5032,14 @@
       const grassland=findSceneObject(model,'UFO_Grassland');
       if(!estateGround)throw new Error('Estate ground is missing for player placement');
       configureGroundTextures([estateGround,grassland]);
+      try{
+        graffShop=createGraffShop({THREE,model,world,renderer,groundSurfaces:[estateGround,grassland]});
+        registerCollisionModel(graffShop.collider);
+        const target=graffShop.target;
+        worldZones.register({id:target.id,label:target.label,tags:target.tags,position:()=>target.position,radius:target.radius});
+      }catch(error){console.error('Graff Shop could not be initialized:',error);showToast('GRAFF SHOP COULD NOT BE PLACED')}
+      registerCollisionModel(model);
+      registerGroundModel(model);
       const estateBounds=new THREE.Box3().setFromObject(estateGround);
       playerEstateBounds=estateBounds.clone();
       playerEstateBounds.min.x+=collisionRadius;playerEstateBounds.min.z+=collisionRadius;
@@ -5103,6 +5109,7 @@
           if(/cone|traffic/i.test(offering.label))offering.position=worldDressing.registerCone(offering.group).pivot.position;
         }
         registerWorldDressingInteractions(worldDressing,registerCollisionModel,worldZones);
+        if(graffShop)worldDressing.curiosityTargets.push(graffShop.target);
         for(const node of worldDressing.roadNetwork.pavementNodes){
           const ground=findWalkableGround(node.x,node.z,3);
           if(ground===null)throw new Error(`No walkable ground at ${node.label}`);
@@ -5700,6 +5707,7 @@
           environment_loaded:environmentLoaded,
           billboard_screen_loaded:billboardScreenReady,
           flats_loaded:flatsLoaded,
+          graff_shop_loaded:!!graffShop,
           shop_counter_ready:shopCounterReady,
           pocket_change_pence:pocketChangePence,
           ufo_loaded:ufoLoaded,
@@ -9357,6 +9365,7 @@
         return;
       }
       applyTimeOfDay(time,dt);
+      graffShop?.update(nightBlend,sceneBrightness());
       updateSkateAreaLighting(skateArea,nightBlend,sceneBrightness);
       updateChippyVan(time,dt);
       const syncGuest=worldSync?.isGuest()===true;

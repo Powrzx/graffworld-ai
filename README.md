@@ -8,6 +8,7 @@ and lights that respond to the time of day. Its unified road and pavement
 network follows the terrain around the central green and connects the bus stop,
 shop, flats, billboard, skatepark, and chippy. A glowing phone box near the
 flats and a drinks machine outside the shop give Blip more places to inspect.
+Graff Shop is a separate storefront and destination for the whole trio.
 Roadworks cones can be kicked by the player and trio, while moths and drifting
 litter bring small movements to the estate.
 
@@ -25,7 +26,7 @@ repository, review and commit the files below, and publish the branch to
 GitHub. Enable Pages in the repository settings after publishing.
 
 The required `assets/models/graffworld_neighborhood.glb` is approximately
-18 MiB, below Cloudflare Pages' 25 MiB per-file limit. Oversized unrelated
+23.3 MiB, below Cloudflare Pages' 25 MiB per-file limit. Oversized color
 textures were resized to 2048px and duplicate images were shared; the updated
 cement ground maps remain unchanged. The three flats are embedded at their
 Blender positions; do not load a separate flats model on top of them. The

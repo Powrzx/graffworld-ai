@@ -10,7 +10,8 @@ const {createControlsGuide,createLocationSubtitle,createFamiliarityModal}=await 
 function locationSetup(){
   const zones=[
     ['shop',40,0,9],['skatepark',70,0,12],['chippy',100,0,9],
-    ['billboard',130,0,10],['ufo',160,0,8],['trees',168,0,12],['bus',200,0,7]
+    ['billboard',130,0,10],['ufo',160,0,8],['trees',168,0,12],['bus',200,0,7],
+    ['graff-shop',230,0,9]
   ].map(([id,x,z,radius])=>({id,radius,position:()=>({x,y:0,z})}));
   const bounds=(min,max)=>({min,max,isEmpty:()=>false});
   const tunnel=bounds({x:-3.24,z:-18},{x:3.24,y:4.36,z:18});
@@ -38,7 +39,7 @@ test('location subtitle identifies zone anchors, entrances, landmarks and the fa
     [40,0,1.1,"BOSSMAN'S 24/7"],[70,0,1.1,'DIY SKATEPARK'],
     [85,0,1.1,'DIY SKATEPARK'],[100,0,1.1,'LATE-NIGHT CHIPPY'],
     [138,0,12,'THE BILLBOARD'],[160,0,1.1,'CRASH SITE'],
-    [168,0,1.1,'CRASH SITE'],[200,0,1.1,'THE CUT-THROUGH']
+    [168,0,1.1,'CRASH SITE'],[200,0,1.1,'THE CUT-THROUGH'],[230,0,1.1,'GRAFF SHOP']
   ]){
     s.move(x,z,y);
     assert.equal(s.element.textContent,`${label} · DUSK`);

@@ -1,5 +1,5 @@
 export function createLocationSubtitle({element,worldZones,tunnelBounds,moundBounds,landmarks=[]}){
-  const labels={skatepark:'DIY SKATEPARK',chippy:'LATE-NIGHT CHIPPY',shop:"BOSSMAN'S 24/7",
+  const labels={skatepark:'DIY SKATEPARK',chippy:'LATE-NIGHT CHIPPY',shop:"BOSSMAN'S 24/7",'graff-shop':'GRAFF SHOP',
     billboard:'THE BILLBOARD',ufo:'CRASH SITE',trees:'CRASH SITE'};
   let location='THE CUT-THROUGH',phase='DUSK',nextUpdate=0;
   function render(){

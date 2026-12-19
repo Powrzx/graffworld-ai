@@ -12,13 +12,14 @@ class UnderpassModelTests(unittest.TestCase):
         data = MODEL.read_bytes()
         magic, version, length = struct.unpack_from("<4sII", data)
         self.assertEqual((magic, version, length), (b"glTF", 2, len(data)))
-        self.assertLess(len(data), 20 * 1024 * 1024)
+        self.assertLess(len(data), 25 * 1024 * 1024)
         json_size, json_type = struct.unpack_from("<I4s", data, 12)
         self.assertEqual(json_type, b"JSON")
         json_end = 20 + json_size
         document = json.loads(data[20:json_end])
         names = {node.get("name") for node in document["nodes"]}
         self.assertIn("UFO_Grassland", names)
+        self.assertIn("graffshop", names)
         self.assertTrue({f"Flats2 | block {number}" for number in (1, 2, 3)} <= names)
         self.assertFalse(document.get("extensionsRequired"))
         bin_size, bin_type = struct.unpack_from("<I4s", data, json_end)
@@ -30,7 +31,7 @@ class UnderpassModelTests(unittest.TestCase):
             self.assertEqual(view["buffer"], 0)
             self.assertEqual(view.get("byteOffset", 0) % 4, 0)
             self.assertLessEqual(view.get("byteOffset", 0) + view["byteLength"], bin_size)
-        for name in ("Image_0", "Image_0.001"):
+        for name in ("Image_0", "Image_0.001", "Image_0.003"):
             image = next(image for image in document["images"] if image.get("name") == name)
             view = document["bufferViews"][image["bufferView"]]
             start = view.get("byteOffset", 0)

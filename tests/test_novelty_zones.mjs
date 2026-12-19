@@ -5,8 +5,8 @@ import test from 'node:test';
 
 const load=async path=>import(`data:text/javascript;base64,${readFileSync(new URL(path,import.meta.url)).toString('base64')}`);
 const THREE=await load('../vendor/three.module.js');
-const {createNoveltyEngine}=await load('../src/characters-ai.js');
-const {createWorldZoneRegistry}=await load('../src/poi-interactions.js');
+const {createNoveltyEngine,createCharacterCollision}=await load('../src/characters-ai.js');
+const {createWorldZoneRegistry,createGraffShop}=await load('../src/poi-interactions.js');
 
 test('each character retains only their latest five actions and four visits',()=>{
   const engine=createNoveltyEngine();
@@ -61,24 +61,76 @@ test('registered and subsequently added metadata zones are discovered at world p
   assert.throws(()=>registry.register({id:'bad',label:'Bad',tags:[],position:()=>null,radius:0}),/Invalid world zone/);
 });
 
+test('Graff Shop is grounded, textured, solid on every side, and lights up at night',t=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document'),texts=[];
+  t.after(()=>previous?Object.defineProperty(globalThis,'document',previous):delete globalThis.document);
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText:text=>texts.push(text)})})};
+  const world=new THREE.Group(),model=new THREE.Group(),ground=new THREE.Mesh(
+    new THREE.PlaneGeometry(100,100),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  ground.rotation.x=-Math.PI/2;ground.position.y=.2;world.add(ground,model);
+  model.scale.setScalar(2);
+  const texture=new THREE.Texture(),shop=new THREE.Mesh(new THREE.BoxGeometry(4,3,6),
+    new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+  shop.name='GrAfFsHoP';shop.position.set(5,.5,4);model.add(shop);world.updateMatrixWorld(true);
+  const result=createGraffShop({THREE,model,world,renderer:{capabilities:{getMaxAnisotropy:()=>8}},groundSurfaces:[ground]});
+  assert.ok(Math.abs(result.box.min.y-.2)<1e-6);
+  assert.equal(texture.colorSpace,THREE.SRGBColorSpace);assert.equal(texture.anisotropy,8);
+  assert.deepEqual(texts,['GRAFF SHOP']);assert.equal(result.target.label,'Graff Shop');
+  assert.ok(result.target.position.x<result.box.min.x);
+  const collision=createCharacterCollision(THREE,()=>{},()=>0);
+  collision.registerCollisionModel(result.collider);
+  const center=result.box.getCenter(new THREE.Vector3());
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const edge=dx?(result.box.max.x-result.box.min.x)/2:(result.box.max.z-result.box.min.z)/2;
+    for(const [height,radius] of [[1.7,.45],[1.15,.45],[.42,.24]]){
+      assert.equal(collision.hasSolidCollision(center.x-dx*(edge+.2),center.z-dz*(edge+.2),
+        dx*.2,dz*.2,.2,height,radius),true);
+    }
+  }
+  result.update(0,1);const day=result.sign.material.emissiveIntensity;
+  assert.equal(result.light.intensity,0);
+  result.update(1,1);assert.ok(result.sign.material.emissiveIntensity>day);
+  assert.ok(result.light.intensity>0);
+});
+
 test('Blip chooses a registered curiosity approach and looks at the prop',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const start=html.indexOf('    function pickWanderDestination(){');
   const end=html.indexOf('    const alienStuckAnchor=',start);
   assert.ok(start>=0&&end>start);
-  const zones=createWorldZoneRegistry(THREE);
-  const target={id:'vending-machine',label:'Cold-drinks vending machine',tags:['food','signal'],
-    position:new THREE.Vector3(10,.12,0),lookAt:new THREE.Vector3(12,1.3,0),radius:2};
-  zones.register({...target,position:()=>target.position});
-  const context={THREE,worldDressing:{curiosityTargets:[target]},worldZones:zones,
-    pickWanderCandidate:()=>null,isRecentRoamSpot:()=>false,alienBlockedSpots:[],
-    findWalkableGround:()=>.12,isOpenGroundSpot:()=>true,character:{position:new THREE.Vector3()},
-    hillAccessWaypoints:()=>[],underpassAccessWaypoints:()=>[],hasSolidCollision:()=>false,characterHeight:1.15,
-    novelty:{score:()=>1},chooseNovelCandidate:candidates=>candidates[0]};
-  runInNewContext(`${html.slice(start,end)}\nglobalThis.result=pickWanderDestination();`,context);
-  assert.equal(context.result.zoneId,target.id);
-  assert.equal(context.result.lookAt,target.lookAt);
-  assert.equal(context.result.position.x,target.position.x);
+  for(const [id,label] of [['vending-machine','Cold-drinks vending machine'],['graff-shop','Graff Shop']]){
+    const zones=createWorldZoneRegistry(THREE);
+    const target={id,label,tags:['signal'],position:new THREE.Vector3(10,.12,0),
+      lookAt:new THREE.Vector3(12,1.3,0),radius:2};
+    zones.register({...target,position:()=>target.position});
+    const context={THREE,worldDressing:{curiosityTargets:[target]},worldZones:zones,
+      pickWanderCandidate:()=>null,isRecentRoamSpot:()=>false,alienBlockedSpots:[],
+      findWalkableGround:()=>.12,isOpenGroundSpot:()=>true,character:{position:new THREE.Vector3()},
+      hillAccessWaypoints:()=>[],underpassAccessWaypoints:()=>[],hasSolidCollision:()=>false,characterHeight:1.15,
+      novelty:{score:()=>1},chooseNovelCandidate:candidates=>candidates[0]};
+    runInNewContext(`${html.slice(start,end)}\nglobalThis.result=pickWanderDestination();`,context);
+    assert.equal(context.result.zoneId,target.id);
+    assert.equal(context.result.lookAt,target.lookAt);
+    assert.equal(context.result.position.x,target.position.x);
+  }
+});
+
+test('both cats can choose the Graff Shop zone as a roam destination',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=html.indexOf('    function chooseCompanionRoamTarget(');
+  const end=html.indexOf('    function isFoodOffering(',start);
+  assert.ok(start>=0&&end>start);
+  const point=new THREE.Vector3(10,.12,0);
+  const zone={id:'graff-shop',label:'Graff Shop',tags:['taggable'],position:()=>point};
+  for(const name of ['Binx','Chip']){
+    const companion={name,actor:{position:new THREE.Vector3()},height:.42,blockedSpots:[]};
+    const context={companion,worldZones:{all:()=>[zone]},novelty:{score:()=>1},
+      companionGroundTarget:(_cat,x,z,y)=>new THREE.Vector3(x,y,z),isRecentRoamSpot:()=>false,
+      hasSolidCollision:()=>false,chooseNovelCandidate:candidates=>candidates[1]};
+    runInNewContext(`${html.slice(start,end)}\nglobalThis.result=chooseCompanionRoamTarget(companion,1);`,context);
+    assert.deepEqual(context.result.toArray(),point.toArray());
+    assert.equal(companion.roamMode,'wander');
+  }
 });
 
 function scene(zoneId,options={}){

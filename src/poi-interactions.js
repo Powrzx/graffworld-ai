@@ -38,6 +38,70 @@ export function createWorldZoneRegistry(THREE){
   return {register,discover,nearest,all:()=>Array.from(zones.values())};
 }
 
+export function createGraffShop({THREE,model,world,renderer,groundSurfaces}){
+  let shop=null;
+  model.traverse(object=>{if(!shop&&object.name.toLowerCase()==='graffshop')shop=object});
+  if(!shop)throw new Error('Graff Shop is missing from the neighborhood model');
+  shop.updateWorldMatrix(true,true);
+  const box=new THREE.Box3().setFromObject(shop,true);
+  if(box.isEmpty())throw new Error('Graff Shop has no visible geometry');
+  const ray=new THREE.Raycaster(),center=box.getCenter(new THREE.Vector3());
+  function groundAt(x,z){
+    ray.set(new THREE.Vector3(x,box.min.y+20,z),new THREE.Vector3(0,-1,0));
+    const hit=ray.intersectObjects(groundSurfaces,false)[0];
+    if(!hit)throw new Error('No ground beneath Graff Shop');
+    return hit.point.y;
+  }
+  const position=shop.getWorldPosition(new THREE.Vector3());
+  position.y+=groundAt(center.x,center.z)-box.min.y;
+  shop.position.copy(shop.parent.worldToLocal(position));
+  shop.updateWorldMatrix(true,true);box.setFromObject(shop,true);
+  shop.traverse(object=>{
+    if(!object.isMesh)return;
+    for(const material of Array.isArray(object.material)?object.material:[object.material]){
+      if(!material?.map)continue;
+      material.map.colorSpace=THREE.SRGBColorSpace;
+      material.map.anisotropy=renderer.capabilities.getMaxAnisotropy();
+      material.map.needsUpdate=true;
+    }
+  });
+
+  const size=box.getSize(new THREE.Vector3());
+  const approach=new THREE.Vector3(box.min.x-1.8,0,box.min.z+size.z*.25);
+  approach.y=groundAt(approach.x,approach.z);
+  const lookAt=new THREE.Vector3(box.min.x,box.min.y+size.y*.4,approach.z);
+  const target={id:'graff-shop',label:'Graff Shop',tags:['taggable','signal'],position:approach,lookAt,radius:9};
+  const collider=new THREE.Mesh(new THREE.BoxGeometry(size.x,size.y,size.z),
+    new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
+  collider.name='Graff Shop collider';collider.position.copy(box.getCenter(new THREE.Vector3()));world.add(collider);
+
+  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;
+  const context=canvas.getContext('2d');
+  if(!context)throw new Error('Graff Shop sign canvas is unavailable');
+  context.fillStyle='#153340';context.fillRect(0,0,canvas.width,canvas.height);
+  context.fillStyle='#e7e5d7';context.textAlign='center';context.textBaseline='middle';
+  context.font='bold 145px sans-serif';context.fillText('GRAFF SHOP',512,133);
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
+  const signMaterial=new THREE.MeshStandardMaterial({map:texture,emissive:'#d4f5ee',emissiveMap:texture,
+    emissiveIntensity:.06,roughness:.8});
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(size.z*.43,size.y*.14),signMaterial);
+  sign.name='Graff Shop sign';
+  sign.position.set(box.min.x-1,box.min.y+size.y*.82,box.min.z+size.z*.35);
+  ray.set(sign.position,new THREE.Vector3(1,0,0));
+  const face=ray.intersectObject(shop,true)[0];
+  if(!face)throw new Error('Graff Shop storefront could not be located');
+  sign.position.x=face.point.x-.05;sign.rotation.y=-Math.PI/2;world.add(sign);
+  const light=new THREE.PointLight('#a9e8e1',0,8,2);
+  light.name='Graff Shop doorway light';light.position.set(box.min.x-.6,box.min.y+2.8,approach.z);
+  world.add(light);
+  function update(nightBlend,brightness){
+    signMaterial.emissiveIntensity=(.06+nightBlend*.45)*brightness;
+    light.intensity=nightBlend*1.6*brightness;
+  }
+  return {shop,box,collider,target,sign,light,update};
+}
+
 export function createChippyController({THREE,camera,getVan,getTimeState,sceneBrightness,closeChippyMenu,getAudioState}){
   function chippyOpenForTime(mode,minutes){
     if(mode==='dusk'||mode==='night')return true;
