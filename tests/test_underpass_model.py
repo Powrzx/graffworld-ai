@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 
-MODEL = Path(__file__).resolve().parent.parent / "assets" / "models" / "underpass.glb"
+MODEL = Path(__file__).resolve().parent.parent / "assets" / "models" / "graffworld_neighborhood.glb"
 
 
 class UnderpassModelTests(unittest.TestCase):
@@ -44,6 +44,35 @@ class UnderpassModelTests(unittest.TestCase):
             view = document["bufferViews"][image["bufferView"]]
             start = view.get("byteOffset", 0)
             self.assertLessEqual(max(struct.unpack_from(">II", binary, start + 16)), 2048)
+
+    def test_ground_material_uses_blender_textures_and_secondary_uvs(self):
+        data = MODEL.read_bytes()
+        json_size = struct.unpack_from("<I", data, 12)[0]
+        document = json.loads(data[20:20 + json_size])
+        node = next(node for node in document["nodes"] if node.get("name") == "Ground plane | grass at Z zero")
+        primitive = document["meshes"][node["mesh"]]["primitives"][0]
+        self.assertIn("TEXCOORD_1", primitive["attributes"])
+        material = document["materials"][primitive["material"]]
+        self.assertEqual(material["name"], "Cement Ground")
+        pbr = material["pbrMetallicRoughness"]
+        for entry in (pbr["baseColorTexture"], pbr["metallicRoughnessTexture"], material["normalTexture"]):
+            self.assertEqual(entry["texCoord"], 1)
+            image = document["images"][document["textures"][entry["index"]]["source"]]
+            self.assertIn("PX_Cement_Ground_01_", image["name"])
+
+    def test_environment_meshes_needed_by_navigation_and_paint_are_present(self):
+        data = MODEL.read_bytes()
+        json_size = struct.unpack_from("<I", data, 12)[0]
+        document = json.loads(data[20:20 + json_size])
+        names = {node.get("name", "").lower().replace(".", ""): node for node in document["nodes"]}
+        for name in ("Tunnel floor", "Tunnel | concrete roof slab", "Grass cap | flat over tunnel roof",
+                     "Grass bank | left slope", "Grass bank | right slope", "billboard",
+                     "billboardwall", "billboardwall001", "billboardwall002", "geometry_0002"):
+            self.assertIn(name.lower().replace(".", ""), names)
+        for name in ("Tunnel | east wall", "Tunnel | west wall"):
+            node = names[name.lower()]
+            primitive = document["meshes"][node["mesh"]]["primitives"][0]
+            self.assertIn("TEXCOORD_0", primitive["attributes"])
 
 
 if __name__ == "__main__":

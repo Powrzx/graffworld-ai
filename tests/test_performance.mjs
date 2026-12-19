@@ -15,6 +15,33 @@ function section(start,end){
   return source.slice(first,last);
 }
 
+test('ground textures retain Blender UV channels and receive anisotropic filtering',()=>{
+  const context={THREE};
+  runInNewContext(`
+    const renderer={capabilities:{getMaxAnisotropy:()=>8}};
+    ${section('    function configureGroundTextures(', '    function loadGlbInto(')}
+    globalThis.configure=configureGroundTextures;
+  `,context);
+  const map=new THREE.Texture(),normalMap=new THREE.Texture(),roughnessMap=new THREE.Texture();
+  map.channel=1;normalMap.channel=1;roughnessMap.channel=1;
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('uv1',new THREE.Float32BufferAttribute([0,0],2));
+  const material=new THREE.MeshStandardMaterial({map,normalMap,roughnessMap});
+  const ground=new THREE.Mesh(geometry,material);
+  context.configure([ground]);
+  assert.equal(ground.material.map,map);
+  assert.equal(map.channel,1);
+  assert.equal(map.colorSpace,THREE.SRGBColorSpace);
+  assert.equal(normalMap.colorSpace,THREE.NoColorSpace);
+  assert.equal(roughnessMap.colorSpace,THREE.NoColorSpace);
+  for(const texture of [map,normalMap,roughnessMap])assert.equal(texture.anisotropy,8);
+  normalMap.channel=0;
+  assert.throws(()=>context.configure([ground]),/texture coordinates are missing/);
+  normalMap.channel=1;
+  geometry.deleteAttribute('uv1');
+  assert.throws(()=>context.configure([ground]),/texture coordinates are missing/);
+});
+
 test('alien graffiti uploads only when new strokes are drawn',()=>{
   const context={THREE};
   runInNewContext(`

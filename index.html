@@ -397,7 +397,7 @@
       <div class="track-menu-list" id="trackMenuList">
         <button class="track-menu-item" type="button" data-track="playlist"><span>Play All (Auto-Loop Crate)</span><span class="track-dot">●</span></button>
         <button class="track-menu-item" type="button" data-track="garage"><span>1. N'n'G – Right Before My Eyes (UK Garage)</span><span class="track-dot">●</span></button>
-        <button class="track-menu-item" type="button" data-track="sterling"><span>2. Silva Bumpa x Kepler – Test Us (Sheffield)</span><span class="track-dot">●</span></button>
+        <button class="track-menu-item" type="button" data-track="sterling"><span>2. Silva Bumpa x Kepler – Test Us</span><span class="track-dot">●</span></button>
         <button class="track-menu-item" type="button" data-track="artifacts"><span>3. Artifacts – Wrong Side of da Tracks (90s Hip-Hop)</span><span class="track-dot">●</span></button>
         <button class="track-menu-item" type="button" data-track="mute"><span>Mute Boombox</span><span class="track-dot">●</span></button>
       </div>
@@ -489,7 +489,7 @@
     <div class="settings-actions"><span class="tiny" id="keyStatus">USING LOCAL THOUGHTS</span><button id="saveKey" type="button">SAVE</button><button class="clear-key" id="clearKey" type="button">CLEAR</button></div>
     <div class="file-save-setting"><span id="fileSaveStatus">CHECKING SAVE OPTIONS</span><button id="saveNowButton" type="button">SAVE NOW</button></div>
     <div class="visual-setting">
-      <div class="visual-setting-head"><label for="realSheffieldWeather">REAL SHEFFIELD WEATHER</label><button id="realSheffieldWeather" type="button" aria-pressed="false">OFF</button></div>
+      <div class="visual-setting-head"><label for="realSheffieldWeather">REAL UK WEATHER</label><button id="realSheffieldWeather" type="button" aria-pressed="false">OFF</button></div>
     </div>
     <div class="visual-setting">
       <div class="visual-setting-head"><label for="visualPreference">BRIGHTNESS / PIXEL CRISPNESS</label><output id="visualPreferenceReadout" for="visualPreference">100% · 75%</output></div>
@@ -670,7 +670,7 @@
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti } from './src/blip-graffiti-studio.js';
-    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,registerWorldDressingInteractions } from './src/characters-ai.js';
+    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor } from './src/characters-ai.js';
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
@@ -1382,6 +1382,23 @@
         mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));
       });
     }
+    function configureGroundTextures(surfaces){
+      const anisotropy=renderer.capabilities.getMaxAnisotropy();
+      for(const surface of surfaces){
+        if(!surface?.isMesh)throw new Error('Environment ground mesh is missing');
+        const materials=Array.isArray(surface.material)?surface.material:[surface.material];
+        for(const material of materials){
+          if(!material?.map)throw new Error(`Ground albedo texture is missing: ${surface.name}`);
+          material.map.colorSpace=THREE.SRGBColorSpace;
+          for(const texture of new Set([material.map,material.normalMap,material.roughnessMap,material.metalnessMap,material.aoMap])){
+            if(!texture)continue;
+            const uvAttribute=texture.channel?`uv${texture.channel}`:'uv';
+            if(!surface.geometry.attributes[uvAttribute])throw new Error(`Ground texture coordinates are missing: ${surface.name}`);
+            texture.anisotropy=anisotropy;texture.needsUpdate=true;
+          }
+        }
+      }
+    }
     function loadGlbInto(slot,url,{scale=1,decorate,onLoaded}={}){
       return new Promise((resolve,reject)=>{
         gltfLoader.load(url,gltf=>{
@@ -1396,7 +1413,7 @@
     let courtyardFootball=null,cardboardBox=null,skateLedge=null,halfpipe=null,skateArea=null,skateRide=null,nextCourtyardToyRetry=0;
     let nextSkateVisitAt=25;
     const {collisionMeshes,collisionMeshSet,staticWalkableMeshes,groundMeshSet,collisionRadius,
-      registerCollisionModel,registerGroundModel,radialWallCollision,findWalkableGround,walkableHeight,
+      registerCollisionModel,registerGroundModel,registerGroundHeightProvider,radialWallCollision,findWalkableGround,walkableHeight,
       alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering}=
       createCharacterCollision(THREE,setDoubleSided,pathHeight);
     const playerGroundSurfaces=new WeakSet();
@@ -1652,7 +1669,7 @@
       }
       graffitiWallsReady=graffitiSurfaces.east.meshes.length>0&&graffitiSurfaces.west.meshes.length>0;
       if(!graffitiWallsReady){
-        console.error('Graffiti wall meshes or UV coordinates are missing from underpass.glb.');
+        console.error('Graffiti wall meshes or UV coordinates are missing from the neighborhood model.');
         showToast('Graffiti canvases could not find both tunnel walls.');
       }
       updateSprayAvailability();
@@ -1755,7 +1772,7 @@
         }else mesh.material=Array.isArray(mesh.material)?materials:materials[0];
       });
       if(!found||!pointCount){
-        console.error('BillboardScreen material or UV-mapped mesh is missing from underpass.glb.');
+        console.error('BillboardScreen material or UV-mapped mesh is missing from the neighborhood model.');
         return;
       }
       billboardScreenCenter.copy(screenBounds.getCenter(new THREE.Vector3()));
@@ -2517,7 +2534,6 @@
         nextFootballChaseAt:18+Math.random()*18,footballChaseStartedAt:0,
         nextBoxVisitAt:45+Math.random()*40,boxNapState:null,nextSnowPounceAt:0,nextSnowShelterAt:0,
         nextLedgeVisitAt:25+Math.random()*20,ledgeVisit:null,
-        nextHangoutVisitAt:35+Math.random()*25,hangoutSpot:null,
         specialUntil:0,shopRun:false,foodOfferingId:null,roamMode:'wander',hopOffset:0,
         lastGraffitiSession:null,lastCuddleSession:-1,cuddleStartedAt:0,isNapping:false,
         restSession:-1,peekUntil:0,playTargetKind:null,tailBatDone:false,playOfferingId:null,
@@ -2563,10 +2579,6 @@
       return null;
     }
     function setCompanionTarget(companion,position,mode='wander'){
-      if(companion.hangoutSpot&&!['oval-bench-approach','ledge-watch'].includes(mode)){
-        if(companion.hangoutSpot.occupant===companion.name)companion.hangoutSpot.occupant=null;
-        companion.hangoutSpot=null;
-      }
       if(companion.ledgeVisit&&mode!=='ledge-watch')companion.ledgeVisit=null;
       if(companion.boxNapState&&!['box-hop','box-nap'].includes(mode)){
         if(cardboardBox?.occupant===companion.name)cardboardBox.occupant=null;
@@ -2686,18 +2698,6 @@
       return null;
     }
     function chooseCompanionRoamTarget(companion,time){
-      if(time>=companion.nextHangoutVisitAt&&worldDressing?.comfySpots.length){
-        companion.nextHangoutVisitAt=time+THREE.MathUtils.randFloat(75,115);
-        const spot=worldDressing.comfySpots.find(entry=>!entry.occupant);
-        if(spot){
-          const target=companionGroundTarget(companion,spot.approach.x,spot.approach.z,spot.approach.y,true);
-          if(target&&!hasSolidCollision(companion.actor.position.x,companion.actor.position.z,
-            target.x-companion.actor.position.x,target.z-companion.actor.position.z,
-            companion.actor.position.y,companion.height,.24)){
-            companion.roamMode='oval-bench-approach';companion.hangoutSpot=spot;spot.occupant=companion.name;return target;
-          }
-        }
-      }
       const candidates=[{existing:true,weight:2*novelty.score(companion.name,'wander')}];
       for(const zone of worldZones.all()){
         const point=zone.position();if(!point)continue;
@@ -2985,10 +2985,10 @@
       }
       if(companion.bubble.until<=time)companion.bubble.sprite.visible=false;
     }
-    function updateCompanionLedgeVisit(companion,dt,time){
+    function updateBinxLedgeVisit(companion,dt,time){
       const visit=companion.ledgeVisit,actor=companion.actor;
       if(visit.phase==='watch'&&time>=visit.until){
-        const point=visit.exit||visit.start;
+        const point=visit.start;
         if(isOpenGroundSpot(point.x,point.z,point.y)){
           visit.phase='down';visit.started=time;
         }
@@ -2997,9 +2997,10 @@
         actor.position.copy(visit.lookout);
       }else{
         const progress=THREE.MathUtils.clamp((time-visit.started)/.9,0,1);
-        const up=visit.phase==='up',from=up?visit.start:visit.lookout,to=up?visit.lookout:(visit.exit||visit.start);
+        const up=visit.phase==='up',from=up?visit.start:visit.lookout,to=up?visit.lookout:visit.start;
         actor.position.lerpVectors(from,to,THREE.MathUtils.smoothstep(progress,0,1));
-        actor.position.y+=Math.sin(Math.PI*progress)*(visit.kind==='ramp'?1:visit.kind==='crate'?.65:.3);
+        actor.position.y+=Math.sin(Math.PI*progress)*(visit.kind==='ramp'?1:
+          visit.kind==='crate' ? .65 : .3);
         if(progress>=1){
           if(up){visit.phase='watch';visit.until=time+8;setCompanionBubble(companion,'...',time,2)}
           else{companion.ledgeVisit=null;setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+2}
@@ -3016,7 +3017,7 @@
       for(const companion of companions){
         if(!companion.loaded)continue;
         const actor=companion.actor;
-        if(companion.ledgeVisit&&!gravityLeak){updateCompanionLedgeVisit(companion,dt,time);continue}
+        if(companion.ledgeVisit&&!gravityLeak){updateBinxLedgeVisit(companion,dt,time);continue}
         const raycastNow=companionRaycastFrame%2===0;
         if(raycastNow){
           const currentGround=findWalkableGround(actor.position.x,actor.position.z,actor.position.y,2,.55);
@@ -3338,12 +3339,6 @@
               companion.mode='ledge-watch';actor.rotation.y=Math.PI/2;
               log(isRamp?'Binx perched on the halfpipe deck to watch the plaza.':
                 isCrate?'Binx climbed the skate spot crates to watch the plaza.':'Binx hopped onto the skate ledge to watch the plaza.');
-            }
-            if(companion.mode==='oval-bench-approach'&&companion.hangoutSpot){
-              companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone(),kind:'oval-bench',
-                lookout:companion.hangoutSpot.position.clone(),exit:companion.hangoutSpot.approach.clone()};
-              companion.mode='ledge-watch';
-              log(`${companion.name} hopped onto the park bench for a quiet rest.`);
             }
             if(companion.mode==='box-hop'&&companion.boxNapState==='approach'){
               companion.boxNapState='inside';companion.mode='box-nap';companion.pauseUntil=time+THREE.MathUtils.randFloat(5,8);
@@ -4254,7 +4249,7 @@
       if(shopCommission&&(!shopCommission.completedAt||Date.now()-shopCommission.completedAt<86400000))return;
       const research=[...earthResearch].reverse().find(entry=>
         typeof entry.interpretation==='string'&&!entry.interpretation.startsWith("I could not reach Earth's archive"));
-      shopCommission={topic:research?.title||'Sheffield steel and hills',createdAt:Date.now(),completedAt:0,cells:[],blipTag:false};
+      shopCommission={topic:research?.title||'estate steel and hills',createdAt:Date.now(),completedAt:0,cells:[],blipTag:false};
       saveShopState();
     }
     function recordCommissionPaint(x,y,radius){
@@ -4755,7 +4750,7 @@
       const metal=new THREE.MeshStandardMaterial({color:'#39464d',roughness:.7,flatShading:true});
       const glass=new THREE.MeshStandardMaterial({color:'#91d1d7',transparent:true,opacity:.23,roughness:.25,side:THREE.DoubleSide,depthWrite:false});
       const seat=new THREE.MeshStandardMaterial({color:'#a95636',roughness:.85,flatShading:true});
-      const shelter=new THREE.Group();shelter.name='Sheffield bus shelter';shelter.position.set(30,base,26);world.add(shelter);
+      const shelter=new THREE.Group();shelter.name='Bus shelter';shelter.position.set(30,base,26);world.add(shelter);
       const box=(parent,w,h,d,x,y,z,material,solid=false)=>{
         const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
         mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);
@@ -4780,32 +4775,8 @@
       box(shelter,2.75,.65,.1,0,2.17,-.66,metal);
       const display=new THREE.Mesh(new THREE.PlaneGeometry(2.6,.53),signMaterial);
       display.position.set(0,2.17,-.595);shelter.add(display);
-      const roadGeometry=new THREE.BufferGeometry(),positions=[],indices=[];
-      const segments=32,roadStart=8,roadEnd=60,roadZ=31;
-      for(let i=0;i<=segments;i++){
-        const x=THREE.MathUtils.lerp(roadStart,roadEnd,i/segments);
-        for(const z of [roadZ-2,roadZ+2]){
-          const y=groundAt(x,z);
-          if(y===null)throw new Error('No walkable ground for the bus lane');
-          positions.push(x,y+.035,z);
-        }
-        if(i<segments){const v=i*2;indices.push(v,v+1,v+2,v+1,v+3,v+2)}
-      }
-      roadGeometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-      roadGeometry.setIndex(indices);roadGeometry.computeVertexNormals();
-      const road=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:'#33373b',roughness:1,side:THREE.DoubleSide}));
-      road.name='Bus stop lane';road.receiveShadow=true;world.add(road);road.updateMatrixWorld(true);
-      registerGroundModel(road);
-      playerGroundSurfaces.add(road);
-      const curb=new THREE.InstancedMesh(new THREE.BoxGeometry((roadEnd-roadStart)/segments,.10,.13),metal,segments);
-      const curbTransform=new THREE.Object3D();
-      for(let i=0;i<segments;i++){
-        const x=THREE.MathUtils.lerp(roadStart,roadEnd,(i+.5)/segments);
-        const y=groundAt(x,roadZ-2);
-        curbTransform.position.set(x,y+.05,roadZ-2);curbTransform.updateMatrix();curb.setMatrixAt(i,curbTransform.matrix);
-      }
-      curb.instanceMatrix.needsUpdate=true;curb.receiveShadow=true;world.add(curb);
-      const bus=new THREE.Group();bus.name='Sheffield bus';world.add(bus);bus.visible=false;
+      const roadZ=31;
+      const bus=new THREE.Group();bus.name='Estate bus';world.add(bus);bus.visible=false;
       const body=new THREE.MeshStandardMaterial({color:'#d9ddd9',roughness:.65,flatShading:true});
       const red=new THREE.MeshStandardMaterial({color:'#b22730',roughness:.65,flatShading:true});
       const windows=new THREE.MeshStandardMaterial({color:'#263d49',roughness:.32,flatShading:true});
@@ -5007,7 +4978,7 @@
       }
       drawBusBoard(time);
     }
-    const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/underpass.glb?v=5',import.meta.url).href,{onLoaded:model=>{
+    const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/graffworld_neighborhood.glb?v=1',import.meta.url).href,{onLoaded:model=>{
       suppressEmbeddedUfo(model);
       sceneObjectNames.length=0;
       model.traverse(object=>{if(object.name)sceneObjectNames.push(object.name)});
@@ -5059,7 +5030,9 @@
         if(surface)playerGroundSurfaces.add(surface);
       }
       const estateGround=findSceneObject(model,'Ground plane | grass at Z zero');
+      const grassland=findSceneObject(model,'UFO_Grassland');
       if(!estateGround)throw new Error('Estate ground is missing for player placement');
+      configureGroundTextures([estateGround,grassland]);
       const estateBounds=new THREE.Box3().setFromObject(estateGround);
       playerEstateBounds=estateBounds.clone();
       playerEstateBounds.min.x+=collisionRadius;playerEstateBounds.min.z+=collisionRadius;
@@ -5076,14 +5049,13 @@
       catch(error){console.error('Guestbook noticeboard could not be created:',error);showToast('NOTICEBOARD COULD NOT BE PLACED')}
       shopFrontMesh=findSceneObject(model,'geometry_0.002');
       if(!shopFrontMesh?.isMesh){
-        console.error('Bossman storefront mesh is missing from underpass.glb.');
+        console.error('Bossman storefront mesh is missing from the neighborhood model.');
         showToast('SHOP COUNTER COULD NOT BE PLACED');
       }
       try{createBusStop()}
       catch(error){console.error('Bus stop could not be created:',error);showToast('BUS STOP COULD NOT BE PLACED')}
       try{createChippyVan()}
       catch(error){console.error('Chippy van could not be created:',error);showToast('CHIPPY VAN COULD NOT BE PLACED')}
-      const grassland=findSceneObject(model,'UFO_Grassland');
       if(grassland?.isMesh){
         const bounds=new THREE.Box3().setFromObject(grassland);
         const center=new THREE.Vector3(worldLandmarks.ufo.x,bounds.min.y,worldLandmarks.ufo.z);
@@ -5118,33 +5090,20 @@
       }
       try{
         if(!grassland?.isMesh)throw new Error('The oval grassland mesh is missing');
-        const bounds=new THREE.Box3().setFromObject(grassland);
-        const raycaster=new THREE.Raycaster(),origin=new THREE.Vector3(),down=new THREE.Vector3(0,-1,0);
-        const treePositions=[],matrix=new THREE.Matrix4();
-        if(stylizedTrees){
-          for(let i=0;i<stylizedTrees.trunkMesh.count;i++){
-            stylizedTrees.trunkMesh.getMatrixAt(i,matrix);
-            treePositions.push(new THREE.Vector3().setFromMatrixPosition(matrix));
-          }
+        worldDressing=createWorldDressing(world,{bounds:estateBounds,groundSurfaces:[estateGround,grassland]});
+        registerGroundHeightProvider(worldDressing.roadNetwork.groundHeight);
+        for(const node of worldDressing.roadNetwork.pavementNodes){
+          const ground=findWalkableGround(node.x,node.z,3);
+          if(ground===null)throw new Error(`No walkable ground at ${node.label}`);
+          const position=new THREE.Vector3(node.x,ground,node.z);
+          worldZones.register({id:node.id,label:node.label,tags:['pavement'],position:()=>position,radius:2});
         }
-        const getGroundHeight=(x,z)=>{
-          origin.set(x,bounds.max.y+2,z);raycaster.set(origin,down);
-          return raycaster.intersectObject(grassland,false)[0]?.point.y??null;
-        };
-        const isClear=(x,z,y)=>{
-          if(x>=7&&x<=61&&z>=27&&z<=35)return false;
-          if(treePositions.some(tree=>Math.hypot(tree.x-x,tree.z-z)<2))return false;
-          const ground=findWalkableGround(x,z,y,2,.55);
-          return ground!==null&&Math.abs(ground-y)<.12&&isOpenGroundSpot(x,z,y);
-        };
-        worldDressing=createWorldDressing(world,{bounds:estateBounds,oval:{bounds,getGroundHeight,isClear}});
-        registerWorldDressingInteractions(worldDressing,registerCollisionModel,worldZones);
         worldDressing.update(1,0,skyState);
-        renderer.shadowMap.needsUpdate=true;
       }catch(error){
-        console.error('Oval hangout could not be created:',error);showToast('OVAL HANGOUT COULD NOT BE PLACED');
+        console.error('Road network could not be created:',error);showToast('ROAD NETWORK COULD NOT BE PLACED');
         if(!worldDressing)worldDressing=createWorldDressing(world,{bounds:estateBounds});
       }
+      renderer.shadowMap.needsUpdate=true;
       updateBillboardAnchorGround();
       const benchObject=findSceneObject(model,'Park bench | seat slat 1');
       if(benchObject){
@@ -6754,8 +6713,7 @@
         if(!hillAccessWaypoints(position).length&&!underpassAccessWaypoints(position).length&&
           hasSolidCollision(character.position.x,character.position.z,position.x-character.position.x,
             position.z-character.position.z,character.position.y,characterHeight,.36))continue;
-        const curiosity=worldDressing?.curiosityTargets.find(target=>target.id===zone.id);
-        candidates.push({target:{objectName:zone.label,position,zoneId:zone.id,lookAt:curiosity?.lookAt},
+        candidates.push({target:{objectName:zone.label,position,zoneId:zone.id},
           weight:novelty.score('Blip','wander',zone.id,zone.tags)});
       }
       return chooseNovelCandidate(candidates)?.target||null;
@@ -8000,7 +7958,7 @@
     let artifactsAudio=null,artifactsMediaSource=null,artifactsFallback=false;
     const builtInTracks=[
       {id:'garage',filename:"N'n'G - Right Before My Eyes - The Remix feat. MC Neat (UK Garage).mp3",label:"N'n'G – Right Before My Eyes (UK Garage)",short:"N'n'G"},
-      {id:'sterling',filename:'Silva Bumpa X Kepler - Test Us (Sterling).mp3',label:'Silva Bumpa x Kepler – Test Us (Sheffield)',short:'SILVA BUMPA X KEPLER'},
+      {id:'sterling',filename:'Silva Bumpa X Kepler - Test Us (Sterling).mp3',label:'Silva Bumpa x Kepler – Test Us',short:'SILVA BUMPA X KEPLER'},
       {id:'artifacts',filename:'Wrong Side of da Tracks.mp3',label:'Artifacts – Wrong Side of da Tracks (90s Hip-Hop)',short:'ARTIFACTS'}
     ];
     let crateTracks=[],crateScanPending=true;
@@ -8242,8 +8200,8 @@
       if(now<sterlingReactionUntil)return;
       sterlingReactionUntil=now+14000;
       changeNeed('joy',2);changeNeed('energy',1);renderNeeds();saveNeeds();
-      thoughtBubble.textContent='Whoa... heavy Sheffield bassline frequencies vibrating straight through my antennae!';
-      thoughtBubble.style.display='block';log('The Sheffield bassline made the whole estate hum.');
+      thoughtBubble.textContent='Whoa... heavy bassline frequencies vibrating straight through my antennae!';
+      thoughtBubble.style.display='block';log('The bassline made the whole estate hum.');
     }
     let sterlingReactionUntil=0;
     function setBoomboxTrack(track){
@@ -9146,7 +9104,7 @@
         if(track&&audio&&!audio.paused&&!audio.ended&&audio.readyState>=2){
           personalityListeningTrack=personalityText(`music:${selected}`,180);
           const impression=selected==='garage'?'Those skipping garage rhythms make my antennae bounce.':
-            selected==='sterling'?'That Sheffield bassline makes the estate feel alive.':
+            selected==='sterling'?'That bassline makes the estate feel alive.':
               selected==='artifacts'?'That beat makes me want to paint.':'That rhythm is worth listening to again.';
           observePersonality({id:personalityListeningTrack,category:'music',label:track.label,
             opinion:impression,mood:'playful',creativity:2});
@@ -9497,7 +9455,7 @@
             alienDecisionTarget.objectName='Coin lead complete';
           }else if(alienDecisionTarget.action==='inspect_bus_stop'){
             if(busStop)busStop.blipVisited=true;
-            recordDiscovery('bus-stop','Sheffield Bus Stop','The sheltered bench and glowing timetable are a good place to watch the 52.',5);
+            recordDiscovery('bus-stop','Bus Stop','The sheltered bench and glowing timetable are a good place to watch the 52.',5);
             refreshBlipRequests();
             log('Inspected the timetable. The 52 goes to town, but the sign says nothing about orbit.');
             thoughtBubble.textContent='It has two floors! Is upstairs first class for tall humans?';

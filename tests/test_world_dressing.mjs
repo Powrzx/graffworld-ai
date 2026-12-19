@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
@@ -13,10 +12,8 @@ const source=readFileSync(new URL('../src/world-dressing.js',import.meta.url),'u
   .replace("from 'three'",`from '${threeUrl}'`)
   .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`);
 const {createWorldDressing}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const {createCharacterCollision,registerWorldDressingInteractions}=await import(
+const {createCharacterCollision}=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
-const {createWorldZoneRegistry}=await import(
-  `data:text/javascript;base64,${readFileSync(new URL('../src/poi-interactions.js',import.meta.url)).toString('base64')}`);
 
 const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vector3(146.6,.05,119.9));
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
@@ -113,104 +110,130 @@ test('tower foundations reach below the terrain even with elevated ground',()=>{
   }
 });
 
-test('oval props are grounded, collidable, and available to character navigation',()=>{
-  const ovalBounds=new THREE.Box3(new THREE.Vector3(-101.6,.1,-35.1),new THREE.Vector3(66.1,.3,51.5));
-  const center=ovalBounds.getCenter(new THREE.Vector3()),size=ovalBounds.getSize(new THREE.Vector3());
-  const getGroundHeight=(x,z)=>((x-center.x)/(size.x/2))**2+((z-center.z)/(size.z/2))**2<=1?.2:null;
-  const dressing=createWorldDressing(new THREE.Scene(),{bounds,oval:{
-    bounds:ovalBounds,getGroundHeight,isClear:()=>true
-  }});
-  assert.ok(dressing.colliders.length>=7);
-  assert.equal(dressing.comfySpots.length,1);
-  assert.equal(dressing.curiosityTargets.length,2);
-  const collision=createCharacterCollision(THREE,()=>{},()=>.2);
-  const zones=createWorldZoneRegistry(THREE);
-  registerWorldDressingInteractions(dressing,collision.registerCollisionModel,zones);
-  assert.equal(collision.collisionMeshes.length,dressing.colliders.length);
-  assert.deepEqual(zones.all().map(zone=>zone.id),['oval-cargo','oval-noticeboard']);
-  const box=new THREE.Box3();
-  for(const collider of dressing.colliders){
-    box.setFromObject(collider);
-    assert.ok(box.min.y<=.2&&box.max.y>.2);
-    const start=collider.localToWorld(new THREE.Vector3(.55,0,0));
-    const center=collider.getWorldPosition(new THREE.Vector3());
-    const direction=center.clone().sub(start).setY(0).normalize().multiplyScalar(.6);
-    assert.ok(collision.hasSolidCollision(start.x,start.z,direction.x,direction.z,.2,1.15,.45));
-    assert.ok(collision.hasSolidCollision(start.x,start.z,direction.x,direction.z,.2,.42,.24));
-  }
-  const spot=dressing.comfySpots[0];
-  assert.equal(getGroundHeight(spot.approach.x,spot.approach.z),spot.approach.y);
-  assert.ok(spot.position.y>spot.approach.y);
-  for(const target of dressing.curiosityTargets){
-    assert.equal(getGroundHeight(target.position.x,target.position.z),target.position.y);
-    assert.ok(target.lookAt.distanceTo(target.position)>1);
-  }
-  const skid=dressing.group.getObjectByName('Oval crash skid').geometry.getAttribute('position');
-  for(let i=0;i<skid.count;i++){
-    assert.ok(Math.abs(skid.getY(i)-getGroundHeight(skid.getX(i),skid.getZ(i))-.012)<1e-5);
-  }
-  const trim=dressing.group.getObjectByName('Oval trim').material;
-  dressing.update(1,0,{nightBlend:0});const initial=trim.emissiveIntensity;
-  dressing.update(1,1,{nightBlend:0});assert.notEqual(trim.emissiveIntensity,initial);
-});
+function makeRoadFixture(){
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(294,240),new THREE.MeshBasicMaterial());
+  ground.rotation.x=-Math.PI/2;ground.position.y=.044;ground.updateMatrixWorld(true);
+  const dressing=createWorldDressing(new THREE.Scene(),{bounds,groundSurfaces:[ground]});
+  dressing.group.updateMatrixWorld(true);
+  return {ground,dressing,road:dressing.roadNetwork};
+}
 
-test('both companions reserve the bench, hop up and release it after rest or interruption',()=>{
-  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  const extract=(start,end)=>{
-    const from=html.indexOf(`    function ${start}`),to=html.indexOf(`    function ${end}`,from);
-    assert.ok(from>=0&&to>from);return html.slice(from,to);
-  };
-  const spot={position:new THREE.Vector3(2,.6,0),approach:new THREE.Vector3(1,0,0),occupant:null};
-  const context={THREE,worldDressing:{comfySpots:[spot]},collisionMeshes:[{}],
-    companionGroundTarget:(_cat,x,z,y)=>new THREE.Vector3(x,y,z),hasSolidCollision:()=>false,
-    isOpenGroundSpot:()=>true,updateCompanionPose:()=>{},normalizeCharacter:()=>{},setCompanionBubble:()=>{},
-    catTargetHeight:.42,cardboardBox:null};
-  runInNewContext(`${extract('setCompanionTarget','chooseBinxPlayTarget')}
-    ${extract('chooseCompanionRoamTarget','isFoodOffering')}
-    ${extract('updateCompanionLedgeVisit','updateCompanions')}`,context);
-  for(const name of ['Binx','Chip']){
-    const actor={position:new THREE.Vector3(),rotation:{y:0}};
-    const cat={name,actor,height:.42,nextHangoutVisitAt:0,stuckAnchor:new THREE.Vector3(),model:{},mode:'wander'};
-    const target=context.chooseCompanionRoamTarget(cat,1);
-    assert.equal(spot.occupant,name);
-    context.setCompanionTarget(cat,target,cat.roamMode);
-    cat.ledgeVisit={phase:'up',started:1,start:target.clone().add(new THREE.Vector3(.2,0,0)),
-      kind:'oval-bench',lookout:spot.position.clone(),exit:target.clone()};
-    cat.mode='ledge-watch';
-    context.updateCompanionLedgeVisit(cat,.1,2);
-    assert.ok(actor.position.distanceTo(spot.position)<1e-8);
-    context.updateCompanionLedgeVisit(cat,.1,10.1);
-    context.updateCompanionLedgeVisit(cat,.1,11.2);
-    assert.equal(spot.occupant,null);
-    assert.ok(actor.position.distanceTo(target)<1e-8);
-    cat.nextHangoutVisitAt=0;
-    context.chooseCompanionRoamTarget(cat,12);
-    context.setCompanionTarget(cat,null,'wander');
-    assert.equal(spot.occupant,null);
+test('road paths connect the loop, bus route and all pavement destinations',()=>{
+  const {road}=makeRoadFixture();
+  for(const path of road.paths){
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1],[endX,endZ]=path[i];
+      for(let t=0;t<=1;t+=.05){
+        assert.ok(road.distanceToRoad(x+(endX-x)*t,z+(endZ-z)*t)<.001);
+      }
+    }
+  }
+  for(const [x,z] of [[69,31.2],[-110,20],[-110,45],[-110,75],[-110,96]]){
+    const touching=road.paths.filter(path=>path.slice(1).some(([bx,bz],i)=>{
+      const [ax,az]=path[i],dx=bx-ax,dz=bz-az;
+      const t=THREE.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1);
+      return Math.hypot(x-ax-t*dx,z-az-t*dz)<.001;
+    }));
+    assert.ok(touching.length>=2);
+  }
+  for(const node of road.pavementNodes){
+    assert.ok(road.distanceToRoad(node.x,node.z)>3.15,node.id);
+    assert.ok(road.distanceToRoad(node.x,node.z)<4.2,node.id);
+  }
+  for(let x=8;x<=60;x++)assert.ok(road.distanceToRoad(x,31)<.21);
+  assert.ok(road.distanceToRoad(30,26.8)>=4.2);
+  assert.ok(road.distanceToRoad(76.89,45)>4.2);
+  assert.ok(road.distanceToRoad(-120.9,113.8)>4.2);
+  assert.ok(road.distanceToRoad(-137,73)>4.2);
+  const footprints=[
+    [28.2,31.8,25.05,26.95], [76.89,82.54,41.16,49.04],
+    [36,65,-55.5,-43.1], [-122.25,-117.75,114.95,117.05],
+    [-145.73,-128.33,65.82,79.68], [-144,-140.8,111.2,116.3]
+  ];
+  for(const [minX,maxX,minZ,maxZ] of footprints){
+    for(let x=minX;x<=maxX;x+=.5)for(let z=minZ;z<=maxZ;z+=.5){
+      assert.ok(road.distanceToRoad(x,z)>4.2,`POI overlap at ${x},${z}`);
+    }
   }
 });
 
-test('Blip can select both oval curiosity zones and look toward their props',()=>{
-  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  const start=html.indexOf('    function pickWanderDestination()');
-  const end=html.indexOf('    const alienStuckAnchor=',start);
-  assert.ok(start>=0&&end>start);
-  const targets=['oval-cargo','oval-noticeboard'].map((id,i)=>({
-    id,label:id,tags:['signal'],radius:3,position:new THREE.Vector3(10+i*4,.2,0),
-    lookAt:new THREE.Vector3(10+i*4,1,2)
-  }));
-  const zones=createWorldZoneRegistry(THREE);
-  registerWorldDressingInteractions({colliders:[],curiosityTargets:targets},()=>{},zones);
-  for(const target of targets){
-    const context={THREE,worldDressing:{curiosityTargets:targets},worldZones:zones,
-      pickWanderCandidate:()=>null,isRecentRoamSpot:()=>false,alienRecentSpots:[],alienBlockedSpots:[],
-      findWalkableGround:()=>.2,isOpenGroundSpot:()=>true,character:{position:new THREE.Vector3()},
-      hillAccessWaypoints:()=>[],underpassAccessWaypoints:()=>[],hasSolidCollision:()=>false,characterHeight:1.15,
-      novelty:{score:()=>1},chooseNovelCandidate:candidates=>candidates.find(candidate=>candidate.target.zoneId===target.id)};
-    runInNewContext(html.slice(start,end),context);
-    const result=context.pickWanderDestination();
-    assert.equal(result.zoneId,target.id);
-    assert.equal(result.lookAt,target.lookAt);
+test('the green connector replaces the hairpin and clears the whole tree area',()=>{
+  const {road}=makeRoadFixture();
+  for(const x of [0,-20,-35,-50,-65,-75]){
+    assert.ok(road.distanceToRoad(x,31.2)<.001,`missing connector at ${x}`);
+  }
+  assert.equal(road.heightOffset(0,24),null);
+  assert.ok(road.distanceToRoad(-47,0)>20+4.2+1.21);
+  assert.ok(road.pavementNodes.some(node=>node.id==='pavement-green'));
+  assert.ok(road.pavementNodes.some(node=>node.id==='pavement-green-west'));
+});
+
+test('both western junctions have continuous asphalt and the connector has dashed give-way paint',()=>{
+  const {road}=makeRoadFixture();
+  const raycaster=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+  const asphalt=road.group.getObjectByName('Road surfaces 0');
+  for(const [junctionX,junctionZ] of [[-110,20],[-110,45]]){
+    for(let dx=-4.5;dx<=4.5;dx+=.5)for(let dz=-4.5;dz<=4.5;dz+=.5){
+      const x=junctionX+dx,z=junctionZ+dz,distance=road.distanceToRoad(x,z);
+      if(distance>4.05)continue;
+      raycaster.ray.origin.set(x,2,z);
+      const hit=raycaster.intersectObject(asphalt)[0];
+      assert.ok(hit,`junction gap at ${x},${z}`);
+      if(distance<2.6)assert.equal(hit.face.materialIndex,0);
+      assert.ok(Math.abs(hit.point.y-(.044+road.heightOffset(x,z)))<.035);
+    }
+  }
+  const paint=road.group.getObjectByName('Road markings 0');
+  for(const z of [18.8,19.6,20.4,21.2]){
+    raycaster.ray.origin.set(-104,2,z);
+    const hit=raycaster.intersectObject(paint)[0];
+    assert.ok(hit,`missing give-way dash at ${z}`);
+    assert.ok(Math.abs(hit.point.y-(.044+.025))<1e-5);
+  }
+  raycaster.ray.origin.set(-104,2,19.2);
+  assert.equal(raycaster.intersectObject(paint).length,0);
+});
+
+test('road surfaces and markings follow ground with walkable raised curbs',()=>{
+  const {ground,road}=makeRoadFixture();
+  const collision=createCharacterCollision(THREE,()=>{},()=>0);
+  collision.registerGroundModel(ground);
+  collision.registerGroundHeightProvider(road.groundHeight);
+  const raycaster=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+  for(const [x,z,offset] of [[35,31.2,.02],[35,28.225,.05],[35,27.5,.08]]){
+    raycaster.ray.origin.set(x,2,z);
+    const hits=raycaster.intersectObject(road.group,true);
+    assert.ok(hits.length,`${x},${z}`);
+    assert.ok(Math.abs(hits[0].point.y-(.044+offset))<.007);
+    assert.ok(Math.abs(collision.findWalkableGround(x,z,1)-(.044+offset))<1e-6);
+  }
+  assert.equal(road.heightOffset(35,25),null);
+  assert.ok(Math.abs(collision.findWalkableGround(35,25,1)-.044)<1e-6);
+  assert.ok(road.group.getObjectByName('Road markings 0').geometry.attributes.position.count>0);
+  const platform=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial());
+  platform.rotation.x=-Math.PI/2;platform.position.set(35,1,31.2);
+  collision.registerGroundModel(platform);
+  assert.ok(Math.abs(collision.findWalkableGround(35,31.2,3)-1)<1e-6);
+});
+
+test('road geometry follows sloping terrain instead of cutting through it',()=>{
+  const geometry=new THREE.PlaneGeometry(294,240);
+  geometry.rotateX(-Math.PI/2);
+  const positions=geometry.attributes.position;
+  for(let i=0;i<positions.count;i++){
+    positions.setY(i,.2+.001*positions.getX(i)+.002*positions.getZ(i));
+  }
+  geometry.computeVertexNormals();
+  const ground=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial());
+  ground.updateMatrixWorld(true);
+  const {roadNetwork:road}=createWorldDressing(new THREE.Scene(),{bounds,groundSurfaces:[ground]});
+  road.group.updateMatrixWorld(true);
+  const raycaster=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+  for(const [x,z] of [[35,31.2],[35,27.5],[69,10],[-100,59],[-120,113.2]]){
+    raycaster.ray.origin.set(x,5,z);
+    const hit=raycaster.intersectObject(road.group,true)[0];
+    assert.ok(hit,`${x},${z}`);
+    assert.ok(Math.abs(hit.point.y-(.2+.001*x+.002*z+road.heightOffset(x,z)))<.007);
   }
 });
 

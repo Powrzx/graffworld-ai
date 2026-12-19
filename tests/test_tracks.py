@@ -120,7 +120,7 @@ class TracksEndpointTests(unittest.TestCase):
                                re.findall(r"\bfrom\s+['\"](\.{1,2}/[^'\"]+)['\"]", module))
             self.assertTrue(any(url.endswith("/src/stylized-trees.js") for url in visited))
             self.assertTrue(any(url.endswith("/vendor/BufferGeometryUtils.js") for url in visited))
-            for path in ("assets/models/underpass.glb", "assets/models/alien.glb",
+            for path in ("assets/models/graffworld_neighborhood.glb", "assets/models/alien.glb",
                          "assets/models/binx.glb", "assets/models/chip.glb", "assets/models/ufo.glb",
                          "assets/audio/tracks.json", "assets/ufo_badge.ico", "assets/ufo_badge.png",
                          "assets/speed_dial_banner.png"):
@@ -138,7 +138,7 @@ class TracksEndpointTests(unittest.TestCase):
     def test_unused_shop_model_is_not_required(self):
         with patch.object(server, "MODELS_DIR", self.audio_dir):
             missing = server.validate_asset_paths()
-        self.assertIn(str(self.audio_dir / "underpass.glb"), missing)
+        self.assertIn(str(self.audio_dir / "graffworld_neighborhood.glb"), missing)
         self.assertNotIn(str(self.audio_dir / "shop.glb"), missing)
 
 

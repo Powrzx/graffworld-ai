@@ -385,17 +385,17 @@ export function setupSheffieldWeather({worldStore,weather,setWeather,log,thought
       const value=snow?'snow':rain>.8||[61,63,65,66,67,80,81,82,95,96,99].includes(code)
         ?'rain':rain>.05||[51,53,55,56,57].includes(code)?'drizzle':'clear';
       weather.value=value;setWeather(value);
-      log(`Real Sheffield Weather — ${value==='snow'?'snow':value==='rain'?'heavy rain':value==='drizzle'?'light drizzle':'clear skies'} outside.`);
+      log(`Real UK weather — ${value==='snow'?'snow':value==='rain'?'heavy rain':value==='drizzle'?'light drizzle':'clear skies'} outside.`);
       thoughtBubble.textContent=value==='snow'
-        ?"Snow has reached Sheffield. Chip might want a warm corner."
+        ?"Snow has reached the estate. Chip might want a warm corner."
         :value==='rain'
-        ?"The Sheffield sky is pouring. I'll keep to the dry concrete."
+        ?"The sky is pouring. I'll keep to the dry concrete."
         :value==='drizzle'
-          ?"A little Sheffield drizzle has reached the estate."
-          :"Sheffield is clear outside. The estate lights feel extra bright.";
+          ?"A little drizzle has reached the estate."
+          :"The sky is clear outside. The estate lights feel extra bright.";
       thoughtBubble.style.display='block';
     }catch(error){
-      console.warn('Real Sheffield weather unavailable:',error);
+      console.warn('Real UK weather unavailable:',error);
       showToast('REAL WEATHER UNAVAILABLE · USING ESTATE WEATHER');
     }
   }

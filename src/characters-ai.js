@@ -1,14 +1,6 @@
-export function registerWorldDressingInteractions(dressing,registerCollisionModel,worldZones){
-  for(const collider of dressing.colliders)registerCollisionModel(collider);
-  for(const target of dressing.curiosityTargets){
-    worldZones.register({id:target.id,label:target.label,tags:target.tags,
-      position:()=>target.position,radius:target.radius});
-  }
-}
-
 export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
   const collisionMeshes=[],collisionMeshSet=new WeakSet();
-  const staticWalkableMeshes=[],groundMeshSet=new WeakSet();
+  const staticWalkableMeshes=[],groundMeshSet=new WeakSet(),groundHeightProviders=[];
   const collisionRaycaster=new THREE.Raycaster(),collisionIntersections=[];
   const collisionDown=new THREE.Vector3(0,-1,0),collisionDirection=new THREE.Vector3();
   const collisionOrigin=new THREE.Vector3(),collisionNormal=new THREE.Vector3();
@@ -36,6 +28,10 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
       if(!object.isMesh||!object.geometry||!object.visible||groundMeshSet.has(object))return;
       groundMeshSet.add(object);staticWalkableMeshes.push(object);
     });
+  }
+  function registerGroundHeightProvider(provider){
+    if(typeof provider!=='function')throw new TypeError('Ground height provider must be a function');
+    groundHeightProviders.push(provider);
   }
   function collisionNormalY(hit){
     return collisionNormalForHit(hit).y;
@@ -91,7 +87,17 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
     collisionIntersections.length=0;
     collisionRaycaster.intersectObjects(staticWalkableMeshes,false,collisionIntersections);
     for(const hit of collisionIntersections){
-      if(collisionNormalY(hit)>normalThreshold)return hit.point.y;
+      if(collisionNormalY(hit)>normalThreshold){
+        let height=hit.point.y;
+        for(const provider of groundHeightProviders){
+          const offset=provider(x,z,hit);
+          if(offset!==null){
+            if(!Number.isFinite(offset))throw new TypeError('Ground height provider must return a finite offset or null');
+            height=Math.max(height,hit.point.y+offset);
+          }
+        }
+        return height;
+      }
     }
     return null;
   }
@@ -167,7 +173,7 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
   }
   function resetAlienSteering(){alienSteeringInitialized=false}
   return {collisionMeshes,collisionMeshSet,staticWalkableMeshes,groundMeshSet,collisionRadius,
-    registerCollisionModel,registerGroundModel,radialWallCollision,findWalkableGround,walkableHeight,
+    registerCollisionModel,registerGroundModel,registerGroundHeightProvider,radialWallCollision,findWalkableGround,walkableHeight,
     alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering};
 }
 

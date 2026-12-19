@@ -4,9 +4,9 @@ A cozy low-poly sandbox for an alien, two cats, and graffiti hangouts.
 
 The distant hills and skyline are generated outside the playable ground by
 `src/world-dressing.js`, with a sealed hillside, grounded lampposts, and windows
-and lights that respond to the time of day. The same module dresses the central
-oval with crash debris, a bench, a noticeboard, and broken fencing; Blip can
-inspect the props and the cats can rest on the bench.
+and lights that respond to the time of day. Its unified road and pavement
+network follows the terrain around the central green and connects the bus stop,
+shop, flats, billboard, skatepark, and chippy.
 
 ## Static deployment
 
@@ -21,13 +21,14 @@ Install Git, then use VS Code's Source Control view to initialize the
 repository, review and commit the files below, and publish the branch to
 GitHub. Enable Pages in the repository settings after publishing.
 
-The required `assets/models/underpass.glb` is approximately 19 MiB, below
-Cloudflare Pages' 25 MiB per-file limit. Its large PNG textures were resized
-to 2048px without mesh compression. The three flats are embedded at their
-Blender positions; do not load a separate flats model on top of them. Local
-backups are kept in `backups/`, which is not published. The optional
-`tools/optimize_underpass.py` script is for the earlier two-texture export and
-requires Pillow; it cannot optimize the current five-texture export.
+The required `assets/models/graffworld_neighborhood.glb` is approximately
+18 MiB, below Cloudflare Pages' 25 MiB per-file limit. Oversized unrelated
+textures were resized to 2048px and duplicate images were shared; the updated
+cement ground maps remain unchanged. The three flats are embedded at their
+Blender positions; do not load a separate flats model on top of them. The
+original Blender export remains in the local-only `source_blender/` folder.
+After the existing world alignment, the flat ground's top is at approximately
+`y = 0.04365`; roads follow the actual terrain and use offsets above it.
 
 The unused `assets/models/shop.glb` is excluded by `.gitignore`. If it was
 already tracked, remove it from the Git index without deleting the local file
@@ -104,7 +105,7 @@ five appear in the panel and on the noticeboard beside the south underpass
 entrance. The local server saves these in `saves/`. On GitHub Pages they last
 only for the current session and are not shared with other visitors.
 
-The Sheffield bus stop uses a simulated 52 service, not live transit data.
+The bus stop uses a simulated 52 service, not live transit data.
 Use **WAIT AT BUS STOP** to bring it forward; otherwise it arrives periodically.
 The door hiss follows the sound and ambient-volume settings.
 
@@ -173,7 +174,7 @@ periodically; use tags such as `skate`, `food`, `pigeons`, `shade`, `taggable`,
 Bossman's counter is on the textured shopfront: click the shop in orbit mode,
 or click while standing near its entrance in Walk Around. Opening the counter
 offers a billboard commission based on the latest successful Earth research
-(or a Sheffield theme). Paint eight distinct areas of the billboard, or let
+(or an estate theme). Paint eight distinct areas of the billboard, or let
 Blip finish a billboard tag, then return to the counter and mark it done for
 £2 and Can Control XP. Clearing the billboard resets the active commission's
 paint progress. A new commission is available one day after the last payout.
