@@ -2,6 +2,10 @@
 
 A cozy low-poly sandbox for an alien, two cats, and graffiti hangouts.
 
+The distant hills and skyline are generated outside the playable ground by
+`src/world-dressing.js`, with a sealed hillside, grounded lampposts, and windows
+and lights that respond to the time of day.
+
 ## Static deployment
 
 Publish this folder as a static site using GitHub Pages or Cloudflare Pages.

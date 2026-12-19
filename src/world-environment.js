@@ -228,7 +228,8 @@ export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,s
     uSunColor:{value:currentSkyPalette.sunColor.clone()},uSunDirection:{value:new THREE.Vector3(-.7,.055,.72)},
     uSunStrength:{value:currentSkyPalette.sunStrength},uTime:{value:0}
   };
-  const skyDome=new THREE.Mesh(new THREE.SphereGeometry(130,48,32),new THREE.ShaderMaterial({
+  const skyRadius=600;
+  const skyDome=new THREE.Mesh(new THREE.SphereGeometry(skyRadius,48,32),new THREE.ShaderMaterial({
     uniforms:skyUniforms,
     vertexShader:`varying vec3 vDirection;void main(){vDirection=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
     fragmentShader:`
@@ -262,8 +263,8 @@ export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,s
   const starRandom=(()=>{let seed=3917;return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}})();
   const starCount=720,starPositions=new Float32Array(starCount*3),starPhases=new Float32Array(starCount);
   for(let i=0;i<starCount;i++){
-    const y=-.24+starRandom()*1.2,angle=starRandom()*Math.PI*2,radius=Math.sqrt(1-y*y)*129,index=i*3;
-    starPositions[index]=Math.cos(angle)*radius;starPositions[index+1]=y*129;starPositions[index+2]=Math.sin(angle)*radius;
+    const y=-.24+starRandom()*1.2,angle=starRandom()*Math.PI*2,radius=Math.sqrt(1-y*y)*(skyRadius-1),index=i*3;
+    starPositions[index]=Math.cos(angle)*radius;starPositions[index+1]=y*(skyRadius-1);starPositions[index+2]=Math.sin(angle)*radius;
     starPhases[i]=starRandom()*Math.PI*2;
   }
   const starGeometry=new THREE.BufferGeometry();

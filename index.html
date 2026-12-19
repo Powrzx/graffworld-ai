@@ -673,6 +673,7 @@
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor } from './src/characters-ai.js';
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
+    import { createWorldDressing } from './src/world-dressing.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,parseGuestbook } from './src/poi-interactions.js';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
     import { createFollowCamera } from './src/follow-camera.js';
@@ -930,7 +931,7 @@
     const scene=new THREE.Scene();
     scene.background=new THREE.Color('#2E354B');
     scene.fog=new THREE.FogExp2('#7B7784',.00225);
-    const camera=new THREE.PerspectiveCamera(44,innerWidth/innerHeight,.1,420);
+    const camera=new THREE.PerspectiveCamera(44,innerWidth/innerHeight,.1,700);
     camera.position.set(0,34,58);
     const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});
     renderer.shadowMap.autoUpdate=false;
@@ -1160,6 +1161,7 @@
     });
 
     const world=new THREE.Group();scene.add(world);
+    let worldDressing=null;
     const sceneModelSlot=new THREE.Group();world.add(sceneModelSlot);
     const ufoModelSlot=new THREE.Group();world.add(ufoModelSlot);
     const worldLandmarks={flats:{x:39,z:-51},shop:{x:0,z:0},ufo:{x:-47,z:0}};
@@ -5035,9 +5037,14 @@
       }
       const estateGround=findSceneObject(model,'Ground plane | grass at Z zero');
       if(!estateGround)throw new Error('Estate ground is missing for player placement');
-      playerEstateBounds=new THREE.Box3().setFromObject(estateGround);
+      const estateBounds=new THREE.Box3().setFromObject(estateGround);
+      playerEstateBounds=estateBounds.clone();
       playerEstateBounds.min.x+=collisionRadius;playerEstateBounds.min.z+=collisionRadius;
       playerEstateBounds.max.x-=collisionRadius;playerEstateBounds.max.z-=collisionRadius;
+      try{
+        worldDressing=createWorldDressing(world,{bounds:estateBounds});
+        worldDressing.update(1,0,skyState);
+      }catch(error){console.error('Horizon dressing could not be created:',error);showToast('HORIZON COULD NOT BE PLACED')}
       try{walkLadders.install(model)}
       catch(error){console.error('Walkable ladders could not be installed:',error);showToast('LADDERS COULD NOT BE PLACED')}
       try{skateLedge=skatepark.createSkateLedge(model)}
@@ -9326,6 +9333,7 @@
         return;
       }
       applyTimeOfDay(time,dt);
+      worldDressing?.update(dt,time,skyState);
       updateSkateAreaLighting(skateArea,nightBlend,sceneBrightness);
       updateChippyVan(time,dt);
       const syncGuest=worldSync?.isGuest()===true;
