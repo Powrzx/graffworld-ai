@@ -12,8 +12,9 @@ const {findNearbyPaintCoin,chooseLuckyCoinZone,createBlipBrain,chooseGraffitiCon
 const {recordBlipArtCompletion,recordBlipEpisode,recordBlipSprayUse,boostBlipZoneFondness}=
   await import(`data:text/javascript;base64,${aiSource.toString('base64')}`);
 
-test('starter supply and purchases use exact prices, refills and affordability',()=>{
-  assert.deepEqual(readSpraySupply({}),{level:100,tier:'starter'});
+test('matte starter supply and purchases use exact prices, refills and affordability',()=>{
+  assert.deepEqual(readSpraySupply({}),{level:100,tier:'matte'});
+  assert.deepEqual(readSpraySupply({paintLevel:62,canTier:'starter'}),{level:62,tier:'matte'});
   const empty={level:0,tier:'starter'};
   assert.equal(buySprayCan(empty,249,'budget'),null);
   assert.equal(buySprayCan(empty,100,'invalid'),null);

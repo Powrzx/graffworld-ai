@@ -472,12 +472,12 @@ function buildPhoneBox(group,groundY,colliders,curiosityTargets,boxGeometry){
   collider.name='Phone box collider';collider.position.y=1.225;booth.add(collider);colliders.push(collider);
   curiosityTargets.push({id:'phone-box',label:'Retro phone box',tags:['signal'],
     position:new THREE.Vector3(54,groundY,-40.5),lookAt:new THREE.Vector3(54,groundY+1.25,-42.37),radius:2});
-  return {sign,tube,light};
+  return {booth,sign,tube,light};
 }
 
-function buildVendingMachine(group,groundY,colliders,curiosityTargets,boxGeometry){
+function buildVendingMachine(group,groundY,colliders,curiosityTargets,boxGeometry,position){
   const machine=new THREE.Group();machine.name='Cold-drinks vending machine';
-  machine.position.set(76.15,groundY,42.1);machine.rotation.y=-Math.PI/2;group.add(machine);
+  machine.position.set(position.x,groundY,position.z);machine.rotation.y=-Math.PI/2;group.add(machine);
   const body=new THREE.MeshStandardMaterial({color:'#275275',roughness:.7,metalness:.25});
   const dark=new THREE.MeshStandardMaterial({color:'#101a28',roughness:.75});
   const display=new THREE.MeshStandardMaterial({color:'#93dcea',emissive:'#51dff2',emissiveIntensity:.2});
@@ -504,9 +504,49 @@ function buildVendingMachine(group,groundY,colliders,curiosityTargets,boxGeometr
   const collider=new THREE.Mesh(new THREE.BoxGeometry(1.02,1.92,.88),
     new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
   collider.name='Vending machine collider';collider.position.y=.96;machine.add(collider);colliders.push(collider);
+  const can=new THREE.Group();can.name='Dispensed cosmic fizz';
+  const canBody=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.32,10),
+    new THREE.MeshStandardMaterial({color:'#78d9e8',emissive:'#38c9ff',emissiveIntensity:.65,metalness:.35,roughness:.3}));
+  const canTop=new THREE.Mesh(new THREE.CylinderGeometry(.11,.1,.035,10),
+    new THREE.MeshStandardMaterial({color:'#f5d77f',metalness:.6,roughness:.25}));
+  canTop.position.y=.177;can.add(canBody,canTop);can.visible=false;machine.add(can);
+  const approach=new THREE.Vector3(position.x-1.6,groundY,position.z);
   curiosityTargets.push({id:'vending-machine',label:'Cold-drinks vending machine',tags:['food','signal'],
-    position:new THREE.Vector3(74.35,groundY,42.1),lookAt:new THREE.Vector3(76.15,groundY+1.2,42.1),radius:2});
-  return {display,trim,light};
+    position:approach,lookAt:new THREE.Vector3(position.x,groundY+1.2,position.z),radius:2});
+  return {display,trim,light,group:machine,can,approach};
+}
+
+function buildAlarmHatchback(group,groundY,colliders,boxGeometry){
+  const car=new THREE.Group();car.name='Sensitive parked hatchback';car.position.set(47.2,groundY,-41.2);group.add(car);
+  const body=new THREE.MeshStandardMaterial({color:'#475a69',roughness:.54,metalness:.34,flatShading:true});
+  const trim=new THREE.MeshStandardMaterial({color:'#202a31',roughness:.6,metalness:.38});
+  const glass=new THREE.MeshStandardMaterial({color:'#5a9ca9',roughness:.24,metalness:.2,transparent:true,opacity:.8});
+  const amber=new THREE.MeshStandardMaterial({color:'#ffbb55',emissive:'#ff8b18',emissiveIntensity:.05});
+  addBoxBatch(car,'Hatchback lower body',body,[[0,.48,0,3.05,.65,1.42]],boxGeometry);
+  addBoxBatch(car,'Hatchback bonnet and boot',body,[[-.99,.75,0,.92,.16,1.38],[1.13,.72,0,.7,.2,1.34]],boxGeometry);
+  addBoxBatch(car,'Hatchback cabin',body,[[.02,1.02,0,1.48,.65,1.12]],boxGeometry);
+  addBoxBatch(car,'Hatchback windows',glass,[
+    [-.3,1.05,-.575,.66,.42,.025],[-.3,1.05,.575,.66,.42,.025],
+    [.43,1.05,-.575,.55,.42,.025],[.43,1.05,.575,.55,.42,.025]
+  ],boxGeometry);
+  addBoxBatch(car,'Hatchback bumpers',trim,[[-1.53,.39,0,.12,.19,1.48],[1.53,.39,0,.12,.19,1.48]],boxGeometry);
+  const wheelGeometry=new THREE.CylinderGeometry(.34,.34,.17,10);
+  const wheelMaterial=new THREE.MeshStandardMaterial({color:'#202326',roughness:.92});
+  for(const x of [-.98,.98])for(const z of [-.72,.72]){
+    const wheel=new THREE.Mesh(wheelGeometry,wheelMaterial);wheel.rotation.z=Math.PI/2;
+    wheel.position.set(x,.34,z);car.add(wheel);
+  }
+  const hazards=[];
+  for(const x of [-1.4,1.4])for(const z of [-.48,.48]){
+    const light=new THREE.Mesh(new THREE.BoxGeometry(.12,.1,.08),amber.clone());
+    light.position.set(x,.64,z);car.add(light);hazards.push(light);
+  }
+  const collider=new THREE.Mesh(new THREE.BoxGeometry(3.2,1.3,1.55),
+    new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
+  collider.name='Sensitive hatchback collider';collider.position.set(0,.66,0);car.add(collider);colliders.push(collider);
+  return {group:car,hazards,position:car.position,roofY:groundY+1.34,
+    bounds:{minX:car.position.x-1.65,maxX:car.position.x+1.65,minZ:car.position.z-.8,maxZ:car.position.z+.8,
+      centerX:car.position.x,centerZ:car.position.z}};
 }
 
 function buildAmbientMicroLife(group,road,colliders,curiosityTargets,streetlampHeads){
@@ -738,11 +778,15 @@ export function createWorldDressing(scene,options={}){
   buildPerimeterBoundary(group,bounds,bounds.max.y,colliders);
   const materials=buildHorizonSkyline(group,bounds,bounds.max.y);
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
-  let phone=null,vending=null,ambient=null;
+  let phone=null,vending=null,alarmCar=null,ambient=null;
   if(roadNetwork){
     const boxGeometry=new THREE.BoxGeometry(1,1,1);
     phone=buildPhoneBox(group,roadNetwork.groundAt(54,-42.37)+.08,colliders,curiosityTargets,boxGeometry);
-    vending=buildVendingMachine(group,roadNetwork.groundAt(76.15,42.1)+.08,colliders,curiosityTargets,boxGeometry);
+    const shopApproach=options.vendingAnchor;
+    const vendingPosition=shopApproach?{x:shopApproach.x,z:shopApproach.z+2.6}:{x:76.15,z:42.1};
+    vending=buildVendingMachine(group,roadNetwork.groundAt(vendingPosition.x,vendingPosition.z)+.08,
+      colliders,curiosityTargets,boxGeometry,vendingPosition);
+    alarmCar=buildAlarmHatchback(group,roadNetwork.groundAt(47.2,-41.2)+.08,colliders,boxGeometry);
     ambient=buildAmbientMicroLife(group,roadNetwork,colliders,curiosityTargets,options.streetlampHeads??[]);
   }
   scene.add(group);group.updateMatrixWorld(true);
@@ -772,16 +816,31 @@ export function createWorldDressing(scene,options={}){
       const flicker=1-.18*Math.pow(Math.max(0,Math.sin(elapsed*1.17)),32)*
         (.5+.5*Math.sin(elapsed*27));
       phone.sign.emissiveIntensity=.2+glow*.85;
-      phone.tube.emissiveIntensity=.2+glow*1.3*flicker;
-      phone.light.intensity=glow*2*flicker;
+      const phoneRinging=actors?.phoneRinging===true;
+      phone.tube.emissiveIntensity=phoneRinging?.7+.5*Math.abs(Math.sin(elapsed*8)):.2+glow*1.3*flicker;
+      phone.light.color.set(phoneRinging?'#c9a2ff':actors?.deepSignalFlash?'#8deaff':'#c8e8f3');
+      phone.light.intensity=phoneRinging?2.8:actors?.deepSignalFlash?3:glow*2*flicker;
       vending.display.emissiveIntensity=.25+glow*1.15;
       vending.trim.emissiveIntensity=.25+glow*1.4;
       vending.light.intensity=glow*1.8;
+      vending.can.visible=actors?.vendingCanActive===true;
+      if(vending.can.visible){
+        vending.can.position.set(-.05,.2,.62);
+        vending.can.rotation.z=elapsed*1.6;
+      }
+    }
+    if(alarmCar){
+      const alarming=actors?.alarming===true;
+      alarmCar.hazards.forEach((light,index)=>{light.material.emissiveIntensity=
+        alarming&&Math.sin(elapsed*18+index*Math.PI/2)>0?.9:.05});
+      if(!alarming&&actors?.alarmUntil===0)alarmCar.hazards.forEach(light=>{light.material.emissiveIntensity=.05});
     }
     if(ambient)ambient.update(elapsed,glow);
     conePool.update(dt,elapsed,actors);
   }
-  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,update,
+  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,phoneBox:phone?.booth||null,
+    phoneLight:phone?.light||null,vendingMachine:vending?.group||null,vendingCan:vending?.can||null,
+    vendingApproach:vending?.approach||null,alarmCar,update,
     kickableCones:conePool.kickableCones,registerCone:conePool.registerCone,
     registerConesIn:conePool.registerConesIn,unregisterCone:conePool.unregisterCone};
 }

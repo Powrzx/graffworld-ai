@@ -9,83 +9,93 @@ const end=html.indexOf("    const weather=document.querySelector('#weatherSelect
 const audioStart=html.indexOf('    function playableCrateTracks(){');
 const audioEnd=html.indexOf('    updateTrackSwitcher();\n    void loadAudioCrate();',audioStart);
 assert.ok(start>=0&&end>start&&audioStart>=0&&audioEnd>audioStart);
+const poiSource=readFileSync(new URL('../src/poi-interactions.js',import.meta.url));
+const poiUrl=`data:text/javascript;base64,${poiSource.toString('base64')}`;
+const {BOOMBOX_TRACKS,readBoomboxPlaybackState}=await import(poiUrl);
 
-function makeBoombox(filenames,savedTrack='playlist'){
-  const context={filenames,savedTrack,console};
+function makeBoombox(savedTrack='playlist'){
+  const context={BOOMBOX_TRACKS,readBoomboxPlaybackState,savedTrack,console};
   runInNewContext(`
     const menu={children:[],replaceChildren(){this.children=[]},append(item){this.children.push(item)}};
-    const switcher={textContent:''};
+    const switcher={textContent:''},createdAudio=[];
     const document={querySelector(selector){return selector==='#trackMenuList'?menu:switcher},
       createElement(){return {dataset:{},classList:{toggle(){}},append(){}}}};
-    const worldStore={getItem:()=>savedTrack,setItem(){}},location={protocol:'http:'},fileSaveSupported=true;
-    const fetch=async()=>({ok:true,json:async()=>({tracks:filenames})});
-    const performance={now:()=>1},thoughtBubble={style:{}};
+    const worldStore={getItem:()=>savedTrack,setItem(key,value){this.value=value}},thoughtBubble={style:{}};
     const audioNodes={boomboxGain:{}};
-    let soundOn=true,boomboxPlaying=true,audioContext={createMediaElementSource:()=>({connect(){}})};
+    let soundOn=true,boomboxPlaying=false,audioContext={state:'running',
+      createMediaElementSource:()=>({connect(){}})};
     class Audio {
-      constructor(url){this.url=url;this.paused=true;this.ended=false;this.readyState=4}
-      addEventListener(){} pause(){this.paused=true} async play(){this.paused=false}
+      constructor(){this.dataset={};this.preload='';this.volume=1;this.paused=true;this.loop=false;
+        this.listeners=new Map();this.loadCount=0;this.playCount=0;this.src='';createdAudio.push(this)}
+      addEventListener(name,fn){if(!this.listeners.has(name))this.listeners.set(name,[]);this.listeners.get(name).push(fn)}
+      emit(name){for(const fn of this.listeners.get(name)||[])fn({currentTarget:this})}
+      load(){this.loadCount++}
+      pause(){this.paused=true}
+      async play(){this.paused=false;this.playCount++}
     }
     function showToast(){} function startSound(){soundOn=true;boomboxPlaying=true}
     function updateBoomboxIndicator(){} function observePersonalityAudio(){}
     function changeNeed(){} function renderNeeds(){} function saveNeeds(){} function log(){}
     ${html.slice(start,end)}
     ${html.slice(audioStart,audioEnd)}
-    globalThis.api={load:loadAudioCrate,play:playSelectedBoomboxTrack,active:activePlaylistTrack,end:handleTrackEnded,
-      cycle:cycleBoomboxTrack,select:setBoomboxTrack,
+    globalThis.api={play:playSelectedBoomboxTrack,active:activePlaylistTrack,end(){
+      const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
+      trackAudio.get(selected)?.emit('ended');
+    },cycle:cycleBoomboxTrack,select:setBoomboxTrack,
+      fail(id){trackAudio.get(id)?.emit('error')},
       snapshot:()=>({boomboxTrack,playlistIndex,crateTracks,menu:menu.children,switcher:switcher.textContent,
-        loadedExtra:[...extraTrackAudio.keys()]})};
+        loaded:[...trackAudio.keys()],createdAudio})};
   `,context);
   return context.api;
 }
 
-const files=[
-  "N'n'G - Right Before My Eyes - The Remix feat. MC Neat (UK Garage).mp3",
-  'Silva Bumpa X Kepler - Test Us (Sterling).mp3'
-];
-
-test('the two remaining tracks render, auto-loop, and cycle in both directions',async()=>{
-  const api=makeBoombox(files,'artifacts');
-  await api.load();
-  assert.deepEqual(Array.from(api.snapshot().crateTracks,track=>track.id),['garage','sterling']);
-  assert.equal(api.snapshot().boomboxTrack,'playlist');
-  assert.deepEqual(Array.from(api.snapshot().menu.filter(item=>item.dataset.track),item=>item.dataset.track),
-    ['playlist','garage','sterling','mute']);
-  assert.equal(api.active(),'garage');
-  api.end();assert.equal(api.active(),'sterling');
-  api.end();assert.equal(api.active(),'garage');
-  api.cycle(-1);assert.equal(api.active(),'sterling');
-  api.cycle(1);assert.equal(api.active(),'garage');
-  api.select('sterling');api.cycle(1);assert.equal(api.snapshot().boomboxTrack,'garage');
-  api.cycle(-1);assert.equal(api.snapshot().boomboxTrack,'sterling');
-  api.select('mute');api.cycle(1);assert.equal(api.snapshot().boomboxTrack,'garage');
-});
-
-test('empty and single-track crates do not index outside the track list',async()=>{
-  const empty=makeBoombox([],'playlist');await empty.load();
-  assert.equal(empty.active(),null);empty.end();empty.cycle(1);empty.cycle(-1);
-  assert.ok(empty.snapshot().menu.filter(item=>item.dataset.step).every(item=>item.disabled));
-  const one=makeBoombox([files[1]],'garage');await one.load();
-  assert.equal(one.snapshot().boomboxTrack,'playlist');
-  assert.equal(one.active(),'sterling');
-  one.end();one.cycle(1);one.cycle(-1);assert.equal(one.active(),'sterling');
-});
-
-test('every hosted manifest track exists, appears in the crate, and can play',async()=>{
-  const {tracks}=JSON.parse(readFileSync(new URL('../assets/audio/tracks.json',import.meta.url),'utf8'));
-  assert.ok(tracks.length>0);
-  for(const name of tracks)assert.ok(statSync(new URL(`../assets/audio/${encodeURIComponent(name)}`,import.meta.url)).size>0);
-  const api=makeBoombox(tracks);await api.load();
-  assert.deepEqual(Array.from(api.snapshot().crateTracks,track=>track.filename),tracks);
-  for(const name of tracks){
-    assert.equal(api.active(),`file:${name}`);
-    await api.play();
-    assert.ok(api.snapshot().loadedExtra.includes(`file:${name}`));
-    api.cycle(1);
+test('all six bundled tracks are listed in alternating genres with relative URLs',()=>{
+  assert.equal(BOOMBOX_TRACKS.length,6);
+  const manifest=JSON.parse(readFileSync(new URL('../assets/audio/tracks.json',import.meta.url),'utf8'));
+  assert.deepEqual(BOOMBOX_TRACKS.map(track=>track.filename).sort(),manifest.tracks.slice().sort());
+  assert.deepEqual(BOOMBOX_TRACKS.map(track=>track.genre),
+    ['UK Garage','Boom-Bap','UK Garage','Boom-Bap','UK Garage','Boom-Bap']);
+  for(const track of BOOMBOX_TRACKS){
+    assert.equal(track.url,`./assets/audio/${track.filename}`);
+    assert.ok(statSync(new URL(`../assets/audio/${track.filename}`,import.meta.url)).size>0);
+    assert.match(`${track.title} ${track.genre}`,/UK Garage|Boom-Bap/);
   }
-  assert.equal(api.active(),`file:${tracks[0]}`);
 });
 
-test('the scene no longer creates or unlocks the removed collectible',()=>{
-  assert.doesNotMatch(html,/cassetteTapeProp|spawnCassetteTape|updateCassetteTape|unlockWrongSideTrack|data-track="artifacts"/);
+test('boot does not construct audio elements or request MP3s; selection loads only its track',async()=>{
+  const api=makeBoombox();
+  const initial=api.snapshot();
+  assert.deepEqual(Array.from(initial.crateTracks,track=>track.id),BOOMBOX_TRACKS.map(track=>track.id));
+  assert.equal(initial.createdAudio.length,0);
+  assert.deepEqual(Array.from(initial.menu.filter(item=>item.dataset.track),item=>item.dataset.track),
+    ['playlist',...BOOMBOX_TRACKS.map(track=>track.id),'mute']);
+  await api.play();
+  const playing=api.snapshot();
+  assert.deepEqual(Array.from(playing.loaded),['catchy-garage']);
+  assert.equal(playing.createdAudio[0].preload,'none');
+  assert.equal(playing.createdAudio[0].src,'./assets/audio/catchy-garage.mp3');
+  assert.equal(playing.createdAudio[0].loadCount,1);
+  assert.equal(playing.createdAudio[0].playCount,1);
+});
+
+test('playlist loops all tracks and manual selection, previous and next switch cleanly',async()=>{
+  const api=makeBoombox();await api.play();
+  for(let index=0;index<BOOMBOX_TRACKS.length;index++){
+    assert.equal(api.active(),BOOMBOX_TRACKS[index].id);
+    api.end();await Promise.resolve();
+  }
+  assert.equal(api.active(),'catchy-garage');
+  api.cycle(-1);assert.equal(api.active(),'soulful-boom-bap');
+  api.cycle(1);assert.equal(api.active(),'catchy-garage');
+  api.select('soft-garage');assert.equal(api.snapshot().boomboxTrack,'soft-garage');
+  api.cycle(1);assert.equal(api.snapshot().boomboxTrack,'soulful-boom-bap');
+});
+
+test('a failed file advances to the next track instead of leaving playback stuck',async()=>{
+  const api=makeBoombox();api.select('club-garage');await Promise.resolve();
+  api.fail('club-garage');await Promise.resolve();
+  assert.equal(api.snapshot().boomboxTrack,'playlist');
+  assert.equal(api.snapshot().playlistIndex,3);
+  assert.equal(api.active(),'jazzy-boom-bap');
+  assert.ok(api.snapshot().loaded.includes('jazzy-boom-bap'));
 });

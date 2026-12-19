@@ -38,7 +38,8 @@ function createWorld(){
       hatch:{getWorldPosition:()=>new Vector3(19.3,1.7,26)}};
     let alienDecisionTarget=null,isSleeping=false,isThinking=false,pendingFreeWill=false,
       activeNeedsGoal=null,activeAlienGraffiti=null,skateRide=null,gravityLeak=null,
-      foodComaPending=false,weatherMode='clear',offeringPauseUntil=0,needsGoal=null,
+      foodComaPending=false,weatherMode='clear',weatherSnowIntensity=0,rainIntensity=0,
+      offeringPauseUntil=0,needsGoal=null,
       nextAlienDecisionAt=0,atWaypoint=false,waypointPause=0,shopOpen=false,busStop=null;
     const offeringQueue=[],thoughtBubble={style:{}},calls={menu:0,purchases:[],vocals:[],bubbles:[],animations:[]};
     const document={querySelector:()=>({classList:{contains:()=>shopOpen}})};
@@ -86,7 +87,8 @@ function createWorld(){
           case 'skateRide':skateRide=value;break;
           case 'gravityLeak':gravityLeak=value;break;
           case 'foodComaPending':foodComaPending=value;break;
-          case 'weatherMode':weatherMode=value;break;
+          case 'weatherMode':weatherMode=value;weatherSnowIntensity=value==='snow'?1:0;
+            rainIntensity=value==='rain'?1:0;break;
           case 'shopOpen':shopOpen=value;break;
           case 'offering':offeringQueue.push(value);break;
           case 'nextAlienDecisionAt':nextAlienDecisionAt=value;break;

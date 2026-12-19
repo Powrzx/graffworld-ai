@@ -1,12 +1,26 @@
 import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
 import { validBlipBrain } from './characters-ai.js';
+import { validBoomboxPlaybackState } from './poi-interactions.js';
+import { validWeatherState } from './world-environment.js';
 
 const url='https://wuwttkylumdnzghejnps.supabase.co';
 const key='sb_publishable_TmBdedkb_5UA-7Nz4kgc6Q_mMN7waHC';
 const channelName='last-stop-somewhere';
 const chunkSize=64000,maxImageLength=4000000,maxBrainLength=24000;
-const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain']);
+const beaconIds=['billboard-ladder','embankment-ridge','bossman-back','flats-dark-corner','ufo-crater'];
+const transmissionIds=['home-relay-01','home-relay-02','home-relay-03','deep-orbit-relay'];
+const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds',
+  'underpassAlienMemory','underpassShopState','underpassBlipBrain','underpassAlienIdentity',
+  'underpassPersonality','underpassComfySpots','underpassAlienBeacons','underpassRadioTransmissions',
+  'underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn','underpassBlipRequests',
+  'underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory','underpassSleepState',
+  'underpassWeatherState']);
+const hostManagedValues=new Set(['underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain',
+  'underpassAlienIdentity','underpassPersonality','underpassComfySpots','underpassAlienBeacons',
+  'underpassRadioTransmissions','underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn',
+  'underpassBlipRequests','underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory',
+  'underpassSleepState','underpassWeatherState']);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox',
   'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox']);
 
@@ -16,7 +30,7 @@ export function isOnlineWorld(location,fileSaveSupported=false){
 }
 
 export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,onShopAction=()=>({ok:false,message:'Shop unavailable'}),
-  now=()=>Date.now(),makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
+  onOfferingRequest=()=>false,now=()=>Date.now(),makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
   const id=makeId();
   let joinedAt=null;
@@ -71,9 +85,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   }
   function validValue(name,value){
     if(typeof value!=='string'||value.length>200000)return false;
-    if(name==='underpassBoomboxTrack')return value.length>0&&value.length<=256;
+    if(name==='underpassBoomboxTrack')return value.length>0&&value.length<=512&&validBoomboxPlaybackState(value);
+    if(['underpassCyberVisorUnlocked','underpassCyberVisorOn'].includes(name))return value==='true'||value==='false';
     try{
       const parsed=JSON.parse(value);
+      if(name==='underpassWeatherState')return value.length<=2048&&validWeatherState(parsed);
       if(name==='underpassBlipBrain')return value.length<=maxBrainLength&&validBlipBrain(parsed);
       if(name==='underpassDiary')return Array.isArray(parsed)&&parsed.length<=80&&
         parsed.every(entry=>entry&&typeof entry.time==='string'&&entry.time.length<=50&&
@@ -85,11 +101,54 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(name==='underpassNeeds')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
         Object.values(parsed).every(Number.isFinite);
       if(name==='underpassAlienMemory')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed);
+      if(name==='underpassAlienIdentity')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        typeof parsed.displayName==='string'&&parsed.displayName.trim().length>0&&parsed.displayName.length<=24&&
+        typeof parsed.trueNameDiscovered==='boolean';
+      if(name==='underpassPersonality')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&parsed.version===1&&
+        typeof parsed.mood==='string'&&Number.isFinite(parsed.creativity)&&parsed.creativity>=0&&parsed.creativity<=100&&
+        Array.isArray(parsed.opinions)&&parsed.opinions.length<=32&&Array.isArray(parsed.wants)&&parsed.wants.length<=16;
+      if(name==='underpassComfySpots')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        Array.isArray(parsed.discovered)&&parsed.discovered.length<=32&&parsed.discovered.every(id=>typeof id==='string'&&id.length<=80)&&
+        typeof parsed.favorite==='string'&&parsed.favorite.length<=80&&parsed.visits&&typeof parsed.visits==='object'&&
+        !Array.isArray(parsed.visits)&&Object.values(parsed.visits).every(count=>Number.isSafeInteger(count)&&count>=0&&count<=1000000);
+      if(name==='underpassAlienBeacons')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        Array.isArray(parsed.found)&&parsed.found.length<=beaconIds.length&&parsed.found.every(id=>beaconIds.includes(id))&&
+        new Set(parsed.found).size===parsed.found.length;
+      if(name==='underpassRadioTransmissions')return Array.isArray(parsed)&&parsed.length<=transmissionIds.length&&
+        parsed.every(id=>transmissionIds.includes(id))&&new Set(parsed).size===parsed.length;
+      if(name==='underpassEstateInteractions')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        parsed.version===1&&Number.isFinite(parsed.nextRingAt)&&parsed.nextRingAt>=0&&
+        Number.isFinite(parsed.ringUntil)&&parsed.ringUntil>=0&&typeof parsed.deepOrbitUnlocked==='boolean'&&
+        Number.isFinite(parsed.alarmUntil)&&parsed.alarmUntil>=0&&Number.isFinite(parsed.alarmCooldownUntil)&&
+        parsed.alarmCooldownUntil>=0&&Number.isFinite(parsed.vendingCanUntil)&&parsed.vendingCanUntil>=0&&
+        Number.isFinite(parsed.deepSignalUntil)&&parsed.deepSignalUntil>=0;
+      if(name==='underpassUfoTuner')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        Number.isFinite(parsed.frequency)&&parsed.frequency>=88&&parsed.frequency<=110&&typeof parsed.locked==='boolean'&&
+        Array.isArray(parsed.parts)&&parsed.parts.length<=12&&parsed.parts.every(id=>typeof id==='string'&&id.length<=80)&&
+        (parsed.activePart===null||parsed.activePart&&typeof parsed.activePart==='object'&&
+          typeof parsed.activePart.id==='string'&&Number.isFinite(parsed.activePart.x)&&Number.isFinite(parsed.activePart.z));
+      if(name==='underpassBlipRequests')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&parsed.version===1&&
+        Array.isArray(parsed.active)&&parsed.active.length<=16&&Array.isArray(parsed.completed)&&parsed.completed.length<=40;
+      if(name==='underpassBlipGraffitiProgress')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        Number.isFinite(parsed.xp)&&parsed.xp>=0&&parsed.xp<=1000000&&
+        Number.isFinite(parsed.sessions)&&parsed.sessions>=0&&Array.isArray(parsed.motifs)&&parsed.motifs.length<=64&&
+        parsed.motifs.every(motif=>typeof motif==='string'&&motif.length<=120)&&
+        (parsed.lastWall===null||parsed.lastWall==='east'||parsed.lastWall==='west')&&parsed.placements&&
+        typeof parsed.placements==='object'&&!Array.isArray(parsed.placements)&&['east','west'].every(side=>
+          Array.isArray(parsed.placements[side])&&parsed.placements[side].length<=64&&
+          parsed.placements[side].every(position=>Number.isFinite(position)&&position>=0&&position<=1));
+      if(name==='underpassBlipBuilds')return Array.isArray(parsed)&&parsed.length<=20&&
+        parsed.every(build=>build&&typeof build.type==='string'&&build.type.length<=80);
+      if(name==='underpassLocalThoughtHistory')return Array.isArray(parsed)&&parsed.length<=20&&
+        parsed.every(thought=>typeof thought==='string'&&thought.length<=400);
+      if(name==='underpassSleepState')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        ['dreamCount','consolidations'].every(key=>Number.isSafeInteger(parsed[key])&&parsed[key]>=0&&parsed[key]<=1000000)&&
+        ['lastSleepAt','dreamInspiredUntil'].every(key=>Number.isFinite(parsed[key])&&parsed[key]>=0);
       if(name==='underpassShopState')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
         Number.isSafeInteger(parsed.pence)&&parsed.pence>=0&&Array.isArray(parsed.purchases)&&parsed.purchases.length<=20&&
         parsed.purchases.every(item=>item&&typeof item.id==='string'&&item.id.length<=100&&Number.isFinite(item.at))&&
         (parsed.paintLevel===undefined||Number.isFinite(parsed.paintLevel)&&parsed.paintLevel>=0&&parsed.paintLevel<=100)&&
-        (parsed.canTier===undefined||['starter','budget','pro','cosmic'].includes(parsed.canTier))&&
+        (parsed.canTier===undefined||['starter','matte','budget','pro','cosmic'].includes(parsed.canTier))&&
         (parsed.currency===undefined||validCurrencyState(parsed.currency));
     }catch(error){return false}
     return false;
@@ -100,6 +159,18 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     state.values[name]=value;
     if(remote)onValue(name,value);
     scheduleSave();
+  }
+  function validOfferingRequest(offering){
+    return offering&&typeof offering==='object'&&!Array.isArray(offering)&&
+      Object.keys(offering).sort().join(',')==='createdAt,id,kind,label,position,text'&&
+      typeof offering.id==='string'&&offering.id.length>0&&offering.id.length<=128&&
+      ['note','treat','graffiti'].includes(offering.kind)&&
+      typeof offering.label==='string'&&offering.label.length>0&&offering.label.length<=80&&
+      typeof offering.text==='string'&&offering.text.length<=160&&
+      offering.position&&typeof offering.position==='object'&&!Array.isArray(offering.position)&&
+      Object.keys(offering.position).sort().join(',')==='x,y,z'&&
+      ['x','y','z'].every(axis=>Number.isFinite(offering.position[axis])&&Math.abs(offering.position[axis])<10000)&&
+      Number.isFinite(offering.createdAt)&&offering.createdAt>=0;
   }
   function mergeGuestbook(value){
     const entries=JSON.parse(state.values.underpassGuestbook||'[]');
@@ -148,6 +219,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       const value=mergeGuestbook(incoming);
       applyValue('underpassGuestbook',value,true);
       publish('value',{sender:id,name:'underpassGuestbook',value});
+    }else if(event==='offering-request'){
+      if(!isHost())return;
+      if(!validOfferingRequest(payload.offering)){report(new Error('Invalid Blip offering request'));return}
+      try{onOfferingRequest(payload.offering)}
+      catch(error){report(error)}
     }else if(event==='shop-action'){
       if(!isHost()||typeof payload.request!=='string'||payload.request.length>128||
         !payload.action||typeof payload.action!=='object')return;
@@ -168,7 +244,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       clearTimer(request.timer);shopRequests.delete(payload.request);request.resolve(payload.result);
     }else if(event==='value'){
       if(!isHost()&&payload.sender!==hostId)return;
-      if(isHost()&&payload.sender!==id&&['underpassShopState','underpassBlipBrain'].includes(payload.name)){
+      if(isHost()&&payload.sender!==id&&hostManagedValues.has(payload.name)){
         report(new Error('Only the host can update shared shop or brain state'));return;
       }
       if(!allowedValues.has(payload.name)||!validValue(payload.name,payload.value)){
@@ -228,7 +304,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   async function start(){
     client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:true}}});
-    for(const event of ['value','guestbook-add','wall','pose','sync-request','shop-action','shop-result']){
+    for(const event of ['value','guestbook-add','offering-request','wall','pose','sync-request','shop-action','shop-result']){
       channel.on('broadcast',{event},({payload})=>receive(event,payload));
     }
     channel.on('presence',{event:'sync'},elect);
@@ -293,7 +369,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   }
   function setValue(name,value){
     if(!connected||!allowedValues.has(name))return;
-    if(['underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain'].includes(name)&&!isHost())return;
+    if(hostManagedValues.has(name)&&!isHost())return;
     if(!validValue(name,value)){report(new Error(`Invalid shared value: ${name}`));return}
     value=migrateRetiredMusicValue(name,value);
     if(name==='underpassGuestbook'&&isGuest()){
@@ -314,6 +390,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     queueWall(side,image);
   }
   function sendPose(pose){if(isHost())publish('pose',{sender:id,pose})}
+  function requestOffering(offering){
+    if(!isGuest()||!validOfferingRequest(offering))return false;
+    publish('offering-request',{sender:id,offering});
+    return true;
+  }
   function requestShopAction(action,request=makeId()){
     if(!isGuest())return Promise.reject(new Error('Shared shop host is unavailable'));
     if(typeof request!=='string'||!request||request.length>128||shopRequests.has(request)){
@@ -348,5 +429,5 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     }).catch(report);
     return activityQueue;
   }
-  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,createEntryId:makeId};
+  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,requestOffering,createEntryId:makeId};
 }

@@ -1,4 +1,4 @@
-export const MAX_CURRENCY_PICKUPS=5;
+export const MAX_CURRENCY_PICKUPS=6;
 const currencyWeights=[
   {value:5,limit:400},{value:10,limit:680},{value:20,limit:850},
   {value:50,limit:940},{value:100,limit:980},{value:200,limit:995},{value:500,limit:1000}

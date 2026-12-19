@@ -1,3 +1,105 @@
+const brainScanDriveNames={
+  creativeUrge:'Creative Urge',scavenge:'Scavenge','social':'Social / Cats',
+  curiosity:'Curiosity',food:'Food / Fizz',rest:'Rest / Sleep'
+};
+const brainScanHobbyNames={
+  streetArt:'Street Art',radioAstronomy:'Radio Astronomy',catWhispering:'Cat Whispering',
+  skateCulture:'Skate Culture',urbanScavenging:'Urban Scavenging'
+};
+const brainScanHobbyLevels=xp=>xp>=75?'Master':xp>=55?'Obsessed':xp>=35?'Hobbyist':'Curious';
+const brainStandingTier=value=>value>=80?'Cosmic Kin':value>=50?'Trusted Mate':value>=20?'Familiar Face':'A New Face';
+const brainScanGoalNames={
+  paint:'Paint street art',restock:'Restock paint',forage_food:'Find food change',food:'Grab food',
+  social:'Hang with Binx & Chip',radio:'Listen to the Broken Ship Radio',explore:'Explore a curiosity',rest:'Rest & recharge'
+};
+const brainScanStepNames={
+  scavenge:'Scavenge Pocket Change',scavenge_food:'Find snack change',restock:'Restock at Graff Shop',
+  travel_paint:'Head to a painting spot',paint:'Paint a mural',buy_food:'Buy food or fizz',
+  find_cat:'Find a cat',hang_out:'Hang out with a cat',radio:'Tune in to night static',
+  travel_explore:'Travel to a curiosity',inspect:'Inspect the place',travel_rest:'Find a comfy spot',sleep:'Rest and recharge'
+};
+
+export function updateWeatherSelect(select,mode){
+  if(!select||!['clear','drizzle','rain','snow'].includes(mode)){
+    throw new TypeError('Weather selector requires an existing weather mode');
+  }
+  if(select.options&&!Array.from(select.options).some(option=>option.value===mode)){
+    throw new RangeError(`Weather option is missing: ${mode}`);
+  }
+  if(select.value!==mode)select.value=mode;
+  return select.value===mode;
+}
+
+export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAIN'){
+  if(!root||root.hidden||!brain)return false;
+  const query=selector=>root.querySelector(selector);
+  const pulse=query('#brainScanPulse'),bpmLabel=brain.currentBpmLabel||'CURIOUS · 68 BPM';
+  query('#brainScanBpm').textContent=bpmLabel;
+  query('#brainScanAuthority').textContent=authority;
+  const bpm=Number(bpmLabel.match(/(\d{2,3}) BPM$/)?.[1])||68;
+  pulse.style.setProperty('--brain-pulse-duration',`${60/bpm}s`);
+  const interval=Math.max(1000,brain.heartbeatIntervalMs||5000),elapsed=Math.max(0,now-(brain.heartbeatAt||now));
+  const remaining=Math.max(0,interval-elapsed),progress=Math.min(1,elapsed/interval),circumference=2*Math.PI*23;
+  query('#brainScanRing').style.strokeDashoffset=String(circumference*(1-progress));
+  query('#brainScanCountdown').textContent=remaining>0
+    ?`Next thought · ${(remaining/1000).toFixed(1)}s`:'Next thought · syncing';
+
+  const plan=brain.activeGoalPlan,step=plan?.steps?.[plan.index];
+  query('#brainScanGoal').textContent=plan
+    ?`${brainScanGoalNames[plan.goal]||plan.goal} · ${brainScanStepNames[step]||String(step||'').replaceAll('_',' ')}`
+    :'Choosing what to do next';
+  query('#brainScanReason').textContent=brain.lastFiredReason||'Waiting for the next thought beat.';
+
+  const driveEntries=Object.entries(brain.driveScores||{});
+  const leadingDrive=driveEntries.sort((a,b)=>b[1]-a[1])[0]?.[0];
+  for(const [id,label] of Object.entries(brainScanDriveNames)){
+    const row=query(`[data-drive="${id}"]`),value=Math.round(Math.max(0,Math.min(1,brain.driveScores?.[id]||0))*100);
+    row.querySelector('[data-value]').textContent=`${value}%`;
+    row.querySelector('[data-fill]').style.width=`${value}%`;
+    row.classList.toggle('is-leading',id===leadingDrive&&value>0);
+    row.setAttribute('aria-label',`${label}: ${value}%`);
+  }
+  const daily=brain.dailyBuffer||[],beliefs=brain.coreBeliefs||[],treasures=brain.treasuredMemories||[];
+  query('#brainScanDailyCount').textContent=`DAILY BUFFER · ${daily.length}/8`;
+  query('#brainScanDailyPreview').textContent=daily.slice().sort((a,b)=>b.at-a.at)[0]?.text||'No recent moments.';
+  query('#brainScanBeliefCount').textContent=`CORE BELIEFS · ${beliefs.length}/6`;
+  query('#brainScanBeliefPreview').textContent=beliefs.slice().sort((a,b)=>b.at-a.at)[0]?.text||'Beliefs are still forming.';
+  query('#brainScanTreasureCount').textContent=`TREASURED · ${treasures.length}/5`;
+  query('#brainScanTreasurePreview').textContent=treasures[treasures.length-1]?.text||'Nothing treasured yet.';
+  const favoriteTrack=Object.values(brain.musicMemory||{}).filter(track=>track.listens>0)
+    .sort((a,b)=>b.affinity-a.affinity||b.listens-a.listens)[0];
+  query('#brainScanFavoriteTrack').textContent=favoriteTrack
+    ?`${favoriteTrack.label} · ${Math.round(favoriteTrack.affinity*100)}% fondness`
+    :'Still listening.';
+  for(const [id,label] of Object.entries(brainScanHobbyNames)){
+    const row=query(`[data-hobby="${id}"]`),hobby=brain.hobbies?.[id],xp=Math.max(0,Math.min(100,hobby?.xp||0));
+    row.querySelector('[data-value]').textContent=`${brainScanHobbyLevels(xp)} · ${Math.round(xp)}%`;
+    row.querySelector('[data-fill]').style.width=`${xp}%`;
+    row.setAttribute('aria-label',`${label}: ${brainScanHobbyLevels(xp)} ${Math.round(xp)}%`);
+  }
+  const standing=Math.max(0,Math.min(100,brain.blipStanding||0));
+  query('#brainScanStanding').textContent=`${brainStandingTier(standing)} · ${Math.round(standing)}/100`;
+  query('#brainScanStandingFill').style.width=`${standing}%`;
+  return true;
+}
+
+export function createInteractionPrompt(root=document.body){
+  if(!root||typeof root.append!=='function')throw new TypeError('Interaction prompt requires a DOM root');
+  const button=document.createElement('button');
+  button.type='button';button.className='world-interaction-prompt';button.hidden=true;
+  button.setAttribute('aria-live','polite');button.setAttribute('aria-label','Use nearby object');
+  root.append(button);
+  let handler=null;
+  button.addEventListener('click',()=>handler?.());
+  return {
+    show(label,onUse){
+      button.textContent=label;handler=typeof onUse==='function'?onUse:null;button.hidden=!handler;
+    },
+    hide(){button.hidden=true;handler=null},
+    element:button
+  };
+}
+
 export function createLocationSubtitle({element,worldZones,tunnelBounds,moundBounds,landmarks=[]}){
   const labels={skatepark:'DIY SKATEPARK',chippy:'LATE-NIGHT CHIPPY',shop:"BOSSMAN'S 24/7",'graff-shop':'GRAFF SHOP',
     billboard:'THE BILLBOARD',ufo:'CRASH SITE',trees:'CRASH SITE'};
@@ -49,12 +151,42 @@ export function createFamiliarityModal({onOpen}){
   dialog.addEventListener('close',()=>{trigger.setAttribute('aria-expanded','false');trigger.focus()});
 }
 
-export function createBlipLearningRenderer({opinionsElement,memoriesElement,artElement=null}){
+export function createResetConfirmation(button,onConfirm,{timeout=5000,onError=error=>console.error('Blip reset failed:',error)}={}){
+  if(!button||typeof button.addEventListener!=='function'||typeof onConfirm!=='function'||
+    !Number.isFinite(timeout)||timeout<=0||typeof onError!=='function'){
+    throw new TypeError('Blip reset confirmation dependencies are invalid');
+  }
+  const label=button.textContent;
+  let armed=false,busy=false,timer=null;
+  function disarm(){
+    if(timer!==null){clearTimeout(timer);timer=null}
+    armed=false;button.textContent=label;button.removeAttribute('aria-pressed');
+  }
+  button.addEventListener('click',()=>{
+    if(busy)return;
+    if(!armed){
+      armed=true;button.textContent='CONFIRM RESET?';button.setAttribute('aria-pressed','true');
+      timer=setTimeout(disarm,timeout);return;
+    }
+    disarm();busy=true;button.disabled=true;
+    let result;
+    try{result=onConfirm()}
+    catch(error){onError(error);busy=false;button.disabled=false;return}
+    Promise.resolve(result).catch(onError).finally(()=>{
+      busy=false;button.disabled=false;
+    });
+  });
+  return {disarm};
+}
+
+export function createBlipLearningRenderer({opinionsElement,memoriesElement,artElement=null,
+  hobbiesElement=null,standingLabel=null,standingFill=null}){
   if(!opinionsElement||!memoriesElement)throw new TypeError('Blip learning sections are unavailable');
-  function render({opinions=[],memories=[],art=[]}={}){
+  function render({opinions=[],memories=[],art=[],hobbies=[],standing=null}={}){
     opinionsElement.replaceChildren();
     memoriesElement.replaceChildren();
     artElement?.replaceChildren();
+    hobbiesElement?.replaceChildren();
     const addEmpty=(list,text)=>{
       const item=document.createElement('li');item.className='memory-empty';item.textContent=text;list.append(item);
     };
@@ -76,6 +208,27 @@ export function createBlipLearningRenderer({opinionsElement,memoriesElement,artE
           const item=document.createElement('li');item.textContent=text;artElement.append(item);
         }
       }else addEmpty(artElement,'Blip is still finding his artistic signature.');
+    }
+    if(standing&&standingLabel&&standingFill){
+      standingLabel.textContent=`${standing.tier} · ${Math.round(standing.value)}/100`;
+      standingFill.style.width=`${standing.value}%`;
+      standingFill.setAttribute('aria-valuenow',String(Math.round(standing.value)));
+    }
+    if(hobbiesElement){
+      if(hobbies.length){
+        for(const hobby of hobbies){
+          const item=document.createElement('li'),heading=document.createElement('div'),
+            name=document.createElement('span'),level=document.createElement('span'),
+            track=document.createElement('div'),fill=document.createElement('div');
+          item.className='hobby-row';heading.className='hobby-heading';
+          name.textContent=hobby.label;level.textContent=`${hobby.level} · ${Math.round(hobby.xp)}%`;
+          track.className='hobby-track';track.setAttribute('role','meter');
+          track.setAttribute('aria-label',hobby.label);track.setAttribute('aria-valuemin','0');
+          track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(Math.round(hobby.xp)));
+          fill.className='hobby-fill';fill.style.width=`${hobby.xp}%`;
+          heading.append(name,level);track.append(fill);item.append(heading,track);hobbiesElement.append(item);
+        }
+      }else addEmpty(hobbiesElement,'Blip is still finding his longer-term interests.');
     }
   }
   return {render};

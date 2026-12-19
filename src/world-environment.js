@@ -1,11 +1,142 @@
-export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBounds,findSceneObject,getWeatherMode,getRainIntensity}){
-  const rainCount=1600,rainFieldSize=60,rainPositions=new Float32Array(rainCount*3);
+export const WEATHER_MODES=['clear','drizzle','rain','snow'];
+const WEATHER_MODE_SET=new Set(WEATHER_MODES);
+const WEATHER_MINUTES=60*1000;
+const WEATHER_BLEND_KEYS=['clear','drizzle','rain','snow'];
+
+export function seasonalWeatherWeights(month=new Date().getMonth()){
+  if(!Number.isInteger(month)||month<0||month>11)throw new RangeError('Calendar month must be in [0, 11]');
+  return month===11||month===0
+    ?{snow:.42,clear:.38,drizzle:.14,rain:.06}
+    :{clear:.4,drizzle:.3,rain:.2,snow:.1};
+}
+
+export function chooseNaturalWeather(random=Math.random,month=new Date().getMonth()){
+  if(typeof random!=='function')throw new TypeError('Weather random source must be a function');
+  const roll=Number(random());
+  if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Weather random value must be in [0, 1)');
+  const weights=seasonalWeatherWeights(month);
+  let remaining=roll;
+  for(const [mode,weight] of Object.entries(weights)){
+    if(remaining<weight)return mode;
+    remaining-=weight;
+  }
+  return 'snow';
+}
+
+export function weatherFrontDurationMs(random=Math.random){
+  const roll=Number(random());
+  if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Weather random value must be in [0, 1)');
+  return 12*WEATHER_MINUTES+Math.floor(roll*10*WEATHER_MINUTES);
+}
+
+export function manualWeatherHoldMs(random=Math.random){
+  const roll=Number(random());
+  if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Weather random value must be in [0, 1)');
+  return 15*WEATHER_MINUTES+Math.floor(roll*5*WEATHER_MINUTES);
+}
+
+export function weatherTransitionDurationMs(random=Math.random){
+  const roll=Number(random());
+  if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Weather random value must be in [0, 1)');
+  return 25000+Math.floor(roll*10000);
+}
+
+function oneHotWeather(mode){
+  return Object.fromEntries(WEATHER_BLEND_KEYS.map(key=>[key,key===mode?1:0]));
+}
+
+export function validWeatherState(state){
+  if(!state||typeof state!=='object'||Array.isArray(state)||
+    Object.keys(state).sort().join(',')!=='fromMix,manualUntil,mode,nextFrontAt,transitionDurationMs,transitionStartedAt,version'||
+    state.version!==1||!WEATHER_MODE_SET.has(state.mode)||
+    !Number.isFinite(state.transitionStartedAt)||state.transitionStartedAt<0||
+    !Number.isFinite(state.transitionDurationMs)||state.transitionDurationMs<0||state.transitionDurationMs>35000||
+    !Number.isFinite(state.nextFrontAt)||state.nextFrontAt<0||
+    !Number.isFinite(state.manualUntil)||state.manualUntil<0||
+    !state.fromMix||typeof state.fromMix!=='object'||Array.isArray(state.fromMix)||
+    Object.keys(state.fromMix).sort().join(',')!==WEATHER_BLEND_KEYS.slice().sort().join(','))return false;
+  const values=WEATHER_BLEND_KEYS.map(key=>state.fromMix[key]);
+  return values.every(value=>Number.isFinite(value)&&value>=0&&value<=1)&&
+    Math.abs(values.reduce((sum,value)=>sum+value,0)-1)<.001;
+}
+
+export function createDynamicWeatherController({now=()=>Date.now(),random=Math.random,
+  month=()=>new Date().getMonth(),initialState=null,onStateChange=()=>{}}={}){
+  if(typeof now!=='function'||typeof random!=='function'||typeof month!=='function'||
+    typeof onStateChange!=='function')throw new TypeError('Weather controller dependencies are invalid');
+  const initialTime=Number(now());
+  if(!Number.isFinite(initialTime)||initialTime<0)throw new RangeError('Weather clock must be non-negative');
+  let state;
+  if(validWeatherState(initialState)){
+    state={...initialState,fromMix:{...initialState.fromMix}};
+  }else{
+    const mode=chooseNaturalWeather(random,month());
+    state={version:1,mode,fromMix:oneHotWeather(mode),transitionStartedAt:initialTime,
+      transitionDurationMs:0,nextFrontAt:initialTime+weatherFrontDurationMs(random),manualUntil:0};
+  }
+  function snapshot(at=Number(now())){
+    if(!Number.isFinite(at)||at<0)throw new RangeError('Weather time must be non-negative');
+    const raw=state.transitionDurationMs===0?1:
+      Math.max(0,Math.min(1,(at-state.transitionStartedAt)/state.transitionDurationMs));
+    const progress=raw*raw*(3-2*raw),target=oneHotWeather(state.mode);
+    const mix=Object.fromEntries(WEATHER_BLEND_KEYS.map(key=>
+      [key,state.fromMix[key]+(target[key]-state.fromMix[key])*progress]));
+    const calendarMonth=month();
+    return {mode:state.mode,mix,progress,manualUntil:state.manualUntil,nextFrontAt:state.nextFrontAt,
+      winterSeason:calendarMonth===11||calendarMonth===0};
+  }
+  function transition(mode,at,manualUntil,reason,transitionMs=weatherTransitionDurationMs(random)){
+    if(!WEATHER_MODE_SET.has(mode))throw new RangeError(`Unknown weather mode: ${mode}`);
+    const previous={...state,fromMix:{...state.fromMix}};
+    const fromMix=snapshot(at).mix,transitionDurationMs=transitionMs;
+    const holdUntil=manualUntil||0;
+    state={version:1,mode,fromMix,transitionStartedAt:at,transitionDurationMs,
+      nextFrontAt:holdUntil||at+weatherFrontDurationMs(random),manualUntil:holdUntil};
+    onStateChange({...state,fromMix:{...state.fromMix}},previous,reason);
+    return snapshot(at);
+  }
+  function setManualPreset(mode,at=Number(now())){
+    if(!WEATHER_MODE_SET.has(mode))throw new RangeError(`Unknown weather mode: ${mode}`);
+    if(!Number.isFinite(at)||at<0)throw new RangeError('Weather time must be non-negative');
+    const duration=weatherTransitionDurationMs(random),holdUntil=at+duration+manualWeatherHoldMs(random);
+    return transition(mode,at,holdUntil,'manual',duration);
+  }
+  function update(at=Number(now()),authoritative=true){
+    if(!Number.isFinite(at)||at<0)throw new RangeError('Weather time must be non-negative');
+    if(authoritative){
+      if(state.manualUntil>0&&at>=state.manualUntil){
+        const mode=chooseNaturalWeather(random,month());
+        transition(mode,at,0,'resume');
+      }else if(state.manualUntil===0&&at>=state.nextFrontAt){
+        const mode=chooseNaturalWeather(random,month());
+        transition(mode,at,0,'front');
+      }
+    }
+    return snapshot(at);
+  }
+  function applySyncedState(next){
+    if(!validWeatherState(next))throw new TypeError('Invalid synchronized weather state');
+    state={...next,fromMix:{...next.fromMix}};
+    return snapshot(Number(now()));
+  }
+  return {update,setManualPreset,applySyncedState,getState:()=>({...state,fromMix:{...state.fromMix}}),snapshot};
+}
+
+export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBounds,findSceneObject,
+  getWeatherMode,getRainIntensity,getSnowIntensity=()=>getWeatherMode()==='snow'?1:0}){
+  const rainCount=3600,rainFieldSize=110,rainPositions=new Float32Array(rainCount*3);
   const rainLandingHeights=new Float32Array(rainCount),rainMoundHits=new Uint8Array(rainCount);
   const rainLandingChecks=new Float32Array(rainCount*2);
   const rainGeometry=new THREE.BufferGeometry();rainGeometry.setAttribute('position',new THREE.BufferAttribute(rainPositions,3));
   rainGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
   const rainMaterial=new THREE.PointsMaterial({color:rainColor,size:.045,transparent:true,opacity:.45,depthWrite:false});
   const rain=new THREE.Points(rainGeometry,rainMaterial);rain.visible=false;rain.frustumCulled=false;world.add(rain);
+  const rainStreakPositions=new Float32Array(rainCount*6),rainStreakGeometry=new THREE.BufferGeometry();
+  rainStreakGeometry.setAttribute('position',new THREE.BufferAttribute(rainStreakPositions,3));
+  rainStreakGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const rainStreakMaterial=new THREE.LineBasicMaterial({color:rainColor,transparent:true,opacity:.55,depthWrite:false});
+  const rainStreaks=new THREE.LineSegments(rainStreakGeometry,rainStreakMaterial);
+  rainStreaks.visible=false;rainStreaks.frustumCulled=false;world.add(rainStreaks);
   const rainMoundBounds=new THREE.Box3(),rainMoundMeshes=[],rainRaycaster=new THREE.Raycaster();
   const rainRayOrigin=new THREE.Vector3(),rainRayDown=new THREE.Vector3(0,-1,0),rainRayHits=[];
   const rainSplashLimit=120,rainSplashPositions=new Float32Array(rainSplashLimit*3);
@@ -17,7 +148,9 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
     color:rainColor,size:.055,transparent:true,opacity:.55,depthWrite:false
   }));
   rainSplashes.visible=false;rainSplashes.frustumCulled=false;world.add(rainSplashes);
-  let rainSplashCount=0,activeRainCount=rainCount;
+  let rainSplashCount=0,activeRainCount=0;
+  const snowColor=new THREE.Color('#f0f8ff'),baseRainColor=new THREE.Color(rainColor);
+  let environmentReady=false;
   function configureRainShelter(model){
     rainMoundBounds.makeEmpty();rainMoundMeshes.length=0;
     for(const name of ['Grass cap | flat over tunnel roof','Grass bank | left slope','Grass bank | right slope']){
@@ -35,7 +168,7 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
   }
   function updateRainLanding(index){
     const j=index*3,x=rainPositions[j],z=rainPositions[j+2];
-    let height=.1,mound=false;
+    let height=0,mound=false;
     if(!rainMoundBounds.isEmpty()&&x>=rainMoundBounds.min.x&&x<=rainMoundBounds.max.x&&
       z>=rainMoundBounds.min.z&&z<=rainMoundBounds.max.z){
       rainRayOrigin.set(x,rainMoundBounds.max.y+1,z);
@@ -51,7 +184,7 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
     rainLandingChecks[index*2]=x;rainLandingChecks[index*2+1]=z;
   }
   function initializeRainParticles(){
-    const bottom=Math.max(.1,camera.position.y-24),top=Math.max(18,camera.position.y+12);
+    const bottom=0,top=32;
     for(let i=0;i<activeRainCount;i++){
       const j=i*3;
       rainPositions[j]=camera.position.x+(Math.random()-.5)*rainFieldSize;
@@ -61,6 +194,17 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
       rainPositions[j+1]=base+Math.random()*Math.max(.01,top-base);
     }
     rainGeometry.attributes.position.needsUpdate=true;
+  }
+  function initializeRainRange(start,end){
+    const bottom=0,top=32;
+    for(let i=start;i<end;i++){
+      const j=i*3;
+      rainPositions[j]=camera.position.x+(Math.random()-.5)*rainFieldSize;
+      rainPositions[j+2]=camera.position.z+(Math.random()-.5)*rainFieldSize;
+      updateRainLanding(i);
+      const base=Math.max(bottom,rainLandingHeights[i]+.02);
+      rainPositions[j+1]=base+Math.random()*Math.max(.01,top-base);
+    }
   }
   function splashOnMound(x,y,z){
     for(let i=0;i<3&&rainSplashCount<rainSplashLimit;i++){
@@ -79,14 +223,29 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
   }
   function updateRainParticles(dt,time){
     const half=rainFieldSize/2,minX=camera.position.x-half,minZ=camera.position.z-half;
-    const bottom=Math.max(.1,camera.position.y-24),top=Math.max(18,camera.position.y+12);
-    const snowing=getWeatherMode()==='snow';
+    const bottom=0,top=32;
+    const rainIntensity=Math.max(0,Math.min(1,getRainIntensity()));
+    const snowIntensity=Math.max(0,Math.min(1,getSnowIntensity()));
+    const desiredCount=Math.round(rainCount*Math.max(rainIntensity,snowIntensity));
+    if(desiredCount>activeRainCount){
+      initializeRainRange(activeRainCount,desiredCount);
+      activeRainCount=desiredCount;
+    }else if(desiredCount<activeRainCount)activeRainCount=desiredCount;
+    rainGeometry.setDrawRange(0,activeRainCount);
+    rain.visible=environmentReady&&activeRainCount>0;
+    rainSplashes.visible=environmentReady&&(rainIntensity>.01||snowIntensity>.01);
+    rainMaterial.color.copy(baseRainColor).lerp(snowColor,snowIntensity);
+    rainMaterial.size=THREE.MathUtils.lerp(.075,.12,snowIntensity);
+    rainMaterial.opacity=Math.min(1,rainIntensity*.58+snowIntensity*.78);
+    rainSplashes.material.opacity=.55*rainIntensity+.8*snowIntensity;
+    rainStreaks.visible=environmentReady&&rainIntensity>.01;
+    rainStreakMaterial.color.copy(baseRainColor).lerp(snowColor,snowIntensity*.35);
+    rainStreakMaterial.opacity=.64*rainIntensity;
+    rainStreakGeometry.setDrawRange(0,activeRainCount*2);
     for(let i=0;i<activeRainCount;i++){
       const j=i*3;
-      if(snowing){
-        rainPositions[j]+=(.14+Math.sin(time*.7+i*1.73)*.35)*dt;
-        rainPositions[j+2]+=Math.cos(time*.5+i*2.17)*.2*dt;
-      }
+      rainPositions[j]+=(.14+Math.sin(time*.7+i*1.73)*.35)*snowIntensity*dt;
+      rainPositions[j+2]+=Math.cos(time*.5+i*2.17)*.2*snowIntensity*dt;
       const x=rainPositions[j],z=rainPositions[j+2];
       const wrappedX=minX+THREE.MathUtils.euclideanModulo(x-minX,rainFieldSize);
       const wrappedZ=minZ+THREE.MathUtils.euclideanModulo(z-minZ,rainFieldSize);
@@ -96,26 +255,36 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
         rainPositions[j+1]=base+Math.random()*Math.max(.01,top-base);
       }
       const px=rainPositions[j],pz=rainPositions[j+2];
-      if(snowing&&rainPositions[j+1]<rainMoundBounds.max.y+1&&
+      if(snowIntensity>.05&&rainPositions[j+1]<rainMoundBounds.max.y+1&&
         (rainMoundHits[i]||(!rainMoundBounds.isEmpty()&&px>=rainMoundBounds.min.x&&px<=rainMoundBounds.max.x&&
           pz>=rainMoundBounds.min.z&&pz<=rainMoundBounds.max.z))&&
         Math.hypot(px-rainLandingChecks[i*2],pz-rainLandingChecks[i*2+1])>.12)updateRainLanding(i);
       let landing=rainLandingHeights[i];
       const overRoof=!shelterRoofBounds.isEmpty()&&px>=shelterRoofBounds.min.x&&px<=shelterRoofBounds.max.x&&
         pz>=shelterRoofBounds.min.z&&pz<=shelterRoofBounds.max.z;
-      if(snowing&&overRoof)landing=Math.max(landing,shelterRoofBounds.max.y+.02);
-      rainPositions[j+1]-=(snowing?1.15:4+getRainIntensity()*6)*dt;
+      if(snowIntensity>.05&&overRoof)landing=Math.max(landing,shelterRoofBounds.max.y+.02);
+      rainPositions[j+1]-=THREE.MathUtils.lerp(4+rainIntensity*6,1.15,snowIntensity)*dt;
       if(rainPositions[j+1]<=landing){
         if(rainMoundHits[i]||overRoof){
-          if(snowing)settleSnowOnMound(px,landing,pz);
+          if(snowIntensity>.5)settleSnowOnMound(px,landing,pz);
           else splashOnMound(px,landing,pz);
         }
-        rainPositions[j+1]=Math.max(top,landing+1)+Math.random()*4;
+        const base=Math.min(top,landing+.02);
+        rainPositions[j+1]=base+Math.random()*Math.max(.01,top-base);
       }else if((rainPositions[j+1]<bottom&&!rainMoundHits[i]&&!overRoof)||rainPositions[j+1]>top+4){
-        rainPositions[j+1]=Math.max(top,landing+1)+Math.random()*4;
+        const base=Math.min(top,landing+.02);
+        rainPositions[j+1]=base+Math.random()*Math.max(.01,top-base);
       }
+      const streakIndex=i*6;
+      rainStreakPositions[streakIndex]=rainPositions[j];
+      rainStreakPositions[streakIndex+1]=rainPositions[j+1]+.42;
+      rainStreakPositions[streakIndex+2]=rainPositions[j+2];
+      rainStreakPositions[streakIndex+3]=rainPositions[j]-.04;
+      rainStreakPositions[streakIndex+4]=rainPositions[j+1]-.3;
+      rainStreakPositions[streakIndex+5]=rainPositions[j+2];
     }
     rainGeometry.attributes.position.needsUpdate=true;
+    rainStreakGeometry.attributes.position.needsUpdate=true;
     for(let i=rainSplashCount-1;i>=0;i--){
       const j=i*3;
       rainSplashLifetimes[i]-=dt;
@@ -128,7 +297,7 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
         }
         continue;
       }
-      if(!snowing){
+      if(snowIntensity<.5){
         rainSplashVelocities[j+1]-=5*dt;
         for(let axis=0;axis<3;axis++)rainSplashPositions[j+axis]+=rainSplashVelocities[j+axis]*dt;
       }
@@ -136,18 +305,30 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
     rainSplashGeometry.setDrawRange(0,rainSplashCount);
     rainSplashGeometry.attributes.position.needsUpdate=true;
   }
-  function setPrecipitation(value,intensity,environmentLoaded){
-    activeRainCount=value==='drizzle'?700:value==='snow'?1100:rainCount;rainGeometry.setDrawRange(0,activeRainCount);
-    rain.visible=(intensity>0||value==='snow')&&environmentLoaded;rainSplashes.visible=rain.visible;
-    rainSplashCount=0;rainSplashGeometry.setDrawRange(0,0);
-    if(rain.visible)initializeRainParticles();
-    rainMaterial.color.set(value==='snow'?'#f0f8ff':rainColor);
-    rainMaterial.size=value==='snow'?.1:.045;
-    rainMaterial.opacity=value==='snow'?.8:value==='rain'?.55:.34;
-    rainSplashes.material.color.set(value==='snow'?'#f0f8ff':rainColor);
-    rainSplashes.material.size=value==='snow'?.08:.055;
+  function setPrecipitation(value,intensity,environmentLoaded,snowIntensity=value==='snow'?1:0){
+    if(!WEATHER_MODE_SET.has(value)||![intensity,snowIntensity].every(Number.isFinite)){
+      throw new TypeError('Precipitation state is invalid');
+    }
+    environmentReady=environmentLoaded;
+    const total=Math.max(0,Math.min(1,Math.max(intensity,snowIntensity)));
+    const nextCount=Math.round(rainCount*total);
+    if(nextCount>activeRainCount)initializeRainRange(activeRainCount,nextCount);
+    activeRainCount=nextCount;rainGeometry.setDrawRange(0,activeRainCount);
+    rain.visible=environmentReady&&activeRainCount>0;
+    rainSplashes.visible=environmentReady&&(intensity>.01||snowIntensity>.01);
+    rainStreaks.visible=environmentReady&&intensity>.01;
+    rainMaterial.color.copy(baseRainColor).lerp(snowColor,Math.max(0,Math.min(1,snowIntensity)));
+    rainMaterial.size=THREE.MathUtils.lerp(.075,.12,Math.max(0,Math.min(1,snowIntensity)));
+    rainMaterial.opacity=Math.min(1,intensity*.58+snowIntensity*.78);
+    rainSplashes.material.color.copy(baseRainColor).lerp(snowColor,Math.max(0,Math.min(1,snowIntensity)));
+    rainSplashes.material.size=THREE.MathUtils.lerp(.055,.08,snowIntensity);
+    rainSplashes.material.opacity=.55*intensity+.8*snowIntensity;
+    rainStreakMaterial.color.copy(baseRainColor).lerp(snowColor,Math.max(0,Math.min(1,snowIntensity))*.35);
+    rainStreakMaterial.opacity=.64*intensity;
+    rainStreakGeometry.setDrawRange(0,activeRainCount*2);
   }
-  return {rain,rainSplashes,configureRainShelter,isUnderSnowShelter,initializeRainParticles,updateRainParticles,setPrecipitation};
+  return {rain,rainStreaks,rainSplashes,configureRainShelter,isUnderSnowShelter,initializeRainParticles,
+    updateRainParticles,setPrecipitation};
 }
 
 export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,sceneBrightness,localMinuteOfDay,
@@ -156,6 +337,12 @@ export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,s
   const winterAmbientColors=['#d8eaf3','#c8bed5','#858fb9'].map(color=>new THREE.Color(color));
   const winterGroundColors=['#b5cedd','#a9a4bb','#687398'].map(color=>new THREE.Color(color));
   const winterFogColor=new THREE.Color(),winterAmbientColor=new THREE.Color(),winterGroundColor=new THREE.Color();
+  const rainSkyTint=new THREE.Color('#68768a'),rainHorizonTint=new THREE.Color('#8895a4');
+  const rainFogTint=new THREE.Color('#7b8998'),rainAmbientTint=new THREE.Color('#9aa8b2');
+  const rainGroundTint=new THREE.Color('#3b424d'),rainSunTint=new THREE.Color('#b6c1ca');
+  const drizzleSkyTint=new THREE.Color('#8a97a8'),drizzleHorizonTint=new THREE.Color('#a8b2bd');
+  const crispWinterSky=new THREE.Color('#8099b1'),crispWinterHorizon=new THREE.Color('#c2d1d9');
+  const weatherZenith=new THREE.Color(),weatherHorizon=new THREE.Color();
   const winterWarmLight=new THREE.Color('#ffe1ac'),tunnelBlueLight=new THREE.Color('#5ce1ff');
   const makeSkyPalette=(values)=>({
     zenith:new THREE.Color(values.zenith),horizon:new THREE.Color(values.horizon),
@@ -321,21 +508,32 @@ export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,s
       phaseName=timeModeDescriptions[state.timeOfDayMode].toUpperCase();
     }
     state.nightBlend=currentSkyPalette.nightGlow;
-    const snowTarget=state.weatherMode==='snow'?1:0;
+    const snowTarget=THREE.MathUtils.clamp(state.weatherSnowIntensity??(state.weatherMode==='snow'?1:0),0,1);
     state.snowBlend=THREE.MathUtils.damp(state.snowBlend,snowTarget,1.3,dt);
     if(Math.abs(state.snowBlend-snowTarget)<.001)state.snowBlend=snowTarget;
+    const rainIntensity=THREE.MathUtils.clamp(state.weatherRainIntensity||0,0,1);
+    const drizzleIntensity=THREE.MathUtils.clamp(state.weatherDrizzleIntensity||0,0,1);
+    const wetIntensity=Math.max(rainIntensity,drizzleIntensity*.55);
+    const winterClearBlend=state.weatherWinterSeason ? .22*(1-state.snowBlend) : 0;
     const winterPhase=Math.min(1,state.nightBlend/.42),winterNight=Math.max(0,(state.nightBlend-.42)/.58);
     winterFogColor.copy(winterFogColors[0]).lerp(winterFogColors[1],winterPhase).lerp(winterFogColors[2],winterNight);
     winterAmbientColor.copy(winterAmbientColors[0]).lerp(winterAmbientColors[1],winterPhase).lerp(winterAmbientColors[2],winterNight);
     winterGroundColor.copy(winterGroundColors[0]).lerp(winterGroundColors[1],winterPhase).lerp(winterGroundColors[2],winterNight);
-    scene.background.copy(currentSkyPalette.zenith);
-    scene.fog.color.copy(currentSkyPalette.fog).lerp(winterFogColor,state.snowBlend);
+    const zenith=weatherZenith.copy(currentSkyPalette.zenith).lerp(drizzleSkyTint,drizzleIntensity*.3)
+      .lerp(rainSkyTint,rainIntensity*.55).lerp(crispWinterSky,winterClearBlend).lerp(winterFogColors[0],state.snowBlend*.2);
+    const horizon=weatherHorizon.copy(currentSkyPalette.horizon).lerp(drizzleHorizonTint,drizzleIntensity*.28)
+      .lerp(rainHorizonTint,rainIntensity*.4).lerp(crispWinterHorizon,winterClearBlend).lerp(winterFogColors[0],state.snowBlend*.18);
+    scene.background.copy(zenith);
+    scene.fog.color.copy(currentSkyPalette.fog).lerp(rainFogTint,wetIntensity*.5)
+      .lerp(winterFogColor,state.snowBlend);
     scene.fog.density=currentSkyPalette.fogDensity*state.weatherFogFactor;
-    hemisphereLight.color.copy(currentSkyPalette.ambient).lerp(winterAmbientColor,state.snowBlend);
-    hemisphereLight.groundColor.copy(currentSkyPalette.ground).lerp(winterGroundColor,state.snowBlend);
-    hemisphereLight.intensity=(currentSkyPalette.ambientIntensity+state.snowBlend*.18)*sceneBrightness();
-    sunLight.color.copy(currentSkyPalette.sunColor);
-    sunLight.intensity=currentSkyPalette.sunIntensity*sceneBrightness();
+    hemisphereLight.color.copy(currentSkyPalette.ambient).lerp(rainAmbientTint,wetIntensity*.36)
+      .lerp(winterAmbientColor,state.snowBlend);
+    hemisphereLight.groundColor.copy(currentSkyPalette.ground).lerp(rainGroundTint,wetIntensity*.3)
+      .lerp(winterGroundColor,state.snowBlend);
+    hemisphereLight.intensity=(currentSkyPalette.ambientIntensity+state.snowBlend*.18-wetIntensity*.08)*sceneBrightness();
+    sunLight.color.copy(currentSkyPalette.sunColor).lerp(rainSunTint,wetIntensity*.3);
+    sunLight.intensity=currentSkyPalette.sunIntensity*(1-wetIntensity*.12)*sceneBrightness();
     sunLight.position.set(-8,4+currentSkyPalette.sunElevation*16,12);
     moonLight.color.copy(currentSkyPalette.moonColor);
     moonLight.intensity=currentSkyPalette.moonIntensity*sceneBrightness();
@@ -346,8 +544,8 @@ export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,s
     const winterShopLight=getWinterShopLight();
     winterShopLight.intensity=state.snowBlend*.9;
     winterShopLight.visible=state.snowBlend>0;
-    skyUniforms.uZenith.value.copy(currentSkyPalette.zenith);
-    skyUniforms.uHorizon.value.copy(currentSkyPalette.horizon);
+    skyUniforms.uZenith.value.copy(zenith);
+    skyUniforms.uHorizon.value.copy(horizon);
     skyUniforms.uHorizonGlow.value.copy(currentSkyPalette.horizonGlow);
     skyUniforms.uGlowStrength.value=currentSkyPalette.glowStrength;
     skyUniforms.uSunColor.value.copy(currentSkyPalette.sunColor);
@@ -355,7 +553,8 @@ export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,s
     skyUniforms.uSunDirection.value.set(-.7,currentSkyPalette.sunElevation,.72).normalize();
     skyUniforms.uTime.value=time;
     starMaterial.uniforms.uTime.value=time;starMaterial.uniforms.uOpacity.value=currentSkyPalette.starOpacity;
-    cloudMaterial.color.copy(currentSkyPalette.cloud);cloudMaterial.opacity=currentSkyPalette.cloudOpacity;
+    cloudMaterial.color.copy(currentSkyPalette.cloud).lerp(rainSkyTint,wetIntensity*.32);
+    cloudMaterial.opacity=Math.min(.48,currentSkyPalette.cloudOpacity+wetIntensity*.12);
     skyDome.position.copy(camera.position);stars.position.copy(camera.position);
     cloudLayer.position.copy(camera.position);cloudLayer.quaternion.copy(camera.quaternion);
     updateClockDisplay();updateClockSyncButton();updateTimeOfDayUI(phaseName);

@@ -25,6 +25,7 @@ const BLOCK_LETTERS = [
 
 function motifFor(value) {
   const text = String(value || '').toLowerCase();
+  if (/\bdeep[_ -]?orbit\b/.test(text)) return 'deep_orbit';
   if (/\b(cats?|binx|chip|kitten|kitty|feline)\b/.test(text)) return 'cat';
   if (/\b(boombox|radio|music|speaker)\b/.test(text)) return 'boombox';
   if (/\b(radar|signal|beacon|sonar)\b/.test(text)) return 'radar';
@@ -99,14 +100,17 @@ function translated(commands, x, y, scale = 1) {
  * motif actually used (alien is the fallback).
  */
 export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], style, motif,
-  palette: requestedPalette, mood = '', vibe = '', wonder = 0, canTier = 'starter',
+  palette: requestedPalette, mood = '', vibe = '', wonder = 0, canTier = 'matte',
   clean = false, artConcept, random = Math.random } = {}) {
   const rankTier=tierFor(level);
   if(artConcept&&(!artConcept||!['bubble','blockbuster','wildstyle'].includes(artConcept.style)||
     !/^(ORBIT|STRAY|BLIP|VOID|NEBULA|MEOW|COSMIC|DRIFT)$/.test(artConcept.word)||
     !Array.isArray(artConcept.palette)||artConcept.palette.length<2||artConcept.palette.length>4||
     artConcept.palette.some(color=>typeof color!=='string'||!/^#[\da-f]{6}$/i.test(color))||
-    !['ufo','cats','boombox','skate','cosmic'].includes(artConcept.motif)||
+    !['ufo','cats','boombox','skate','cosmic','deep_orbit'].includes(artConcept.motif)||
+    artConcept.motifs!==undefined&&(!Array.isArray(artConcept.motifs)||artConcept.motifs.length<2||
+      artConcept.motifs.length>3||
+      artConcept.motifs.some(value=>!['ufo','cats','boombox','skate','cosmic','deep_orbit'].includes(value)))||
     !Number.isInteger(artConcept.complexity)||artConcept.complexity<1||artConcept.complexity>3||
     typeof artConcept.glowAccent!=='boolean'||typeof artConcept.inspirationNote!=='string')) {
     throw new TypeError('Invalid graffiti art concept');
@@ -318,6 +322,12 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
       doodle([['M', 68, 0], ['L', 83, 39], ['L', 125, 42], ['L', 93, 69], ['L', 104, 110], ['L', 68, 87], ['L', 32, 110], ['L', 43, 69], ['L', 11, 42], ['L', 53, 39], ['Z']], '#ffdb72');
       doodle([['M', 58, 52], ['L', 60, 53], ['M', 77, 52], ['L', 79, 53]]);
       doodle([['M', 58, 68], ['Q', 68, 77, 78, 68]], null, 3);
+    } else if (kind === 'deep_orbit') {
+      doodle([['M', 68, 8], ['C', 30, 8, 8, 30, 8, 68], ['C', 8, 106, 30, 128, 68, 128],
+        ['C', 106, 128, 128, 106, 128, 68], ['C', 128, 30, 106, 8, 68, 8], ['Z']], '#bba5ff');
+      doodle([['M', 12, 72], ['C', 36, 44, 94, 44, 124, 66], ['C', 96, 93, 42, 97, 12, 72]], null, 4);
+      motifDot(68, 68, 13, '#8deaff');
+      for (const [px,py] of [[37,31],[100,39],[37,103],[99,100]]) motifDot(px,py,3,'#fff4af');
     } else if (kind === 'crown') {
       doodle([['M', 12, 27], ['L', 42, 48], ['L', 68, 7], ['L', 94, 48], ['L', 124, 27], ['L', 113, 96], ['L', 23, 96], ['Z']], '#ffdb72');
       doodle([['M', 25, 78], ['L', 111, 78]], null, 3);
@@ -353,7 +363,15 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
       motifDot(78, 43, 3, '#fc77b6');
     }
   }
-  if (tier === 2&&!artConcept) {
+  if(artConcept?.motifs?.length){
+    const positions=[[760,26,.45],[850,145,.45],[760,263,.45]];
+    artConcept.motifs.forEach((value,index)=>{
+      const kind={ufo:'saucer',cats:'cat',boombox:'boombox',skate:'skateboard',cosmic:'planet',
+        deep_orbit:'deep_orbit'}[value];
+      const [x,y,scale]=positions[index];
+      addMotif(kind,x,y,scale,index%2?'#f4aa6e':'#37334c');
+    });
+  }else if (tier === 2&&!artConcept) {
     addMotif('alien', 740, 112, .63);
     addMotif('cat', 850, 112, .63, '#37334c');
     addMotif('cat', 740, 235, .63, '#f4aa6e');

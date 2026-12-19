@@ -8,16 +8,94 @@ const url=`data:text/javascript;base64,${source.toString('base64')}`;
 test('familiarity learning renderer presents opinions, art identity and timestamped episodes as text',async()=>{
   const {createBlipLearningRenderer}=await import(url);
   const createList=()=>({items:[],replaceChildren(){this.items=[]},append(item){this.items.push(item)}});
-  const opinionsElement=createList(),memoriesElement=createList(),artElement=createList();
+  const opinionsElement=createList(),memoriesElement=createList(),artElement=createList(),hobbiesElement=createList();
+  const standingLabel={textContent:''},standingFill={style:{},setAttribute(name,value){this[name]=value}};
   const previousDocument=globalThis.document;
-  globalThis.document={createElement:()=>({append(...items){this.children=items}})};
+  globalThis.document={createElement:()=>({style:{},attributes:{},append(...items){this.children=items},
+    setAttribute(name,value){this.attributes[name]=value}})};
   try{
-    const renderer=createBlipLearningRenderer({opinionsElement,memoriesElement,artElement});
+    const renderer=createBlipLearningRenderer({opinionsElement,memoriesElement,artElement,hobbiesElement,
+      standingLabel,standingFill});
     renderer.render({opinions:['Signature style: Wildstyle'],art:['Favorite motif: Binx & Chip'],
-      memories:[{time:'9:30 PM',text:'Found a £2 coin.'}]});
+      memories:[{time:'9:30 PM',text:'Found a £2 coin.'}],
+      hobbies:[{label:'Street Art',level:'Hobbyist',xp:35}],standing:{tier:'Familiar Face',value:24}});
   }finally{globalThis.document=previousDocument}
   assert.equal(opinionsElement.items[0].textContent,'Signature style: Wildstyle');
   assert.equal(artElement.items[0].textContent,'Favorite motif: Binx & Chip');
   assert.equal(memoriesElement.items[0].children[0].textContent,'9:30 PM');
   assert.equal(memoriesElement.items[0].children[1].textContent,'Found a £2 coin.');
+  assert.equal(hobbiesElement.items[0].children[0].children[1].textContent,'Hobbyist · 35%');
+  assert.equal(hobbiesElement.items[0].children[1].children[0].style.width,'35%');
+  assert.equal(standingLabel.textContent,'Familiar Face · 24/100');
+  assert.equal(standingFill.style.width,'24%');
+});
+
+test('brain scan avoids DOM work while closed and renders live telemetry while open',async()=>{
+  const {updateBrainScanUI}=await import(url);
+  const ids=['brainScanPulse','brainScanBpm','brainScanAuthority','brainScanRing','brainScanCountdown',
+    'brainScanGoal','brainScanReason','brainScanDailyCount','brainScanDailyPreview','brainScanBeliefCount',
+    'brainScanBeliefPreview','brainScanTreasureCount','brainScanTreasurePreview','brainScanFavoriteTrack','brainScanStanding',
+    'brainScanStandingFill'];
+  const elements=new Map(ids.map(id=>[`#${id}`,{textContent:'',style:{setProperty(name,value){this[name]=value}},
+    classList:{toggle(){}},setAttribute(name,value){this[name]=value}}]));
+  const rows=new Map();
+  for(const id of ['creativeUrge','scavenge','social','curiosity','food','rest']){
+    rows.set(`[data-drive="${id}"]`,{classList:{toggle(){}},setAttribute(){},
+      querySelector(selector){return selector==='[data-value]'?{textContent:''}:{style:{}}}});
+  }
+  for(const id of ['streetArt','radioAstronomy','catWhispering','skateCulture','urbanScavenging']){
+    rows.set(`[data-hobby="${id}"]`,{setAttribute(){},
+      querySelector(selector){return selector==='[data-value]'?{textContent:''}:{style:{}}}});
+  }
+  let queries=0;
+  const root={hidden:true,querySelector(selector){queries++;return elements.get(selector)||rows.get(selector)}};
+  const brain={currentBpmLabel:'ALERT · 96 BPM',heartbeatIntervalMs:5000,heartbeatAt:1000,
+    activeGoalPlan:{goal:'explore',steps:['travel_explore','inspect'],index:0},
+    lastFiredReason:'Curiosity · 82% → investigating the ship beacon.',
+    driveScores:{creativeUrge:.2,scavenge:.4,social:.3,curiosity:.82,food:.1,rest:.05},
+    dailyBuffer:[{text:'Found a £2 coin.',at:1200}],coreBeliefs:[],treasuredMemories:[],
+    musicMemory:{'jazzy-boom-bap':{id:'jazzy-boom-bap',label:'Jazzy Boom-Bap · Boom-Bap',listens:5,affinity:.8}},
+    hobbies:{streetArt:{xp:35},radioAstronomy:{xp:0},catWhispering:{xp:0},skateCulture:{xp:0},urbanScavenging:{xp:0}},
+    blipStanding:24};
+  assert.equal(updateBrainScanUI(root,brain,2000),false);
+  assert.equal(queries,0);
+  root.hidden=false;
+  assert.equal(updateBrainScanUI(root,brain,2000,'GUEST SYNC'),true);
+  assert.equal(elements.get('#brainScanBpm').textContent,'ALERT · 96 BPM');
+  assert.equal(elements.get('#brainScanAuthority').textContent,'GUEST SYNC');
+  assert.equal(elements.get('#brainScanGoal').textContent,'Explore a curiosity · Travel to a curiosity');
+  assert.equal(elements.get('#brainScanReason').textContent,brain.lastFiredReason);
+  assert.equal(elements.get('#brainScanDailyCount').textContent,'DAILY BUFFER · 1/8');
+  assert.equal(elements.get('#brainScanDailyPreview').textContent,'Found a £2 coin.');
+  assert.equal(elements.get('#brainScanFavoriteTrack').textContent,'Jazzy Boom-Bap · Boom-Bap · 80% fondness');
+  assert.equal(elements.get('#brainScanStanding').textContent,'Familiar Face · 24/100');
+});
+
+test('Blip reset requires a second click and reveals every beacon again',async()=>{
+  const {createResetConfirmation}=await import(url);
+  const poiSource=readFileSync(new URL('../src/poi-interactions.js',import.meta.url));
+  const {resetBlipPoiProgress}=await import(`data:text/javascript;base64,${poiSource.toString('base64')}`);
+  const listeners=new Map(),attributes=new Map();
+  const button={textContent:"RESET BLIP'S MIND",disabled:false,
+    addEventListener(name,handler){listeners.set(name,handler)},
+    setAttribute(name,value){attributes.set(name,value)},
+    removeAttribute(name){attributes.delete(name)}};
+  let confirmations=0,renderedCount=5,saved=false;
+  const confirmation=createResetConfirmation(button,()=>{confirmations++},{timeout:10000});
+  listeners.get('click')();
+  assert.equal(button.textContent,'CONFIRM RESET?');
+  assert.equal(confirmations,0);
+  listeners.get('click')();
+  assert.equal(confirmations,1);
+  assert.equal(button.textContent,"RESET BLIP'S MIND");
+  confirmation.disarm();
+
+  const foundBeacons=['beacon-a','beacon-b'];
+  const beaconGroups=new Map([['a',{group:{visible:false}}],['b',{group:{visible:false}}]]);
+  resetBlipPoiProgress({foundBeacons,beaconGroups,saveBeaconCollection(){saved=true},
+    renderBeaconCount(){renderedCount=foundBeacons.length}});
+  assert.deepEqual(foundBeacons,[]);
+  assert.deepEqual([...beaconGroups.values()].map(entry=>entry.group.visible),[true,true]);
+  assert.equal(saved,true);
+  assert.equal(renderedCount,0);
 });

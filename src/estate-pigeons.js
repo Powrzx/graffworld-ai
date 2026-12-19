@@ -70,6 +70,17 @@ export function createEstatePigeons({THREE,world,homes,findWalkableGround,isOpen
     if(destination)fly(bird,destination,perch?'perch':'ground',time);
     else fly(bird,bird.perch,'perch',time);
   }
+  function scatterNear(position,time,radius=12){
+    if(!position||![position.x,position.y,position.z,time,radius].every(Number.isFinite)||radius<=0){
+      throw new TypeError('Pigeon scatter requires a finite point, time, and radius');
+    }
+    let count=0;
+    for(const bird of birds){
+      if(Math.hypot(bird.group.position.x-position.x,bird.group.position.z-position.z)>radius)continue;
+      scatter(bird,time,true);count++;
+    }
+    return count;
+  }
   function distanceTo(bird,point){
     if(!point||Math.abs(bird.group.position.y-point.y)>1.8)return Infinity;
     return Math.hypot(bird.group.position.x-point.x,bird.group.position.z-point.z);
@@ -196,5 +207,5 @@ export function createEstatePigeons({THREE,world,homes,findWalkableGround,isOpen
       if(bird){nextObservationAt=time+90+random()*60;onBlipObservation(bird.group.position,time)}
     }
   }
-  return {birds,initialize,update};
+  return {birds,initialize,update,scatterNear};
 }

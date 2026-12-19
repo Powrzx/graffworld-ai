@@ -176,6 +176,14 @@ test('brain art concepts render the chosen vector word, palette, motif and glow 
   assert.throws(()=>generateAlienPiece({level:'King',artConcept:{...artConcept,word:'UNKNOWN'}}),/Invalid graffiti art concept/);
 });
 
+test('the hidden deep-orbit signal unlocks a dedicated procedural glyph',()=>{
+  const artConcept={style:'blockbuster',word:'VOID',palette:['#52d9b8','#a88bff'],
+    motif:'deep_orbit',complexity:2,glowAccent:true,inspirationNote:'A decoded carrier at 108.4 MHz'};
+  const piece=generateAlienPiece({level:'Bomber',artConcept,random:randomSeed(22)});
+  assert.equal(piece.learnedMotif,'deep_orbit');
+  assert.ok(piece.strokes.some(stroke=>stroke.role==='motif-deep_orbit'));
+});
+
 test('recognized motifs and unknown topics choose a visible canonical doodle', () => {
   for (const [topic, expected] of [
     ['friendly alien', 'alien'], ['radar beacon', 'radar'], ['planet', 'planet'],

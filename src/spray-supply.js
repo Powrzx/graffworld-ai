@@ -8,11 +8,12 @@ export function readSpraySupply(saved) {
   if(saved?.paintLevel!==undefined&&(!Number.isFinite(saved.paintLevel)||saved.paintLevel<0||saved.paintLevel>100)){
     console.warn('Invalid saved spray paint level; restoring it to the valid range.');
   }
-  if(saved?.canTier!==undefined&&!['starter',...sprayCanItems.map(item=>item.id)].includes(saved.canTier)){
-    console.warn('Invalid saved spray can tier; using the starter can.');
+  if(saved?.canTier!==undefined&&!['starter','matte',...sprayCanItems.map(item=>item.id)].includes(saved.canTier)){
+    console.warn('Invalid saved spray can tier; using the matte can.');
   }
   const level=Number.isFinite(saved?.paintLevel)?Math.max(0,Math.min(100,saved.paintLevel)):100;
-  const tier=['starter',...sprayCanItems.map(item=>item.id)].includes(saved?.canTier)?saved.canTier:'starter';
+  const tier=saved?.canTier==='starter'?'matte':
+    ['matte',...sprayCanItems.map(item=>item.id)].includes(saved?.canTier)?saved.canTier:'matte';
   return {level,tier};
 }
 

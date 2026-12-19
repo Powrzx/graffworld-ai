@@ -47,18 +47,18 @@ ensure you have permission to distribute them. Raw Blender sources, local
 saves, backups and generated LAN links are excluded by `.gitignore`.
 
 The six approved MP3s in the audio manifest are available to hosted and local
-players; other MP3s remain ignored by Git. The local Python server scans MP3s
-in the audio folder automatically on refresh. Play All loops the available
-tracks, and the track menu can cycle forwards or backwards. Older saves and
+players; other MP3s remain ignored by Git. The boombox uses a bundled six-track
+catalog and loads each MP3 only when playback is requested. Play All loops the
+crate, and the track menu can cycle forwards or backwards. Older saves and
 world links still load after the retired collectible is removed.
 `python server.py --export-tracks`
 lists every local MP3, including ignored files: do not commit its output unless
 the corresponding audio is actually included and you have distribution rights.
 
 Run `python server.py` and open its HTTP URL for file saves in `saves/` and
-live track scanning. Local mode keeps its existing file saves and does not
-join the live world. Direct `file:` sessions remain in memory. The app does
-not access browser localStorage or delete old browser-storage keys.
+local file saves. Local mode keeps its existing file saves and does not join
+the live world. Direct `file:` sessions remain in memory. The app does not
+access browser localStorage or delete old browser-storage keys.
 
 Public HTTP hosting connects to the `last-stop-somewhere` Supabase Realtime
 channel and loads `world_state` row `main` (`id text`, `data jsonb`,
@@ -147,7 +147,11 @@ away. Open **Earth Familiarity** on the card to see discoveries, personality,
 comfy spots, spatial and music preferences, and recent memorable moments.
 Blip's host-owned Brain learns favored hangouts and coin spots, pairs nearby
 boombox tracks with his mood, and keeps a bounded episodic memory across local
-file saves and hosted world sync.
+file saves and hosted world sync. Five sustained hobbies progress gradually
+through repeated autonomous activities; their mastery unlocks radio visits,
+cat strolls and signature billboard burners. Blip can independently inspect
+guestbook notes, tossed treats and nearby player graffiti, treasuring aligned
+offerings and building a shared standing tier over time.
 
 Each page load starts at a randomly selected safe estate viewpoint facing
 clear space. Switching to Walk Around drops you onto clear ground beneath the

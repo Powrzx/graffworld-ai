@@ -57,6 +57,14 @@ test('player, Blip and football each scatter nearby birds',()=>{
   }
 });
 
+test('a loud nearby event scatters the flock toward safe perches',()=>{
+  const s=setup();s.flock.initialize();
+  const bird=s.flock.birds[0],position=bird.group.position.clone();
+  assert.equal(s.flock.scatterNear(position,1,.5),1);
+  assert.equal(bird.state,'flight');
+  assert.equal(s.sounds.length,1);
+});
+
 test('a player approaching a night roost startles a bird to another perch',()=>{
   const s=setup();s.flock.initialize();s.options.night=true;
   for(let i=0;i<240;i++)s.step(i*.05,.05);

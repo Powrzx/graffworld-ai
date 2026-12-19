@@ -1,3 +1,88 @@
+export function resetBlipPoiProgress({foundBeacons,beaconGroups,saveBeaconCollection,renderBeaconCount}){
+  if(!Array.isArray(foundBeacons)||!beaconGroups||typeof beaconGroups.values!=='function'||
+    typeof saveBeaconCollection!=='function'||typeof renderBeaconCount!=='function'){
+    throw new TypeError('Blip beacon reset dependencies are unavailable');
+  }
+  foundBeacons.length=0;
+  for(const entry of beaconGroups.values()){
+    if(entry?.group)entry.group.visible=true;
+  }
+  saveBeaconCollection();
+  renderBeaconCount();
+}
+
+export function isPhoneRingWindow(minutes){
+  return Number.isFinite(minutes)&&((minutes>=1080&&minutes<1440)||(minutes>=0&&minutes<240));
+}
+
+export function phoneRingCooldownMs(random=Math.random){
+  const roll=Number(random());
+  if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Phone cooldown RNG must be in [0, 1)');
+  return 8*60*1000+Math.floor(roll*4*60*1000);
+}
+
+export function rollPhoneOutcome(random=Math.random){
+  const roll=Number(random());
+  if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Phone outcome RNG must be in [0, 1)');
+  return roll<.75?'common':roll<.95?'rare':'deep_orbit';
+}
+
+export function isHatchbackAlarmTrigger(actor,bounds,roofY,previous=null){
+  if(!actor||![actor.x,actor.y,actor.z,roofY].every(Number.isFinite)||!bounds)return false;
+  const overRoof=actor.x>=bounds.minX&&actor.x<=bounds.maxX&&actor.z>=bounds.minZ&&actor.z<=bounds.maxZ&&
+    actor.y>=roofY-.16&&actor.y<=roofY+1.25;
+  const hardBump=previous&&[previous.x,previous.y,previous.z].every(Number.isFinite)&&
+    Math.hypot(actor.x-previous.x,actor.z-previous.z)>.08&&
+    Math.hypot(actor.x-bounds.centerX,actor.z-bounds.centerZ)<2.35&&
+    actor.y>=roofY-1.6&&actor.y<=roofY+.2;
+  return overRoof||Boolean(hardBump);
+}
+
+export const BOOMBOX_TRACKS=[
+  {id:'catchy-garage',filename:'catchy-garage.mp3',title:'Catchy Garage',genre:'UK Garage',short:'CATCHY GARAGE',
+    url:'./assets/audio/catchy-garage.mp3'},
+  {id:'groove-boom-bap',filename:'groove-boom-bap.mp3',title:'Groove Boom-Bap',genre:'Boom-Bap',short:'GROOVE BOOM-BAP',
+    url:'./assets/audio/groove-boom-bap.mp3'},
+  {id:'club-garage',filename:'club-garage.mp3',title:'Club Garage',genre:'UK Garage',short:'CLUB GARAGE',
+    url:'./assets/audio/club-garage.mp3'},
+  {id:'jazzy-boom-bap',filename:'jazzy-boom-bap.mp3',title:'Jazzy Boom-Bap',genre:'Boom-Bap',short:'JAZZY BOOM-BAP',
+    url:'./assets/audio/jazzy-boom-bap.mp3'},
+  {id:'soft-garage',filename:'soft-garage.mp3',title:'Soft Garage',genre:'UK Garage',short:'SOFT GARAGE',
+    url:'./assets/audio/soft-garage.mp3'},
+  {id:'soulful-boom-bap',filename:'soulful-boom-bap.mp3',title:'Soulful Boom-Bap',genre:'Boom-Bap',short:'SOULFUL BOOM-BAP',
+    url:'./assets/audio/soulful-boom-bap.mp3'}
+];
+const boomboxTrackIds=new Set(BOOMBOX_TRACKS.map(track=>track.id));
+export function readBoomboxPlaybackState(value){
+  if(typeof value!=='string')return null;
+  let state;
+  try{state=JSON.parse(value)}catch{state=value}
+  if(typeof state==='string'){
+    if(state==='artifacts'||state==='file:Wrong Side of da Tracks.mp3'){
+      return {version:1,trackId:'playlist',playlistIndex:0,playing:true};
+    }
+    if(state==='playlist'||state==='mute'||boomboxTrackIds.has(state)){
+      return {version:1,trackId:state,playlistIndex:0,playing:state!=='mute'};
+    }
+    if(state.startsWith('file:')){
+      const track=BOOMBOX_TRACKS.find(item=>item.filename===state.slice(5));
+      if(track)return {version:1,trackId:track.id,playlistIndex:0,playing:true};
+    }
+    if(state==='garage'||state==='sterling'){
+      return {version:1,trackId:'playlist',playlistIndex:0,playing:true};
+    }
+    return null;
+  }
+  if(!state||typeof state!=='object'||Array.isArray(state)||state.version!==1||
+    !(state.trackId==='playlist'||state.trackId==='mute'||boomboxTrackIds.has(state.trackId))||
+    !Number.isInteger(state.playlistIndex)||state.playlistIndex<0||state.playlistIndex>=BOOMBOX_TRACKS.length||
+    typeof state.playing!=='boolean'||state.trackId==='mute'&&state.playing)return null;
+  return {version:1,trackId:state.trackId,playlistIndex:state.playlistIndex,playing:state.playing};
+}
+export function validBoomboxPlaybackState(value){
+  return readBoomboxPlaybackState(value)!==null;
+}
+
 export function parseGuestbook(value){
   const entries=JSON.parse(value||'[]');
   if(!Array.isArray(entries))throw new TypeError('Invalid guestbook');

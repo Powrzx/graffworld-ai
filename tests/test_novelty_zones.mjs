@@ -160,6 +160,7 @@ function scene(zoneId,options={}){
     character:{position:new THREE.Vector3(),rotation:{y:0}},alienDecisionTarget:null,
     skateRide:options.skating?{kind:'funbox'}:null,
     isSleeping:!!options.sleeping,isThinking:false,foodComaPending:false,weatherMode:options.snow?'snow':'clear',
+    weatherSnowIntensity:options.snow?1:0,
     gravityLeak:null,activeNeedsGoal:null,activeAlienGraffiti:null,offeringQueue:[],
     getNeedsGoal:()=>null,getCompanion:name=>cats.find(cat=>cat.name===name),
     companionGroundTarget:(cat,x,z,y)=>new THREE.Vector3(x,y,z),hasSolidCollision:()=>false,

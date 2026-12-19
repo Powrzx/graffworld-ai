@@ -5,7 +5,11 @@ import test from 'node:test';
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
 const environmentSource=readFileSync(new URL('../src/world-environment.js',import.meta.url));
-const {createPrecipitation,createSkySystem,setupOrbitWeather}=await import(`data:text/javascript;base64,${environmentSource.toString('base64')}`);
+const {createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
+  seasonalWeatherWeights,chooseNaturalWeather,weatherFrontDurationMs,manualWeatherHoldMs,
+  weatherTransitionDurationMs,validWeatherState}=await import(`data:text/javascript;base64,${environmentSource.toString('base64')}`);
+const hudSource=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
+const {updateWeatherSelect}=await import(`data:text/javascript;base64,${hudSource.toString('base64')}`);
 
 test('sky presets and clock transitions retain their lighting and phase',()=>{
   const scene=new THREE.Scene();
@@ -36,25 +40,80 @@ test('sky presets and clock transitions retain their lighting and phase',()=>{
   assert.equal(phase,'RETRO NIGHT');
 });
 
-test('precipitation switches between drizzle, snow and clear without losing shelter checks',()=>{
+test('precipitation covers a 110-unit field, stays within 32 units, and blends rain streaks with snow',()=>{
   const world=new THREE.Group(),camera=new THREE.PerspectiveCamera();
+  camera.position.set(17,2,-23);
   const roof=new THREE.Box3(new THREE.Vector3(-1,2,-1),new THREE.Vector3(1,3,1));
   let weather='clear',intensity=0;
   const particles=createPrecipitation({THREE,world,camera,rainColor:'#bad8e8',shelterRoofBounds:roof,
     findSceneObject:()=>null,getWeatherMode:()=>weather,getRainIntensity:()=>intensity});
   weather='drizzle';intensity=.4;particles.setPrecipitation(weather,intensity,true);
-  assert.equal(particles.rain.geometry.drawRange.count,700);
+  assert.equal(particles.rain.geometry.drawRange.count,1440);
   assert.equal(particles.rain.visible,true);
+  assert.equal(particles.rainStreaks.visible,true);
+  const positions=particles.rain.geometry.attributes.position;
+  for(let i=0;i<positions.count;i++){
+    assert.ok(positions.getX(i)>=-38&&positions.getX(i)<=72);
+    assert.ok(positions.getZ(i)>=-78&&positions.getZ(i)<=32);
+    assert.ok(positions.getY(i)>=0&&positions.getY(i)<=32);
+  }
+  camera.position.set(117,2,-123);
   particles.updateRainParticles(.016,1);
+  for(let i=0;i<positions.count;i++){
+    assert.ok(positions.getX(i)>=62&&positions.getX(i)<=172);
+    assert.ok(positions.getZ(i)>=-178&&positions.getZ(i)<=-68);
+  }
   weather='snow';intensity=0;particles.setPrecipitation(weather,intensity,true);
-  assert.equal(particles.rain.geometry.drawRange.count,1100);
-  assert.equal(particles.rain.material.size,.1);
+  assert.equal(particles.rain.geometry.drawRange.count,3600);
+  assert.equal(particles.rain.material.size,.12);
   assert.equal(particles.isUnderSnowShelter(new THREE.Vector3(0,1,0)),true);
   assert.equal(particles.isUnderSnowShelter(new THREE.Vector3(2,1,0)),false);
   particles.updateRainParticles(.016,2);
   weather='clear';particles.setPrecipitation(weather,0,true);
   assert.equal(particles.rain.visible,false);
+  assert.equal(particles.rainStreaks.visible,false);
   assert.equal(particles.rainSplashes.visible,false);
+});
+
+test('weather fronts use seasonal weights, bounded durations, manual holds, and gradual blending',()=>{
+  assert.deepEqual(seasonalWeatherWeights(11),{snow:.42,clear:.38,drizzle:.14,rain:.06});
+  assert.deepEqual(seasonalWeatherWeights(0),{snow:.42,clear:.38,drizzle:.14,rain:.06});
+  assert.deepEqual(seasonalWeatherWeights(6),{clear:.4,drizzle:.3,rain:.2,snow:.1});
+  assert.equal(chooseNaturalWeather(()=>.419,11),'snow');
+  assert.equal(chooseNaturalWeather(()=>.42,11),'clear');
+  assert.equal(weatherFrontDurationMs(()=>0),12*60*1000);
+  assert.equal(weatherFrontDurationMs(()=>.999),12*60*1000+Math.floor(.999*10*60*1000));
+  assert.equal(manualWeatherHoldMs(()=>0),15*60*1000);
+  assert.equal(weatherTransitionDurationMs(()=>.999),34990);
+  let now=1000000;
+  const changed=[];
+  const controller=createDynamicWeatherController({now:()=>now,random:()=>.5,month:()=>11,
+    onStateChange:(next,previous,reason)=>changed.push({next,previous,reason})});
+  const picked=controller.setManualPreset('snow',now);
+  const state=controller.getState();
+  assert.equal(picked.mode,'snow');
+  assert.equal(state.transitionDurationMs,30000);
+  assert.ok(state.manualUntil-now>=15*60*1000);
+  assert.ok(validWeatherState(state));
+  now+=15000;
+  const midpoint=controller.snapshot(now);
+  assert.ok(midpoint.mix.snow>.4&&midpoint.mix.snow<.6);
+  now=state.manualUntil-1;
+  assert.equal(controller.update(now,true).mode,'snow');
+  now=state.manualUntil;
+  assert.equal(controller.update(now,true).mode,'clear');
+  assert.equal(controller.getState().manualUntil,0);
+  assert.equal(changed.at(-1).reason,'resume');
+  assert.equal(validWeatherState({...state,manualUntil:-1}),false);
+});
+
+test('dynamic weather only updates the existing four dropdown presets',()=>{
+  const options=['clear','drizzle','rain','snow'].map(value=>({value}));
+  const select={value:'clear',options};
+  assert.equal(updateWeatherSelect(select,'snow'),true);
+  assert.equal(select.value,'snow');
+  assert.equal(select.options.length,4);
+  assert.throws(()=>updateWeatherSelect(select,'storm'),/existing weather mode/);
 });
 
 test('Orbit weather sync maps a valid response and stops its timer when disabled',async()=>{

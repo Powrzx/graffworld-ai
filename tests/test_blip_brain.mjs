@@ -5,17 +5,20 @@ import test from 'node:test';
 const source=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
 const {createBlipBrain,validBlipBrain,scoreBlipActions,planBlipGoal,advanceBlipGoal,blipGoalDescription,
   recordBlipZoneVisit,recordBlipCoinFind,chooseLuckyCoinZone,recordBlipMusicExposure,recordBlipEpisode,
-  recordBlipSprayUse,summarizeBlipLearning,BLIP_MEMORY_ZONES,chooseGraffitiConcept,recordBlipArtCompletion}=
+  recordBlipSprayUse,summarizeBlipLearning,BLIP_MEMORY_ZONES,chooseGraffitiConcept,recordBlipArtCompletion,
+  resetBlipMind,recordBlipHobbySession,blipHobbyLevel,blipStandingTier,queueBlipOffering,
+  resolveBlipOffering,validPendingOffering,updateBlipBrainTelemetry,updateBlipCoreBeliefs,
+  favoriteBlipMusicTrack,recordBlipWeatherExperience}=
   await import(`data:text/javascript;base64,${source.toString('base64')}`);
 const input=(changes={})=>({needs:{energy:80,fullness:80,wonder:70,joy:70,calm:80},
   paintLevel:100,pocketChange:0,nightBlend:0,weather:'clear',canBuyFood:false,hasCats:true,canPaint:true,...changes});
 
 test('brain chooses urgent rest, affordable restocking, or food scavenging from live needs',()=>{
   const brain=createBlipBrain(null,()=>.5);
-  assert.equal(planBlipGoal(brain,input({paintLevel:0,pocketChange:250})).goal,'restock');
+  assert.equal(planBlipGoal(brain,input({paintLevel:0,pocketChange:250}),()=>0).goal,'restock');
   assert.equal(brain.activeGoalPlan.index,1);
-  assert.equal(planBlipGoal(brain,input({paintLevel:0,pocketChange:0,needs:{energy:10,fullness:80,wonder:70,joy:70,calm:80}})).goal,'rest');
-  assert.equal(planBlipGoal(brain,input({needs:{energy:80,fullness:10,wonder:70,joy:70,calm:80}})).goal,'forage_food');
+  assert.equal(planBlipGoal(brain,input({paintLevel:0,pocketChange:0,needs:{energy:10,fullness:80,wonder:70,joy:70,calm:80}}),()=>0).goal,'rest');
+  assert.equal(planBlipGoal(brain,input({needs:{energy:80,fullness:10,wonder:70,joy:70,calm:80}}),()=>0).goal,'forage_food');
   const day=scoreBlipActions(brain,input()).paint;
   brain.traits.nocturnalVsDay=.9;
   assert.ok(scoreBlipActions(brain,input({nightBlend:1})).paint>day);
@@ -25,7 +28,7 @@ test('brain chooses urgent rest, affordable restocking, or food scavenging from 
 test('a saved cosmic plan advances only on successful matching steps and reinforces completed habits',()=>{
   const brain=createBlipBrain(null,()=>.5);
   brain.traits.boldVsMethodicalPainter=.7;brain.drives.creativeUrge=.8;
-  const plan=planBlipGoal(brain,input({paintLevel:0,pocketChange:0}));
+  const plan=planBlipGoal(brain,input({paintLevel:0,pocketChange:0}),()=>0);
   assert.equal(plan.goal,'restock');assert.equal(plan.targetPence,450);
   assert.match(blipGoalDescription(brain),/£4\.50/);
   const restored=createBlipBrain(JSON.parse(JSON.stringify(brain)));
@@ -45,7 +48,7 @@ test('invalid saved traits and altered plan sequences are rejected',()=>{
   assert.equal(validBlipBrain(brain),false);
   assert.throws(()=>createBlipBrain(brain),/Invalid Blip brain/);
   const valid=createBlipBrain(null,()=>.5);
-  planBlipGoal(valid,input({paintLevel:0,pocketChange:0}));
+  planBlipGoal(valid,input({paintLevel:0,pocketChange:0}),()=>0);
   valid.activeGoalPlan.steps[0]='paint';
   assert.equal(validBlipBrain(valid),false);
 });
@@ -54,24 +57,141 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   const legacy=createBlipBrain(null,()=>.5);
   const versionOne=createBlipBrain({...legacy,version:1});
   const migrated=createBlipBrain({...legacy,version:2,artMemory:undefined,activeArtConcept:undefined});
-  assert.equal(versionOne.version,3);
-  assert.equal(migrated.version,3);
+  assert.equal(versionOne.version,5);
+  assert.equal(migrated.version,5);
   assert.deepEqual(Object.keys(migrated.spatialMemory),Object.keys(BLIP_MEMORY_ZONES));
-  assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95),.08);
-  assert.ok(Math.abs(recordBlipCoinFind(migrated,'graff-shop',500)-.34)<1e-10);
+  assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,1000),.2);
+  assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,1001),0);
+  assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,241000),.02);
+  assert.equal(recordBlipCoinFind(migrated,'graff-shop',50,241001),0);
+  assert.equal(recordBlipCoinFind(migrated,'graff-shop',50,481000),.02);
+  assert.equal(recordBlipCoinFind(migrated,'graff-shop',500,481001),.35);
   assert.equal(chooseLuckyCoinZone(migrated.spatialMemory,()=>0),'graff-shop');
-  for(let i=0;i<6;i++)recordBlipMusicExposure(migrated,{
-    id:'garage',label:'Garage Tune',mood:'playful',positive:true,boost:.05
+  assert.equal(recordBlipMusicExposure(migrated,{
+    id:'garage',label:'Garage Tune',mood:'playful',positive:true,boost:.05,now:1000
+  }),.2);
+  assert.equal(recordBlipMusicExposure(migrated,{
+    id:'garage',label:'Garage Tune',mood:'playful',positive:true,boost:.05,now:1001
+  }),0);
+  for(let i=1;i<20;i++)recordBlipMusicExposure(migrated,{
+    id:'garage',label:'Garage Tune',mood:'playful',positive:true,boost:.05,now:1000+i*300000
   });
   recordBlipSprayUse(migrated,'cosmic');
   const learning=summarizeBlipLearning(migrated,{sprayTier:'cosmic'});
   assert.match(learning.opinions[0],/Graff Shop/);
   assert.match(learning.opinions[1],/Graff Shop/);
   assert.match(learning.opinions[2],/Garage Tune/);
+  assert.match(learning.opinions[2],/Favorite boombox track/);
   assert.match(learning.opinions[3],/Cosmic Glow Can/);
   assert.ok(migrated.musicMemory.garage.affinity>=.7);
   assert.equal(migrated.musicMemory.garage.lastMood,'playful');
+  assert.equal(migrated.heartbeatIntervalMs,5000);
+  assert.equal(migrated.dailyBuffer.length,0);
+  assert.deepEqual(Object.keys(migrated.driveScores),['creativeUrge','scavenge','social','curiosity','food','rest']);
   assert.equal(validBlipBrain(migrated),true);
+});
+
+test('brain telemetry records bounded drive weights, arousal and recent memories',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  recordBlipEpisode(brain,'rare-coin','Found a £2 coin near Graff Shop.',1000);
+  const scores=updateBlipBrainTelemetry(brain,input(),5000);
+  assert.equal(typeof scores.paint,'number');
+  assert.equal(brain.heartbeatAt,5000);
+  assert.equal(brain.heartbeatIntervalMs,5000);
+  assert.match(brain.currentBpmLabel,/^(CALM|CURIOUS|ALERT) · \d{2,3} BPM$/);
+  assert.equal(brain.dailyBuffer[0].text,'Found a £2 coin near Graff Shop.');
+  assert.ok(Object.values(brain.driveScores).every(value=>value>=0&&value<=1));
+  assert.equal(updateBlipCoreBeliefs(brain,[{id:'graff-shop',label:'Graff Shop',opinion:'Feels welcoming.',
+    score:3,at:4000}],5000),true);
+  assert.equal(brain.coreBeliefs[0].text,'Graff Shop: Feels welcoming.');
+  assert.equal(validBlipBrain(brain),true);
+});
+
+test('seasonal weather fronts create validated episodic memories with diminishing repeats',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  assert.equal(recordBlipWeatherExperience(brain,'snow',10000),true);
+  assert.match(brain.dailyBuffer[0].text,/winter snow flurries/i);
+  assert.equal(recordBlipWeatherExperience(brain,'rain',11000),false);
+  assert.equal(recordBlipWeatherExperience(brain,'clear',400000),false);
+  assert.equal(validBlipBrain(brain),true);
+});
+
+test('all six bundled boombox tracks can form distinct listen and affinity memories',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  const tracks=[
+    ['catchy-garage','Catchy Garage · UK Garage'],
+    ['groove-boom-bap','Groove Boom-Bap · Boom-Bap'],
+    ['club-garage','Club Garage · UK Garage'],
+    ['jazzy-boom-bap','Jazzy Boom-Bap · Boom-Bap'],
+    ['soft-garage','Soft Garage · UK Garage'],
+    ['soulful-boom-bap','Soulful Boom-Bap · Boom-Bap']
+  ];
+  for(const [id,label] of tracks)recordBlipMusicExposure(brain,{id,label,now:1000});
+  for(let listen=1;listen<=24;listen++){
+    recordBlipMusicExposure(brain,{id:'jazzy-boom-bap',label:tracks[3][1],mood:'playful',
+      positive:true,boost:.05,now:1000+listen*30000});
+  }
+  assert.deepEqual(Object.keys(brain.musicMemory).sort(),tracks.map(([id])=>id).sort());
+  assert.equal(favoriteBlipMusicTrack(brain).id,'jazzy-boom-bap');
+  assert.ok(favoriteBlipMusicTrack(brain).affinity>=.7);
+  assert.match(summarizeBlipLearning(brain).opinions[2],/Jazzy Boom-Bap/);
+});
+
+test('fresh reset rerolls bounded traits and clears all learned brain progress',()=>{
+  const original=createBlipBrain(null,()=>.5);
+  original.spatialMemory.flats.visits=12;
+  original.musicMemory.track={id:'track',label:'Tune',listens:4,affinity:.9,lastMood:'playful',positiveMoments:3};
+  original.episodicMemories.push({type:'rare-coin',text:'Found a £5 note.',at:1000});
+  original.artMemory.totalMurals=8;original.sprayMemory.cosmic=2;
+  planBlipGoal(original,input({paintLevel:0,pocketChange:0}),()=>0);
+  const fresh=resetBlipMind(()=>0);
+  assert.equal(fresh.activeGoalPlan,null);
+  assert.deepEqual(fresh.spatialMemory.flats,{visits:0,fondness:.5,coinsFound:0,totalPenceFound:0,lastFamiliarityAt:0});
+  assert.deepEqual(fresh.musicMemory,{});
+  assert.deepEqual(fresh.episodicMemories,[]);
+  assert.equal(fresh.artMemory.totalMurals,0);
+  assert.deepEqual(fresh.sprayMemory,{starter:0,budget:0,pro:0,cosmic:0});
+  assert.equal(fresh.hobbies.streetArt.xp,0);
+  assert.equal(fresh.blipStanding,0);
+  assert.deepEqual(fresh.treasuredMemories,[]);
+  assert.equal(fresh.pendingOffering,null);
+  assert.ok(Object.values(fresh.traits).every(value=>value>=.42&&value<=.58));
+  assert.ok(planBlipGoal(fresh,input(),()=>.999).goal);
+});
+
+test('hobby mastery advances slowly across spaced sessions and standing requires alignment',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  assert.equal(blipHobbyLevel(0),'Curious');
+  assert.equal(recordBlipHobbySession(brain,'streetArt',1000)>0,true);
+  assert.equal(recordBlipHobbySession(brain,'streetArt',1001),0);
+  for(let session=1;session<=120;session++){
+    recordBlipHobbySession(brain,'streetArt',1000+session*300000);
+  }
+  assert.equal(blipHobbyLevel(brain.hobbies.streetArt.xp),'Master');
+  assert.equal(blipStandingTier(0),'A New Face');
+  assert.equal(blipStandingTier(20),'Familiar Face');
+  assert.equal(blipStandingTier(50),'Trusted Mate');
+  assert.equal(blipStandingTier(80),'Cosmic Kin');
+  brain.hobbies.radioAstronomy.xp=35;
+  assert.ok(Number.isFinite(scoreBlipActions(brain,input({nightBlend:.8})).radio));
+  assert.equal(scoreBlipActions(brain,input({nightBlend:.2})).radio,-Infinity);
+
+  const treat={id:'treat-1',kind:'treat',label:'Chicken Box',text:'A warm snack',
+    position:{x:1,y:0,z:2},createdAt:1000};
+  assert.equal(validPendingOffering({...treat,phase:'waiting',inspectUntil:0}),true);
+  assert.equal(queueBlipOffering(brain,treat),true);
+  const reaction=resolveBlipOffering(brain,{mood:'cozy',calm:75,fullness:10,at:2000});
+  assert.equal(reaction.accepted,true);
+  assert.ok(reaction.standingGain>=1&&reaction.standingGain<=3);
+  assert.equal(brain.treasuredMemories.length,1);
+  assert.equal(brain.pendingOffering,null);
+
+  assert.equal(queueBlipOffering(brain,{...treat,id:'note-1',kind:'note',label:'A note',
+    text:'',createdAt:3000}),true);
+  const ignored=resolveBlipOffering(brain,{mood:'overwhelmed',calm:5,at:4000});
+  assert.equal(ignored.accepted,false);
+  assert.equal(ignored.thought,'Hmm, maybe later...');
+  assert.equal(brain.treasuredMemories.length,1);
 });
 
 test('art director uses Blip’s rank, mood, memories, lucky places, music and spray tier',()=>{
@@ -101,6 +221,9 @@ test('art director uses Blip’s rank, mood, memories, lucky places, music and s
   assert.equal(chooseGraffitiConcept(brain,{rank:'Bomber',favoriteTrackPlaying:true,now}).motif,'boombox');
   brain.episodicMemories.push({type:'ship-beacon',text:'Recovered a ship beacon.',at:now-1000});
   assert.equal(chooseGraffitiConcept(brain,{rank:'Bomber',wonder:80,now}).motif,'ufo');
+  brain.artMemory.totalMurals=2;
+  assert.equal(chooseGraffitiConcept(brain,{rank:'Bomber',deepOrbitUnlocked:true,now}).motif,'deep_orbit');
+  assert.equal(chooseGraffitiConcept(brain,{rank:'Bomber',deepOrbitUnlocked:false,now}).motif,'ufo');
 });
 
 test('completed art evolves signature preferences and persists an active concept',()=>{
@@ -123,6 +246,7 @@ test('episodic memories honor per-type cooldowns and retain only the latest sixt
   const brain=createBlipBrain(null,()=>.5);
   assert.equal(recordBlipEpisode(brain,'rare-coin','Found £2 at the Oval.',1000,5000),true);
   assert.equal(recordBlipEpisode(brain,'rare-coin','Found £5 at the Oval.',2000,5000),false);
+  assert.equal(recordBlipEpisode(brain,'radio-session','Listened to the night static.',3000,5000),true);
   for(let index=0;index<17;index++){
     recordBlipEpisode(brain,'ship-beacon',`Beacon memory ${index}`,10000+index,0);
   }

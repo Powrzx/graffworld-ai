@@ -72,6 +72,8 @@
     .settings{position:fixed;z-index:6;top:calc(var(--top-hud-bottom,62px) + 89px);right:20px;display:none;width:min(295px,calc(100vw - 32px));padding:13px}
     .settings.open{display:block}
     .settings p{margin:7px 0 10px;color:#bbbdb5;font-size:9px;line-height:1.5}
+    .reset-blip-mind{width:100%;margin-top:5px;border-color:#bb6674;color:#ffdce0}
+    .reset-blip-mind[aria-pressed="true"]{background:#572d37;color:#fff}
     .visual-setting{margin:12px 0 9px;padding-top:9px;border-top:1px solid #ffffff18}
     .visual-setting-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#d4d4ca;font:7px ui-monospace,monospace;letter-spacing:.07em}
     .visual-setting-head output{color:var(--blue);white-space:nowrap}
@@ -103,6 +105,12 @@
     .memory-list{margin:0;padding:0;list-style:none}
     .memory-list li{padding:7px 0;border-top:1px solid #ffffff13;color:var(--hud-text);font-size:13px;line-height:1.45}
     .memory-empty{color:var(--muted)!important}
+    .standing-row{display:grid;gap:5px;margin:7px 0 10px;color:#e4ddff;font:9px ui-monospace,monospace}
+    .standing-track,.hobby-track{height:5px;overflow:hidden;border:1px solid #ffffff18;border-radius:8px;background:#090e17}
+    .standing-fill,.hobby-fill{height:100%;border-radius:8px;background:linear-gradient(90deg,#81e8d0,#b999ff);transition:width .25s ease}
+    .hobby-row{display:grid;gap:5px}
+    .hobby-heading{display:flex;justify-content:space-between;gap:8px}
+    .hobby-heading span:last-child{color:#b5bac6;white-space:nowrap}
     input{width:100%;border:1px solid var(--hud-border);border-radius:4px;background:var(--hud-bg);color:var(--hud-text);padding:10px;font:14px "Segoe UI",sans-serif;outline:none}
     input::placeholder{color:#7f8581}
     .sync-clock{font-size:7px;padding:7px}
@@ -222,7 +230,8 @@
     .blip-dialog::backdrop{background:#05080dcc}
     .blip-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
     .blip-dialog-head strong{color:var(--hud-accent-2);font:700 14px ui-monospace,monospace;letter-spacing:.1em}
-    .blip-tabs{display:flex;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line)}
+    .blip-tabs{display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+    .blip-tabs button{flex:1;min-width:0;padding:7px 4px;font-size:10px;letter-spacing:.04em}
     .blip-tab-panel{padding:12px 16px 16px}
     .blip-chat-log,.blip-request-list{height:min(40vh,330px);overflow-y:auto;scrollbar-width:thin}
     .blip-message{margin:0 0 10px;padding:9px 10px;border:1px solid #ffffff20;border-radius:6px;background:#ffffff08;overflow-wrap:anywhere}
@@ -239,6 +248,45 @@
     .blip-help{margin:8px 0 0}
     .blip-request{margin-bottom:8px;padding:10px;border:1px solid var(--line);border-radius:5px;background:#ffffff08}
     .blip-request small{display:block;margin-top:5px}
+    .brain-scan-panel{max-height:min(58vh,470px);overflow-y:auto;scrollbar-width:thin}
+    .brain-scan-heartbeat{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #8277d944;border-radius:8px;background:linear-gradient(110deg,#161a30dd,#102321bb)}
+    .brain-scan-orbit{position:relative;display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px}
+    .brain-scan-orbit svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+    .brain-scan-ring-track,.brain-scan-ring-value{fill:none;stroke-width:2.5}
+    .brain-scan-ring-track{stroke:#ffffff20}
+    .brain-scan-ring-value{stroke:#78f3d4;stroke-dasharray:144.5;stroke-dashoffset:144.5;stroke-linecap:round;filter:drop-shadow(0 0 3px #68eccc88)}
+    .brain-scan-pulse{width:9px;height:9px;border-radius:50%;background:#a9ffe6;box-shadow:0 0 10px #78f3d4;animation:brainScanPulse 1s ease-in-out infinite;animation-duration:var(--brain-pulse-duration,1s)}
+    @keyframes brainScanPulse{50%{transform:scale(.62);opacity:.62}}
+    .brain-scan-beat-copy{display:grid;gap:4px;min-width:0}
+    .brain-scan-beat-copy strong,.brain-scan-section-title,.brain-scan-memory strong,.brain-scan-standing strong{color:#a5ffe6;font:700 10px ui-monospace,monospace;letter-spacing:.07em}
+    .brain-scan-beat-copy span{color:var(--hud-muted);font:10px ui-monospace,monospace}
+    .brain-scan-authority{margin-left:auto;color:#b8a8ff;font:9px ui-monospace,monospace;letter-spacing:.08em}
+    .brain-scan-decision{margin:9px 0;padding:9px 10px;border-left:2px solid #a68cff;background:#ffffff08}
+    .brain-scan-decision>span{display:block;color:#b8a8ff;font:9px ui-monospace,monospace;letter-spacing:.08em}
+    .brain-scan-decision strong{display:block;margin-top:4px;font-size:12px}
+    .brain-scan-decision p,.brain-scan-memory p{margin:5px 0 0;color:var(--hud-muted);font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+    .brain-scan-section-title{margin:11px 0 6px;color:#b8a8ff;font-size:9px}
+    .brain-scan-drives,.brain-scan-hobbies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px}
+    .brain-drive-row,.brain-hobby-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 7px;align-items:center;min-width:0;color:var(--hud-muted);font-size:10px}
+    .brain-drive-row b,.brain-hobby-row b{color:var(--hud-text);font:9px ui-monospace,monospace}
+    .brain-drive-row i,.brain-hobby-row i,.brain-scan-standing i{grid-column:1/-1;display:block;height:4px;overflow:hidden;border-radius:4px;background:#ffffff16}
+    .brain-drive-row em,.brain-hobby-row em,.brain-scan-standing em{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#6de1c4,#a68cff);transition:width .18s ease}
+    .brain-drive-row.is-leading span{color:#a5ffe6}
+    .brain-drive-row.is-leading em{background:linear-gradient(90deg,#75f0d0,#f1d17a)}
+    .brain-scan-memory{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+    .brain-scan-memory article{min-width:0;padding:7px;border:1px solid #ffffff17;border-radius:5px;background:#ffffff06}
+    .brain-scan-memory strong{display:block;color:#a5ffe6;font-size:8px;line-height:1.35}
+    .brain-scan-memory p{max-height:42px;overflow:hidden;font-size:9px}
+    .brain-scan-standing{display:grid;grid-template-columns:1fr;gap:5px;margin-top:10px;padding:8px;border:1px solid #8277d944;border-radius:5px;background:#ffffff06}
+    .brain-scan-standing strong{color:#b8a8ff}
+    @media(max-width:480px){
+      .brain-scan-panel{padding:9px 10px 12px}
+      .brain-scan-memory{grid-template-columns:1fr}
+      .brain-scan-memory article{display:grid;grid-template-columns:105px minmax(0,1fr);gap:7px;align-items:start}
+      .brain-scan-memory p{max-height:32px;margin:0}
+      .brain-scan-drives,.brain-scan-hobbies{gap:7px}
+      .brain-scan-authority{font-size:8px}
+    }
     .phone-qr{display:block;width:220px;height:220px;margin:12px auto;background:#fff;border-radius:5px}
     .phone-qr[hidden]{display:none}
     .storage-clean-button{margin-top:8px;width:100%}
@@ -295,6 +343,9 @@
     body.spray-mode #scene canvas{cursor:crosshair;touch-action:none}
     .toast{position:fixed;z-index:8;top:18px;left:50%;transform:translate(-50%,-8px);padding:8px 11px;border:1px solid var(--line);border-radius:4px;background:#151b20;color:var(--ink);font-size:9px;opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
     .toast.show{transform:translate(-50%,0);opacity:1}
+    .world-interaction-prompt{position:fixed;z-index:12;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:11px 16px;border:1px solid #6be4d0;border-radius:6px;background:rgba(15,22,38,.94);color:#eafcf7;font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.08em;box-shadow:0 6px 26px #050914aa;cursor:pointer}
+    .world-interaction-prompt[hidden]{display:none}
+    @media(max-width:768px){.world-interaction-prompt{bottom:calc(112px + env(safe-area-inset-bottom));max-width:calc(100vw - 28px);white-space:nowrap}}
     .topbar .controls-help-button{width:32px;height:32px;padding:0;border-radius:50%;font-size:16px}
     .controls-guide,.welcome-controls{border:1px solid var(--hud-border);background:var(--hud-bg);color:var(--hud-text);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
     .controls-guide{position:fixed;z-index:17;top:50%;left:50%;transform:translate(-50%,-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:16px;border-radius:12px;box-shadow:0 8px 24px #0007}
@@ -402,8 +453,12 @@
       <button id="trackSwitcher" type="button" aria-haspopup="true" aria-expanded="false">TRACKS ▾</button>
       <div class="track-menu-list" id="trackMenuList">
         <button class="track-menu-item" type="button" data-track="playlist"><span>Play All (Auto-Loop Crate)</span><span class="track-dot">●</span></button>
-        <button class="track-menu-item" type="button" data-track="garage"><span>1. N'n'G – Right Before My Eyes (UK Garage)</span><span class="track-dot">●</span></button>
-        <button class="track-menu-item" type="button" data-track="sterling"><span>2. Silva Bumpa x Kepler – Test Us</span><span class="track-dot">●</span></button>
+        <button class="track-menu-item" type="button" data-track="catchy-garage"><span>1. Catchy Garage · UK Garage</span><span class="track-dot">●</span></button>
+        <button class="track-menu-item" type="button" data-track="groove-boom-bap"><span>2. Groove Boom-Bap · Boom-Bap</span><span class="track-dot">●</span></button>
+        <button class="track-menu-item" type="button" data-track="club-garage"><span>3. Club Garage · UK Garage</span><span class="track-dot">●</span></button>
+        <button class="track-menu-item" type="button" data-track="jazzy-boom-bap"><span>4. Jazzy Boom-Bap · Boom-Bap</span><span class="track-dot">●</span></button>
+        <button class="track-menu-item" type="button" data-track="soft-garage"><span>5. Soft Garage · UK Garage</span><span class="track-dot">●</span></button>
+        <button class="track-menu-item" type="button" data-track="soulful-boom-bap"><span>6. Soulful Boom-Bap · Boom-Bap</span><span class="track-dot">●</span></button>
         <button class="track-menu-item" type="button" data-step="-1">Previous track</button>
         <button class="track-menu-item" type="button" data-step="1">Next track</button>
         <button class="track-menu-item" type="button" data-track="mute"><span>Mute Boombox</span><span class="track-dot">●</span></button>
@@ -464,12 +519,14 @@
   <div class="blip-menu" id="blipMenu" role="group" aria-label="Blip menu">
     <button type="button" data-blip-open="chat">CHAT</button>
     <button type="button" data-blip-open="requests">REQUESTS</button>
+    <button type="button" data-blip-open="brain">BRAIN SCAN</button>
   </div>
   <dialog class="blip-dialog" id="blipDialog" aria-labelledby="blipDialogTitle">
     <div class="blip-dialog-head"><strong id="blipDialogTitle">BLIP · CONNECTION</strong><button id="blipDialogClose" type="button">CLOSE</button></div>
     <div class="blip-tabs" role="tablist" aria-label="Blip panel">
       <button id="blipChatTab" type="button" role="tab" aria-controls="blipChatPanel" aria-selected="true">CHAT</button>
       <button id="blipRequestsTab" type="button" role="tab" aria-controls="blipRequestsPanel" aria-selected="false">REQUESTS</button>
+      <button id="blipBrainScanTab" type="button" role="tab" aria-controls="blipBrainScanPanel" aria-selected="false">BRAIN SCAN</button>
     </div>
     <section class="blip-tab-panel" id="blipChatPanel" role="tabpanel" aria-labelledby="blipChatTab">
       <div class="blip-chat-log" id="blipChatLog" aria-live="polite"></div>
@@ -482,6 +539,50 @@
     </section>
     <section class="blip-tab-panel" id="blipRequestsPanel" role="tabpanel" aria-labelledby="blipRequestsTab" hidden>
       <div class="blip-request-list" id="blipRequestList"></div>
+    </section>
+    <section class="blip-tab-panel brain-scan-panel" id="blipBrainScanPanel" role="tabpanel"
+      aria-labelledby="blipBrainScanTab" hidden>
+      <div class="brain-scan-heartbeat">
+        <div class="brain-scan-orbit" aria-hidden="true">
+          <svg viewBox="0 0 56 56"><circle class="brain-scan-ring-track" cx="28" cy="28" r="23"></circle>
+            <circle class="brain-scan-ring-value" id="brainScanRing" cx="28" cy="28" r="23"></circle></svg>
+          <span class="brain-scan-pulse" id="brainScanPulse"></span>
+        </div>
+        <div class="brain-scan-beat-copy">
+          <strong id="brainScanBpm">CURIOUS · 68 BPM</strong>
+          <span id="brainScanCountdown">Next thought · 5.0s</span>
+        </div>
+        <span class="brain-scan-authority" id="brainScanAuthority">LIVE BRAIN</span>
+      </div>
+      <div class="brain-scan-decision">
+        <span>ACTIVE DECISION</span><strong id="brainScanGoal">Choosing what to do next</strong>
+        <p id="brainScanReason">Waiting for the next thought beat.</p>
+      </div>
+      <div class="brain-scan-section-title">UTILITY DRIVE WEIGHTS</div>
+      <div class="brain-scan-drives">
+        <div class="brain-drive-row" data-drive="creativeUrge"><span>Creative Urge</span><b data-value>0%</b><i><em data-fill></em></i></div>
+        <div class="brain-drive-row" data-drive="scavenge"><span>Scavenge</span><b data-value>0%</b><i><em data-fill></em></i></div>
+        <div class="brain-drive-row" data-drive="social"><span>Social / Cats</span><b data-value>0%</b><i><em data-fill></em></i></div>
+        <div class="brain-drive-row" data-drive="curiosity"><span>Curiosity</span><b data-value>0%</b><i><em data-fill></em></i></div>
+        <div class="brain-drive-row" data-drive="food"><span>Food / Fizz</span><b data-value>0%</b><i><em data-fill></em></i></div>
+        <div class="brain-drive-row" data-drive="rest"><span>Rest / Sleep</span><b data-value>0%</b><i><em data-fill></em></i></div>
+      </div>
+      <div class="brain-scan-section-title">FINITE MEMORY SLOTS</div>
+      <div class="brain-scan-memory">
+        <article><strong id="brainScanDailyCount">DAILY BUFFER · 0/8</strong><p id="brainScanDailyPreview">No recent moments.</p></article>
+        <article><strong id="brainScanBeliefCount">CORE BELIEFS · 0/6</strong><p id="brainScanBeliefPreview">Beliefs are still forming.</p></article>
+        <article><strong id="brainScanTreasureCount">TREASURED · 0/5</strong><p id="brainScanTreasurePreview">Nothing treasured yet.</p></article>
+        <article><strong>FAVORITE TRACK</strong><p id="brainScanFavoriteTrack">Still listening.</p></article>
+      </div>
+      <div class="brain-scan-section-title">SUSTAINED HOBBIES</div>
+      <div class="brain-scan-hobbies">
+        <div class="brain-hobby-row" data-hobby="streetArt"><span>Street Art</span><b data-value>Curious · 0%</b><i><em data-fill></em></i></div>
+        <div class="brain-hobby-row" data-hobby="radioAstronomy"><span>Radio Astronomy</span><b data-value>Curious · 0%</b><i><em data-fill></em></i></div>
+        <div class="brain-hobby-row" data-hobby="catWhispering"><span>Cat Whispering</span><b data-value>Curious · 0%</b><i><em data-fill></em></i></div>
+        <div class="brain-hobby-row" data-hobby="skateCulture"><span>Skate Culture</span><b data-value>Curious · 0%</b><i><em data-fill></em></i></div>
+        <div class="brain-hobby-row" data-hobby="urbanScavenging"><span>Urban Scavenging</span><b data-value>Curious · 0%</b><i><em data-fill></em></i></div>
+      </div>
+      <div class="brain-scan-standing"><strong id="brainScanStanding">A New Face · 0/100</strong><i><em id="brainScanStandingFill"></em></i></div>
     </section>
   </dialog>
   <div class="top-right-stack" id="topRightStack">
@@ -521,6 +622,9 @@
       <select id="clearGraffitiSide" aria-label="Wall to clear"><option value="east">EAST WALL</option><option value="west">WEST WALL</option><option value="billboard">BILLBOARD</option><option value="skate">SKATE LEDGE</option><option value="halfpipe">HALFPIPE</option><option value="funbox">FUNBOX</option></select>
       <button id="clearGraffiti" type="button">CLEAR WALL</button>
     </div>
+    <div class="memory-subhead">BLIP PROGRESS</div>
+    <p>Reset Blip's learning, skills, wallet, and discoveries. Existing wall art stays.</p>
+    <button class="reset-blip-mind" id="resetBlipMind" type="button">RESET BLIP'S MIND</button>
   </section>
   <div class="left-panel-stack" id="leftPanelStack">
   <section class="needs panel" aria-label="Alien needs">
@@ -547,6 +651,14 @@
     <div class="controls-guide-head"><h2 class="panel-title" id="familiarityTitle">EARTH FAMILIARITY</h2><button id="familiarityClose" type="button" aria-label="Close Earth familiarity">×</button></div>
     <div class="tiny" id="familiarityLevel">CURIOUS · 0%</div>
     <div class="memory-track" role="meter" aria-label="Earth familiarity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="memory-fill" id="familiarityFill"></div></div>
+    <div class="memory-subhead">BLIP'S STANDING</div>
+    <div class="standing-row"><strong id="blipStandingLabel">A New Face · 0/100</strong>
+      <div class="standing-track" role="meter" aria-label="Blip standing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="standing-fill" id="blipStandingFill" style="width:0%"></div>
+      </div>
+    </div>
+    <div class="memory-subhead">SUSTAINED HOBBIES</div>
+    <ul class="memory-list" id="brainHobbies"></ul>
     <div class="memory-subhead">LEARNED &amp; LIKINGS</div>
     <ul class="memory-list" id="memoryList"></ul>
     <details>
@@ -637,7 +749,7 @@
     <div class="panel-head"><span class="signal-tuner-title" id="signalTunerTitle">Broken Ship Radio · Signal Tuner</span><button id="signalTunerClose" type="button" aria-label="Close signal tuner">CLOSE</button></div>
     <p>Drag the frequency dial through the static. A clean rhythmic beacon reveals a buried ship part. Three antenna boosts may uncover something deeper at dusk or night.</p>
     <div class="frequency-readout"><span>FREQUENCY</span><strong id="frequencyReadout">94.7 MHz</strong></div>
-    <input id="frequencyDial" type="range" min="88" max="108" step=".1" value="94.7" aria-label="Signal frequency">
+    <input id="frequencyDial" type="range" min="88" max="110" step=".1" value="94.7" aria-label="Signal frequency">
     <div class="signal-status" id="signalStatus">STATIC · SEARCHING FOR A CLEAN SIGNAL</div>
     <div class="signal-actions"><span class="tiny" id="signalCoordinates">COORDINATES · ---</span><button id="signalLockButton" type="button" disabled>LOCK SIGNAL</button></div>
     <ul class="ship-part-list" id="shipPartList"></ul>
@@ -704,14 +816,19 @@
       registerWorldDressingInteractions,findNearbyPaintCoin,createBlipBrain,scoreBlipActions,
       planBlipGoal,advanceBlipGoal,blipGoalDescription,recordBlipZoneVisit,recordBlipCoinFind,
       BLIP_MEMORY_ZONES,boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,
-      blipMusicMemoryKey,recordBlipEpisode,recordBlipSprayUse,summarizeBlipLearning,
-      chooseGraffitiConcept,recordBlipArtCompletion } from './src/characters-ai.js';
+      blipMusicMemoryKey,recordBlipEpisode,recordBlipWeatherExperience,recordBlipSprayUse,summarizeBlipLearning,
+      chooseGraffitiConcept,recordBlipArtCompletion,resetBlipMind,recordBlipHobbySession,
+      queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,
+      BLIP_BRAIN_HEARTBEAT_MS } from './src/characters-ai.js';
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
-      createBlipLearningRenderer } from './src/ui-hud.js';
-    import { createPrecipitation,createSkySystem,setupOrbitWeather } from './src/world-environment.js';
+      createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
+      updateWeatherSelect } from './src/ui-hud.js';
+    import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
+      validWeatherState,WEATHER_MODES } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,createGraffShop,
-      parseGuestbook,resolveBlipMemoryZoneId } from './src/poi-interactions.js';
+      parseGuestbook,resolveBlipMemoryZoneId,resetBlipPoiProgress,BOOMBOX_TRACKS,readBoomboxPlaybackState,
+      isPhoneRingWindow,phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger } from './src/poi-interactions.js';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
     import { createFollowCamera } from './src/follow-camera.js';
     import { createWalkLadders } from './src/walk-ladders.js';
@@ -741,6 +858,22 @@
     const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>`glow-${side}`)];
     const graffitiImages={};
     const graffitiStudioState={xp:sharedWorld?.x||0,sessions:0,motifs:[],lastWall:null,placements:{east:[],west:[]}};
+    function restoreBlipGraffitiProgress(){
+      try{
+        const savedProgress=JSON.parse(worldStore.getItem('underpassBlipGraffitiProgress')||'null');
+        if(savedProgress&&typeof savedProgress==='object'){
+          if(Number.isFinite(savedProgress.xp))graffitiStudioState.xp=Math.max(0,savedProgress.xp);
+          if(Number.isFinite(savedProgress.sessions))graffitiStudioState.sessions=Math.max(0,savedProgress.sessions);
+          if(Array.isArray(savedProgress.motifs))graffitiStudioState.motifs=savedProgress.motifs.filter(value=>typeof value==='string').slice(-64);
+          if(savedProgress.lastWall==='east'||savedProgress.lastWall==='west')graffitiStudioState.lastWall=savedProgress.lastWall;
+          for(const side of ['east','west']){
+            if(Array.isArray(savedProgress.placements?.[side]))graffitiStudioState.placements[side]=savedProgress.placements[side]
+              .filter(value=>Number.isFinite(value)&&value>=0&&value<=1).slice(-64);
+          }
+        }
+      }catch(error){console.warn('Shared graffiti progress could not be read:',error)}
+    }
+    restoreBlipGraffitiProgress();
     const isLegacyGraffitiKey=key=>key==='underpassGraffitiSkill'||key.startsWith('underpassGraffiti:');
     let fileSaveAvailable=false,fileSaveSupported=false,fileSaveInFlight=null,fileSavePending=false;
     let worldSaveTimer=null;
@@ -961,12 +1094,14 @@
               state.guest?`LIVE SYNC · ${state.count} ONLINE`:'LIVE SYNC · CONNECTING'},
           onValue:(name,value)=>applySyncValue(name,value),
           onShopAction:action=>applySyncShopAction(action),
+          onOfferingRequest:offering=>receiveBlipOfferingRequest(offering),
           onWall:(side,image)=>applySyncWall(side,image),
           onPose:pose=>{latestSyncPose=pose},
           onError:error=>{console.warn('Shared world update failed:',error);status.textContent='LIVE SYNC · ERROR'}
         });
         const initial=await worldSync.start();
         for(const [name,value] of Object.entries(initial.values))setWorldValue(name,value);
+        restoreBlipGraffitiProgress();
         Object.assign(graffitiImages,initial.walls);
       }catch(error){
         console.warn('Shared world unavailable; running an unsynchronized session:',error);
@@ -1136,6 +1271,7 @@
     }
     let timeOfDayMode='auto',simulationMinutes=syncRealClock?localMinuteOfDay():19*60,nightBlend=.4,weatherFogFactor=1;
     let weatherMode='clear',snowBlend=0;
+    let weatherSnowIntensity=0,weatherRainIntensity=0,weatherDrizzleIntensity=0,weatherWinterSeason=false;
     const timeModeNames={auto:'AUTO',day:'DAY',dusk:'DUSK',night:'NIGHT'};
     const timeModeDescriptions={auto:'Auto Cycle',day:'Day',dusk:'Dusk',night:'Retro Night'};
     const timeModes=['auto','day','dusk','night'];
@@ -1146,6 +1282,10 @@
       set simulationMinutes(value){simulationMinutes=value},get timeOfDayMode(){return timeOfDayMode},
       get nightBlend(){return nightBlend},set nightBlend(value){nightBlend=value},
       get weatherMode(){return weatherMode},get snowBlend(){return snowBlend},set snowBlend(value){snowBlend=value},
+      get weatherSnowIntensity(){return weatherSnowIntensity},
+      get weatherRainIntensity(){return weatherRainIntensity},
+      get weatherDrizzleIntensity(){return weatherDrizzleIntensity},
+      get weatherWinterSeason(){return weatherWinterSeason},
       get weatherFogFactor(){return weatherFogFactor}
     };
     const {applyTimeOfDay,cloudGroups,winterWarmLight}=createSkySystem({THREE,scene,camera,state:skyState,
@@ -1215,6 +1355,8 @@
 
     const world=new THREE.Group();scene.add(world);
     let worldDressing=null;
+    let estateInteractionState={version:1,nextRingAt:0,ringUntil:0,deepOrbitUnlocked:false,
+      deepSignalUntil:0,alarmUntil:0,alarmCooldownUntil:0,vendingCanUntil:0};
     const sceneModelSlot=new THREE.Group();world.add(sceneModelSlot);
     const ufoModelSlot=new THREE.Group();world.add(ufoModelSlot);
     const worldLandmarks={flats:{x:39,z:-51},shop:{x:0,z:0},ufo:{x:-47,z:0}};
@@ -1504,6 +1646,7 @@
     }catch(error){console.warn('Graffiti skill could not be read:',error)}
     function saveGraffitiSkill(){
       graffitiStudioState.xp=graffitiSkillXp;
+      worldStore.setItem('underpassBlipGraffitiProgress',JSON.stringify(graffitiStudioState));
       void postFileSave();
     }
     function graffitiSkillLevel(){
@@ -1514,7 +1657,7 @@
       const previousRank=graffitiSkillLevel();
       const dreamMultiplier=isDreamInspired()?1.5:1;
       const snackMultiplier=clock.elapsedTime<snackBuffs.spicyUntil?2:1;
-      graffitiSkillXp+=(boomboxTrack==='garage'&&boomboxPlaying?1.5:1)*dreamMultiplier*snackMultiplier;
+      graffitiSkillXp+=(isUkGaragePlaying()?1.5:.2)*dreamMultiplier*snackMultiplier;
       saveGraffitiSkill();
       const rank=graffitiSkillLevel();
       if(rank!==previousRank&&['BOMBER','KING'].includes(rank)){
@@ -2051,6 +2194,7 @@
         saveGraffitiSurface(activeSpraySide);
         const center=activeSpraySide==='billboard'?billboardScreenCenter:graffitiWallCenter(activeSpraySide);
         if(Math.hypot(character.position.x-center.x,character.position.z-center.z)<10){
+          submitBlipOffering('graffiti','Fresh player graffiti',`A new tag on the ${activeSpraySide}.`,center);
           observePersonality({id:'graffiti:watching',category:'graffiti',label:'Watching graffiti',
             opinion:'Those colours make me want to try an idea of my own.',mood:'inspired',creativity:3});
         }
@@ -2659,7 +2803,7 @@
       companion.stuckElapsed=0;companion.stuckAnchor.copy(companion.actor.position);
       if(position){
         const speeds={
-          'food-rush':3.25,'shop-escort':2.35,'snow-shelter':2.5,startled:3.45,zoomies:3.3,pounce:2.25,
+          'food-rush':3.25,'shop-escort':2.35,'snow-shelter':2.5,'weather-shelter':2.5,startled:3.45,zoomies:3.3,pounce:2.25,
           'tail-bat':2.1,'football-chase':2.8,'box-hop':2.05,
           'graffiti-watch':2.25,'shy-cuddle':1.05,cuddle:1.8,
           follow:companion.name==='Chip'?1.95:1.15,'shop-watch':1.1,'shy-rest':1.05,
@@ -2968,6 +3112,14 @@
         if(target)setCompanionTarget(companion,target,'escort');
       }
     }
+    function startCompanionStroll(time){
+      for(const companion of companions){
+        if(!companion.loaded||companion.shopRun||companion.escortUfo||companion.boxNapState||companion.ledgeVisit||
+          ['food-rush','food-greed','football-chase','zoomies','pounce','tail-bat'].includes(companion.mode))continue;
+        companion.strollWithBlipUntil=time+18;
+        companion.nextFollowUpdate=time;
+      }
+    }
     function steerCompanion(companion,dx,dz,groundY,dt,raycastNow=true){
       const length=Math.hypot(dx,dz);
       if(length<1e-6)return companion.smoothed.set(0,0,0);
@@ -3114,18 +3266,33 @@
             companion.pauseUntil=time+THREE.MathUtils.randFloat(2,5);
           }
         }
-        if(companion.name==='Chip'){
-          if(weatherMode!=='snow'&&companion.mode==='snow-shelter')setCompanionTarget(companion,null,'wander');
-          if(weatherMode==='snow'&&!isSleeping&&!foodComaPending&&!companion.foodOfferingId&&!companion.shopRun&&
-            !companion.escortUfo&&!companion.boxNapState&&!['food-rush','food-greed'].includes(companion.mode)&&
-            companion.mode!=='snow-shelter'&&time>=companion.nextSnowShelterAt){
-            companion.nextSnowShelterAt=time+5;
-            if(isUnderSnowShelter(actor.position))setCompanionTarget(companion,null,'snow-shelter');
-            else{
-              const shelter=targetAnchors.shelter.position;
-              const target=companionGroundTarget(companion,shelter.x,shelter.z,shelter.y,false);
-              if(target)setCompanionTarget(companion,target,'snow-shelter');
+        if(companion.strollWithBlipUntil){
+          if(time>=companion.strollWithBlipUntil){
+            companion.strollWithBlipUntil=0;
+            if(companion.mode==='follow')setCompanionTarget(companion,null,'wander');
+          }else if(time>=companion.nextFollowUpdate&&!companion.shopRun&&!companion.escortUfo&&
+            !companion.boxNapState&&!companion.ledgeVisit&&['follow','wander'].includes(companion.mode)){
+            const target=nearbyCompanionTarget(companion,character.position,false,'follow');
+            if(target&&!hasSolidCollision(actor.position.x,actor.position.z,target.x-actor.position.x,
+              target.z-actor.position.z,groundY,companion.height,.24)){
+              setCompanionTarget(companion,target,'follow');
             }
+            companion.nextFollowUpdate=time+.75;
+          }
+        }
+        const severeWeather=weatherSnowIntensity>.4||rainIntensity>.65;
+        if(!severeWeather&&companion.mode==='weather-shelter'){
+          setCompanionTarget(companion,null,'wander');
+        }else if(severeWeather&&!foodComaPending&&!companion.foodOfferingId&&!companion.shopRun&&
+          !companion.escortUfo&&!companion.boxNapState&&!['food-rush','food-greed','startled'].includes(companion.mode)&&
+          companion.mode!=='weather-shelter'&&time>=companion.nextSnowShelterAt){
+          companion.nextSnowShelterAt=time+5;
+          const shelter=targetAnchors.busStop.position;
+          if(Math.hypot(actor.position.x-shelter.x,actor.position.z-shelter.z)<1.6){
+            setCompanionTarget(companion,null,'weather-shelter');
+          }else{
+            const target=companionGroundTarget(companion,shelter.x,shelter.z,shelter.y,false);
+            if(target)setCompanionTarget(companion,target,'weather-shelter');
           }
         }
         if(companion.boxNapState==='inside'&&time>=companion.pauseUntil)finishBoxNap(companion,time);
@@ -3333,7 +3500,7 @@
           companion.nextFollowUpdate=time+1.25;
         }
         if(!companion.escortUfo&&companion.name==='Chip'&&!companion.shopRun&&
-          !['food-rush','food-greed','startled','peek','cuddle','shop-watch','box-hop','box-nap','snow-shelter',
+          !['food-rush','food-greed','startled','peek','cuddle','shop-watch','box-hop','box-nap','snow-shelter','weather-shelter',
             'pigeon-stalk','pigeon-watch','billboard-watch','zone-gather','chippy-approach','chippy-watch'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(6,11);
@@ -3343,7 +3510,7 @@
           }
         }else if(!companion.escortUfo&&companion.name==='Binx'&&
           !['startled','peek','cuddle','shy-rest','shy-cuddle','graffiti-watch','pounce','zoomies','tail-bat',
-            'football-chase','football-bat','box-hop','box-nap','ledge-approach','ramp-approach','crate-approach','ledge-watch',
+            'football-chase','football-bat','box-hop','box-nap','weather-shelter','ledge-approach','ramp-approach','crate-approach','ledge-watch',
             'pigeon-stalk','pigeon-watch','billboard-watch','zone-gather'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(34,58);
@@ -3358,7 +3525,7 @@
             startBinxTailBat(companion,chip,time);
           }
         }
-        if(companion.name==='Binx'&&weatherMode==='snow'&&!isSleeping&&
+        if(companion.name==='Binx'&&weatherSnowIntensity>.4&&!isSleeping&&
           companion.mode==='wander'&&!isUnderSnowShelter(actor.position)&&time>=companion.nextSnowPounceAt){
           companion.nextSnowPounceAt=time+THREE.MathUtils.randFloat(7,12);
           companion.playfulHopUntil=time+1.8;
@@ -3647,9 +3814,9 @@
         }else van.nextBlipVisit=time+10;
       }
       const chipCritical=chip&&(
-        isSleeping||foodComaPending||weatherMode==='snow'||chip.shopRun||chip.foodOfferingId||
+        isSleeping||foodComaPending||weatherSnowIntensity>.4||rainIntensity>.65||chip.shopRun||chip.foodOfferingId||
         chip.boxNapState||chip.escortUfo||['food-rush','food-greed','shop-watch','shop-escort',
-          'cuddle','snow-shelter','box-hop','box-nap'].includes(chip.mode)
+          'cuddle','snow-shelter','weather-shelter','box-hop','box-nap'].includes(chip.mode)
       );
       if(chipChippyVisitActive&&(!chipVisiting||chipCritical)){
         chipChippyVisitActive=false;
@@ -3666,7 +3833,7 @@
         chip.chippyNextMeowAt=time+THREE.MathUtils.randFloat(6,9);
       }
       if(!chipChippyVisitActive&&chip&&time>=van.nextChipVisit){
-        if(!chip.loaded||isSleeping||foodComaPending||weatherMode==='snow'||chip.shopRun||
+        if(!chip.loaded||isSleeping||foodComaPending||weatherSnowIntensity>.4||rainIntensity>.65||chip.shopRun||
           chip.foodOfferingId||chip.boxNapState||chip.escortUfo||!chip.initialActivityChosen||
           !['wander','follow'].includes(chip.mode)){
           van.nextChipVisit=time+4;
@@ -3762,9 +3929,11 @@
       const zoneId=resolveBlipMemoryZoneId(worldZones,character.position);
       const artConcept=ownsBlipBrain()
         ?chooseGraffitiConcept(blipBrain,{rank:level,mood:personality.mood,wonder:needs.wonder,joy:needs.joy,
-          calm:needs.calm,canTier:blipSpraySupply.tier,zoneId,favoriteTrackPlaying})
+          calm:needs.calm,canTier:blipSpraySupply.tier,zoneId,favoriteTrackPlaying,
+          deepOrbitUnlocked:estateInteractionState.deepOrbitUnlocked})
         :blipBrain.activeArtConcept||chooseGraffitiConcept(blipBrain,{rank:level,mood:personality.mood,
-          wonder:needs.wonder,joy:needs.joy,calm:needs.calm,canTier:blipSpraySupply.tier,zoneId,favoriteTrackPlaying});
+          wonder:needs.wonder,joy:needs.joy,calm:needs.calm,canTier:blipSpraySupply.tier,zoneId,favoriteTrackPlaying,
+          deepOrbitUnlocked:estateInteractionState.deepOrbitUnlocked});
       if(ownsBlipBrain()){
         blipBrain.activeArtConcept=artConcept;saveBlipBrain();renderBlipLearning();
       }
@@ -3780,7 +3949,7 @@
         inspiration:personality.lastResearch&&!personality.lastResearch.inspired?inspiration:null,
         elapsed:0,shakeRemaining:.8,nextStroke:0,paintSavedAt:0,duration:Math.max(9,piece.strokes.length*.09)/
           (blipSpraySupply.tier==='pro'?1.35:1)/
-          ((boomboxTrack==='garage'&&boomboxPlaying)?1.5:1)
+          (isUkGaragePlaying()?1.5:1)
       };
       alienSprayCanMaterial.color.set(activeAlienGraffiti.accent);
       alienSprayCanMaterial.emissive.set(activeAlienGraffiti.accent);
@@ -3887,6 +4056,7 @@
       }
       if(ownsBlipBrain()){
         recordBlipArtCompletion(blipBrain,session.artConcept);
+        recordBrainHobbySession('streetArt');
         const motifName={ufo:'the Crashed UFO',cats:'Binx and Chip',boombox:'a boombox',
           skate:'a skateboard',cosmic:'cosmic glyphs'}[session.artConcept.motif];
         const canName={starter:'starter',budget:'Budget Matte',pro:'Pro Bomber',cosmic:'Cosmic Glow'}[session.canTier];
@@ -3928,8 +4098,9 @@
     const thoughtBubble=document.querySelector('#thought'),diaryList=document.querySelector('#diaryList'),diaryCount=document.querySelector('#diaryCount'),diaryTitle=document.querySelector('#diaryTitle'),toast=document.querySelector('#toast');
     const alienNeedsTitle=document.querySelector('#alienNeedsTitle'),identityEditButton=document.querySelector('#identityEdit');
     const needs={energy:75,fullness:75,wonder:55,joy:60,calm:70};
-    let blipBrain,brainReadFailed=false,brainSupplyTier='starter',brainPositiveMusicUntil=0,nextBrainMusicAt=0,
+    let blipBrain,brainReadFailed=false,brainSupplyTier='matte',brainPositiveMusicUntil=0,nextBrainMusicAt=0,
       nextBrainMusicThoughtAt=0,blipMusicGroove=false;
+    let pendingOfferingMarker=null,brainOfferingSequence=0;
     try{
       const savedBrain=worldStore.getItem('underpassBlipBrain');
       blipBrain=createBlipBrain(savedBrain===null?null:JSON.parse(savedBrain));
@@ -3940,25 +4111,99 @@
     const ownsBlipBrain=()=>!brainReadFailed&&(!worldSync||worldSync.isHost());
     const blipLearningRenderer=createBlipLearningRenderer({
       opinionsElement:document.querySelector('#brainOpinions'),memoriesElement:document.querySelector('#brainEpisodes'),
-      artElement:document.querySelector('#brainArtSignature')
+      artElement:document.querySelector('#brainArtSignature'),hobbiesElement:document.querySelector('#brainHobbies'),
+      standingLabel:document.querySelector('#blipStandingLabel'),standingFill:document.querySelector('#blipStandingFill')
     });
     function renderBlipLearning(){
       blipLearningRenderer.render(summarizeBlipLearning(blipBrain,{sprayTier:brainSupplyTier}));
     }
+    function renderPendingOfferingMarker(){
+      pendingOfferingMarker?.removeFromParent();
+      pendingOfferingMarker=null;
+      const offering=blipBrain.pendingOffering;
+      if(!offering)return;
+      const ground=findWalkableGround(offering.position.x,offering.position.z,character.position.y,2,.55);
+      const marker=new THREE.Group(),color=offering.kind==='treat'?'#9cf2c8':
+        offering.kind==='graffiti'?'#ff8fd1':'#ffd788';
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(.42,.035,6,24),
+        new THREE.MeshBasicMaterial({color,transparent:true,opacity:.88}));
+      ring.rotation.x=-Math.PI/2;ring.position.y=.04;marker.add(ring);
+      const light=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),
+        new THREE.MeshBasicMaterial({color,toneMapped:false}));
+      light.position.y=.72;marker.add(light);
+      marker.position.set(offering.position.x,ground===null?offering.position.y:ground,offering.position.z);
+      marker.name='Blip Pending Offering';world.add(marker);pendingOfferingMarker=marker;
+    }
+    function beginBlipOffering(offering){
+      if(!ownsBlipBrain()||!queueBlipOffering(blipBrain,offering))return false;
+      saveBlipBrain();renderBlipIntent();
+      nextBrainEvaluation=0;nextAlienDecisionAt=clock.elapsedTime;
+      return true;
+    }
+    function submitBlipOffering(kind,label,text,position){
+      if(!position||![position.x,position.y,position.z].every(Number.isFinite))return false;
+      const offering={id:worldSync?.createEntryId()||`blip-offer-${Date.now()}-${++brainOfferingSequence}`,
+        kind,label:String(label).trim().slice(0,80),text:String(text||'').trim().slice(0,160),
+        position:{x:position.x,y:position.y,z:position.z},createdAt:Date.now()};
+      if(worldSync?.isGuest()){
+        if(worldSync.requestOffering(offering))return true;
+        showToast('BLIP OFFERING COULD NOT BE SENT');return false;
+      }
+      if(!beginBlipOffering(offering)){
+        showToast(blipBrain.pendingOffering?'BLIP IS STILL THINKING ABOUT AN OFFERING':'BLIP OFFERING COULD NOT BE SAVED');
+        return false;
+      }
+      return true;
+    }
+    function receiveBlipOfferingRequest(offering){
+      if(!ownsBlipBrain())return false;
+      if(!beginBlipOffering(offering)){
+        showToast(blipBrain.pendingOffering?'BLIP IS STILL THINKING ABOUT AN OFFERING':'BLIP OFFERING COULD NOT BE SAVED');
+        return false;
+      }
+      showToast('BLIP NOTICED A NEW OFFERING');return true;
+    }
+    function recordBrainHobbySession(hobbyId){
+      if(!ownsBlipBrain())return 0;
+      const gain=recordBlipHobbySession(blipBrain,hobbyId);
+      if(gain){saveBlipBrain();renderBlipLearning()}
+      return gain;
+    }
+    function updatePendingOfferingInspection(time){
+      if(!ownsBlipBrain())return;
+      const offering=blipBrain.pendingOffering;
+      if(!offering||offering.phase!=='inspecting')return;
+      const remaining=offering.inspectUntil-Date.now();
+      characterMotion.rotation.z=remaining>0?Math.sin(time*5)*.065:0;
+      if(remaining>0)return;
+      const result=resolveBlipOffering(blipBrain,{mood:personality?.mood||'curious',calm:needs.calm,
+        fullness:needs.fullness,personality:personality||{},at:Date.now()});
+      if(!result)return;
+      characterMotion.rotation.z=0;
+      thoughtBubble.textContent=result.thought;thoughtBubble.style.display='block';
+      if(result.accepted){
+        thoughtBubble.textContent=`${result.thought} ${result.standingGain} standing point${result.standingGain===1?'':'s'} earned.`;
+        playAlienAnimation('look');
+      }else playAlienAnimation('look');
+      saveBlipBrain();renderBlipIntent();nextAlienDecisionAt=time+2;
+    }
     function recordBrainEpisode(type,text,cooldownMs=60000){
       if(!ownsBlipBrain()||!recordBlipEpisode(blipBrain,type,text,Date.now(),cooldownMs))return false;
-      increaseFamiliarity(.5);saveBlipBrain();renderBlipLearning();renderAlienMemory();
+      increaseFamiliarity(.2);saveBlipBrain();renderBlipLearning();renderAlienMemory();
       return true;
     }
     function recordBrainZoneVisit(zoneId){
       if(!ownsBlipBrain())return;
       const gain=recordBlipZoneVisit(blipBrain,zoneId,needs.joy,needs.calm);
-      if(gain){increaseFamiliarity(gain);saveBlipBrain();renderBlipLearning()}
+      if(gain)increaseFamiliarity(gain);
+      saveBlipBrain();renderBlipLearning();renderAlienMemory();
     }
     function recordBrainCoin(zoneId,pence){
       if(!ownsBlipBrain())return;
       const gain=recordBlipCoinFind(blipBrain,zoneId,pence);
-      if(gain){increaseFamiliarity(gain);saveBlipBrain();renderBlipLearning()}
+      if(gain)increaseFamiliarity(gain);
+      recordBrainHobbySession('urbanScavenging');
+      saveBlipBrain();renderBlipLearning();renderAlienMemory();
     }
     function saveBlipBrain(){
       if(!ownsBlipBrain())return;
@@ -3966,13 +4211,18 @@
       catch(error){console.error('Blip brain could not be saved:',error);showToast('BLIP BRAIN COULD NOT BE SAVED')}
     }
     function renderBlipIntent(){
-      document.querySelector('#currentVibe').textContent=blipGoalDescription(blipBrain).toUpperCase();
+      document.querySelector('#currentVibe').textContent=(blipBrain.pendingOffering
+        ?'INSPECTING A VISITOR OFFERING'
+        :blipGoalDescription(blipBrain)).toUpperCase();
       renderBlipLearning();
+      renderPendingOfferingMarker();
       if(personality)renderPersonality();
     }
     function advanceBrainStep(step,details={}){
+      const hadPlan=Boolean(blipBrain.activeGoalPlan);
       if(!ownsBlipBrain()||!advanceBlipGoal(blipBrain,step,{nightBlend,...details}))return false;
       saveBlipBrain();renderBlipIntent();
+      if(hadPlan&&!blipBrain.activeGoalPlan)beginBlipBreather(clock.elapsedTime);
       return true;
     }
     try{
@@ -4024,6 +4274,7 @@
       log(`Settled at ${getFavoriteComfySpot().label} to recharge.`);
       const restingCompanion=companions.find(cat=>cat.loaded&&Math.hypot(
         cat.actor.position.x-character.position.x,cat.actor.position.z-character.position.z)<3.5);
+      if(restingCompanion)recordBrainHobbySession('catWhispering');
       if(restingCompanion&&(weatherMode==='rain'||weatherMode==='drizzle'||nightBlend>=.45)){
         recordBrainEpisode('comfy-company',
           `Napped beside ${restingCompanion.name} at ${getFavoriteComfySpot().label} during ${weatherMode==='rain'||weatherMode==='drizzle'?'the rain':'dusk'}.`,60000);
@@ -4032,7 +4283,7 @@
     }
     function consolidateSleepMemory(){
       const recentDiscoveries=alienMemory.learned.filter(entry=>entry.at&&Date.now()-entry.at<86400000).length;
-      increaseFamiliarity(Math.min(8,2+Math.floor(recentDiscoveries*.35)));
+      increaseFamiliarity(recentDiscoveries?0.02:0);
       sleepState.consolidations++;
       sleepState.dreamInspiredUntil=Date.now()+180000;
       saveSleepState();saveAlienMemory();renderAlienMemory();
@@ -4318,8 +4569,10 @@
       return alienMemory.fragments.includes('space-companions')&&revealBlipIdentity('UFO CRASH SITE');
     }
     function increaseFamiliarity(amount){
+      if(!Number.isFinite(amount)||amount<=0)return;
+      const gain=amount>=1?.1+Math.min(.25,amount*.0125):Math.min(.35,amount);
       const previous=alienMemory.familiarity;
-      alienMemory.familiarity=THREE.MathUtils.clamp(previous+amount,0,100);
+      alienMemory.familiarity=THREE.MathUtils.clamp(previous+gain,0,100);
       if(alienMemory.familiarity>=25&&!alienIdentity.trueNameDiscovered)revealBlipIdentity('EARTH 25%');
       for(const milestone of [25,50,75,100]){
         if(previous<milestone&&alienMemory.familiarity>=milestone&&!alienMemory.milestones.includes(milestone)){
@@ -4470,7 +4723,7 @@
     let shopZoomUntil=0;
     let sharedShopBusy=false;
     function renderGraffShopSupply(){
-      const active=sprayCanItems.find(item=>item.id===blipSpraySupply.tier)?.name||'Starter Can';
+      const active=sprayCanItems.find(item=>item.id===blipSpraySupply.tier)?.name||'Starter Matte Can';
       const supplyLabel=document.querySelector('#graffShopSupply'),changeLabel=document.querySelector('#graffShopChange');
       const supplyText=`BLIP'S PAINT · ${Math.ceil(blipSpraySupply.level)}% · ${active}`;
       const changeText=`POCKET CHANGE · ${formatPence(pocketChangePence)}`;
@@ -4624,6 +4877,15 @@
       void postFileSave();
     }
     applySyncShopAction=action=>{
+      if(action.type==='vending'){
+        if(pocketChangePence<100)return{ok:false,message:'NEED £1.00 POCKET CHANGE'};
+        if(!buyVendingFizz())return{ok:false,message:'VENDING PURCHASE COULD NOT BE SAVED'};
+        return{ok:true,message:'COSMIC FIZZ · ENERGY +15 · JOY +10'};
+      }
+      if(action.type==='phone'){
+        if(Date.now()>=estateInteractionState.ringUntil)return{ok:false,message:'THE PHONE IS QUIET'};
+        answerRetroPhone();return{ok:true,message:'PHONE SIGNAL ANSWERED'};
+      }
       if(action.type==='spray'){
         const item=sprayCanItems.find(entry=>entry.id===action.id);
         if(!item)return{ok:false,message:'UNKNOWN SPRAY CAN'};
@@ -4833,6 +5095,7 @@
       if(!wants.length)wants.push({id:'explore',kind:'curiosity',action:'wander',
         text:'What other little mysteries are hiding around the estate?',subject:'estate'});
       personality.wants=wants.slice(0,3);
+      if(ownsBlipBrain()&&updateBlipCoreBeliefs(blipBrain,personality.opinions,now))saveBlipBrain();
       renderPersonality();
     }
     function observePersonality({id,category,label,delta=1,opinion,mood,creativity=0,cooldown=60000}){
@@ -4959,6 +5222,10 @@
         worldStore.setItem('underpassGuestbook',JSON.stringify(next));
       }catch(error){console.warn('Guestbook could not be saved:',error);showToast('GUESTBOOK COULD NOT BE SAVED');return}
       guestbookEntries=next;visitorNameInput.value=name;input.value='';
+      const noticeboardPosition=entrancePortalObject?.getWorldPosition(new THREE.Vector3())||character.position.clone();
+      const noticeboardGround=findWalkableGround(noticeboardPosition.x,noticeboardPosition.z,character.position.y,2,.55);
+      if(noticeboardGround!==null)noticeboardPosition.y=noticeboardGround;
+      submitBlipOffering('note',`Guestbook note from ${name}`,message,noticeboardPosition);
       renderGuestbook();showToast('MESSAGE POSTED TO THE NOTICEBOARD');void postFileSave();
     });
     renderGuestbook();
@@ -5351,6 +5618,7 @@
         if(!grassland?.isMesh)throw new Error('The oval grassland mesh is missing');
         worldDressing=createWorldDressing(world,{bounds:estateBounds,groundSurfaces:[estateGround,grassland],
           streetlampHeads:skateArea?[skateArea.fillLight.getWorldPosition(new THREE.Vector3())]:[],
+          vendingAnchor:graffShop?.target.position||null,
           getGroundHeight:(x,z,y)=>findWalkableGround(x,z,y,2,.55),
           unregisterCollisionModel,unregisterGroundModel,
           solidCollision:(x,z,dx,dz,y,radius)=>hasSolidCollision(x,z,dx,dz,y,.6,radius)});
@@ -5382,8 +5650,9 @@
       }
       constrainTunnelWaypoints();
       environmentLoaded=true;
-      if(rainIntensity>0||weatherMode==='snow'){
-        initializeRainParticles();rain.visible=true;rainSplashes.visible=true;
+      if(rainIntensity>0||weatherSnowIntensity>.01){
+        setPrecipitation(weatherMode,rainIntensity,true,weatherSnowIntensity);
+        initializeRainParticles();
       }
       updateShopAnchorGround();updateBoomboxGround();
     }}).catch(error=>{
@@ -5444,13 +5713,25 @@
       if(navigationReady)controlsGuide.showWelcome();
     });
 
-    let routeIndex=0,atWaypoint=false,waypointPause=0,nextAlienDecisionAt=0;
+    let routeIndex=0,atWaypoint=false,waypointPause=0,nextAlienDecisionAt=0,blipBreatherUntil=0;
     let alienDecisionTarget=null,isThinking=false,pendingFreeWill=false,freeWillDebounceTimer=null;
     const homeworldTransmissions=[
       {id:'home-relay-01',title:'HOME RELAY 01 · VEYRA ORBIT',message:'The blue twin moons are rising over the glass dunes. Your old room light is still on, little pilot.'},
       {id:'home-relay-02',title:'HOME RELAY 02 · FAMILY CHANNEL',message:'We can hear the cargo-pod purrs. Keep Binx and Chip close; the star-map remembers all three of you.'},
-      {id:'home-relay-03',title:'HOME RELAY 03 · RETURN BEACON',message:'Your glowing pigment trail is still on our charts. Follow the violet pulse through the nebula—we are listening, Blip.'}
+      {id:'home-relay-03',title:'HOME RELAY 03 · RETURN BEACON',message:'Your glowing pigment trail is still on our charts. Follow the violet pulse through the nebula—we are listening, Blip.'},
+      {id:'deep-orbit-relay',title:'DEEP ORBIT RELAY · 108.4 MHz',message:'A clean carrier tone from beyond the mapped orbit. The relay remembers the way home.'}
     ];
+    try{
+      const saved=JSON.parse(worldStore.getItem('underpassEstateInteractions')||'null');
+      if(saved?.version===1&&Number.isFinite(saved.nextRingAt)&&saved.nextRingAt>=0&&
+        Number.isFinite(saved.ringUntil)&&saved.ringUntil>=0&&typeof saved.deepOrbitUnlocked==='boolean'&&
+        Number.isFinite(saved.alarmUntil)&&saved.alarmUntil>=0&&
+        Number.isFinite(saved.alarmCooldownUntil)&&saved.alarmCooldownUntil>=0&&
+        Number.isFinite(saved.vendingCanUntil)&&saved.vendingCanUntil>=0&&
+        Number.isFinite(saved.deepSignalUntil)&&saved.deepSignalUntil>=0){
+        estateInteractionState={...estateInteractionState,...saved};
+      }
+    }catch(error){console.warn('Estate interaction state could not be read:',error)}
     let unlockedRadioTransmissions=[];
     try{
       const savedTransmissions=JSON.parse(worldStore.getItem('underpassRadioTransmissions')||'[]');
@@ -5459,10 +5740,211 @@
         unlockedRadioTransmissions=[...new Set(savedTransmissions.filter(id=>validIds.has(id)))];
       }
     }catch(error){console.warn('Homeworld radio transmissions could not be read:',error)}
+    if(estateInteractionState.deepOrbitUnlocked&&!unlockedRadioTransmissions.includes('deep-orbit-relay')){
+      unlockedRadioTransmissions.push('deep-orbit-relay');
+    }
     let antennaSource=null;
     function saveRadioTransmissions(){
       try{worldStore.setItem('underpassRadioTransmissions',JSON.stringify(unlockedRadioTransmissions))}
       catch(error){console.warn('Homeworld radio transmissions could not be saved:',error)}
+    }
+    function saveEstateInteractions(){
+      if(worldSync?.isGuest())return false;
+      try{
+        worldStore.setItem('underpassEstateInteractions',JSON.stringify(estateInteractionState));
+        void postFileSave();return true;
+      }catch(error){console.error('Estate interactions could not be saved:',error);showToast('ESTATE INTERACTION SAVE FAILED');return false}
+    }
+    let nextPhoneRingToneAt=0;
+    function playEstateTone(kind){
+      if(!soundOn)return;
+      if(!audioContext||audioContext.state!=='running'||!audioNodes)return;
+      const now=audioContext.currentTime;
+      if(kind==='static'){
+        const length=Math.floor(audioContext.sampleRate*.65),buffer=audioContext.createBuffer(1,length,audioContext.sampleRate);
+        const samples=buffer.getChannelData(0);
+        for(let i=0;i<length;i++)samples[i]=(Math.random()*2-1)*Math.pow(1-i/length,.7)*.4;
+        const source=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),gain=audioContext.createGain();
+        source.buffer=buffer;filter.type='bandpass';filter.frequency.value=1050;filter.Q.value=.7;
+        gain.gain.value=.45;source.connect(filter).connect(gain).connect(audioNodes.masterAmbientGain);
+        source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};
+        source.start(now);return;
+      }
+      if(kind==='fizz'){
+        const oscillator=audioContext.createOscillator(),clunk=audioContext.createGain();
+        oscillator.type='sine';oscillator.frequency.setValueAtTime(190,now);
+        oscillator.frequency.exponentialRampToValueAtTime(58,now+.22);
+        clunk.gain.setValueAtTime(.0001,now);clunk.gain.exponentialRampToValueAtTime(.09,now+.015);
+        clunk.gain.exponentialRampToValueAtTime(.0001,now+.25);
+        oscillator.connect(clunk).connect(audioNodes.masterAmbientGain);oscillator.start(now);oscillator.stop(now+.27);
+        const length=Math.floor(audioContext.sampleRate*.52),buffer=audioContext.createBuffer(1,length,audioContext.sampleRate);
+        const samples=buffer.getChannelData(0);
+        for(let i=0;i<length;i++)samples[i]=(Math.random()*2-1)*Math.pow(1-i/length,.5);
+        const hiss=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),gain=audioContext.createGain();
+        hiss.buffer=buffer;filter.type='highpass';filter.frequency.value=1650;
+        gain.gain.setValueAtTime(.0001,now+.2);gain.gain.exponentialRampToValueAtTime(.06,now+.27);
+        gain.gain.exponentialRampToValueAtTime(.0001,now+.68);
+        hiss.connect(filter).connect(gain).connect(audioNodes.masterAmbientGain);
+        hiss.onended=()=>{hiss.disconnect();filter.disconnect();gain.disconnect()};
+        hiss.start(now+.2);return;
+      }
+      const notes=kind==='deep'?[[392,.0,.55],[587,.18,.72],[784,.42,.9],[1175,.72,1.1]]:
+        kind==='alarm'?[[880,0,.13],[660,.16,.13]]:
+          kind==='ring'?[[690,0,.2],[810,.25,.2]]:
+            kind==='chime'?[[880,0,.22],[1175,.16,.38],[1568,.36,.52]]:
+                kind==='buzz'?[[72,0,.18],[58,.12,.2]]:
+                [[640,0,.14],[960,.16,.35]];
+      for(const [frequency,offset,duration] of notes){
+        const oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
+        oscillator.type=kind==='alarm'?'square':kind==='deep'?'sine':'triangle';
+        oscillator.frequency.setValueAtTime(frequency,now+offset);
+        gain.gain.setValueAtTime(.0001,now+offset);
+        gain.gain.exponentialRampToValueAtTime(kind==='alarm'?.055:.035,now+offset+.025);
+        gain.gain.exponentialRampToValueAtTime(.0001,now+offset+duration);
+        oscillator.connect(gain).connect(audioNodes.masterAmbientGain);
+        oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
+        oscillator.start(now+offset);oscillator.stop(now+offset+duration+.02);
+      }
+    }
+    function updateEstateInteractions(time){
+      const now=Date.now(),host=!worldSync||worldSync.isHost();
+      if(host){
+        let changed=false;
+        if(!estateInteractionState.nextRingAt){
+          estateInteractionState.nextRingAt=now+phoneRingCooldownMs();changed=true;
+        }
+        if(estateInteractionState.ringUntil&&now>=estateInteractionState.ringUntil){
+          estateInteractionState.ringUntil=0;changed=true;
+        }
+        if(!estateInteractionState.ringUntil&&now>=estateInteractionState.nextRingAt&&
+          isPhoneRingWindow(simulationMinutes)){
+          estateInteractionState.ringUntil=now+25000;
+          estateInteractionState.nextRingAt=now+phoneRingCooldownMs();changed=true;
+          log('The retro phone box outside the Flats began ringing into the dusk.');
+        }
+        if(changed)saveEstateInteractions();
+      }
+      const ringing=now<estateInteractionState.ringUntil;
+      if(ringing&&now>=nextPhoneRingToneAt){playEstateTone('ring');nextPhoneRingToneAt=now+1300}
+      if(vendingSipUntil&&time>=vendingSipUntil){
+        vendingSipUntil=0;estateInteractionState.vendingCanUntil=0;saveEstateInteractions();
+      }
+    }
+    function spawnPhoneDeadDrop(){
+      if(currencyState.items.length>=MAX_CURRENCY_PICKUPS){showToast('THE PHONE SIGNAL FOUND NO CLEAR SPACE FOR A DROP');return false}
+      const position=worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3());
+      if(!position)return false;
+      const x=position.x-1.1,z=position.z+.35,y=findWalkableGround(x,z,position.y,2,.55);
+      if(y===null)return false;
+      const value=Math.random()<.1?500:200,item={id:`phone-drop-${Date.now()}-${Math.floor(Math.random()*100000)}`,
+        anchor:`phone-drop-${Date.now()}`,value,x,y,z};
+      const previous=currencyState;
+      currencyState={...currencyState,items:[...currencyState.items,item]};
+      if(!saveShopState()){currencyState=previous;return false}
+      reconcileCurrencyPickups();return true;
+    }
+    function answerRetroPhone(){
+      if(worldSync&&!worldSync.isHost()){showToast('WAIT FOR THE LIVE HOST');return}
+      if(Date.now()>=estateInteractionState.ringUntil){showToast('THE PHONE IS QUIET');return}
+      estateInteractionState.ringUntil=0;saveEstateInteractions();
+      const outcome=rollPhoneOutcome();
+      if(outcome==='common'){
+        playEstateTone('static');recordBrainHobbySession('radioAstronomy');
+        const beacon=beaconSpots.find(spot=>!foundBeacons.includes(spot.id));
+        const activeCoin=coins[0],coinZone=activeCoin
+          ?BLIP_MEMORY_ZONES[resolveBlipMemoryZoneId(worldZones,activeCoin.group.position)]:null;
+        const hint=beacon
+          ?` A faint pulse may be drifting near ${beacon.label}, somewhere around ${Math.round(91+Math.random()*15)} MHz.`
+          :coinZone?` The carrier jitters toward ${coinZone}, where Pocket Change is gleaming.`
+            :' A loose carrier may be near the Flats or the Graff Shop, but the static will not hold still.';
+        const text=`Cosmic static and a garbled carrier tone from the Flats phone box.${hint}`;
+        log(text);thoughtBubble.textContent='That static has a rhythm. Something is trying to point me toward a signal.';
+        thoughtBubble.style.display='block';recordBrainEpisode('radio-session',text,0);
+        showToast('COSMIC STATIC · RADIO ASTRONOMY');
+      }else if(outcome==='rare'){
+        playEstateTone('chime');
+        const spawned=spawnPhoneDeadDrop();
+        const text=spawned?'An encrypted dead-drop coordinate arrived through the phone box. A bright £2/£5 signal marker is waiting nearby.':
+          'An encrypted dead-drop coordinate arrived through the phone box, but the pavement is crowded.';
+        log(text);thoughtBubble.textContent='A tiny coordinate packet. Someone left a little something in the signal.';
+        thoughtBubble.style.display='block';recordBrainEpisode('radio-session',text,0);
+        showToast(spawned?'DEAD-DROP SIGNAL · POCKET CHANGE FOUND':'DEAD-DROP SIGNAL · NO CLEAR DROP SPACE');
+      }else{
+        playEstateTone('deep');estateInteractionState.deepOrbitUnlocked=true;
+        estateInteractionState.deepSignalUntil=Date.now()+5000;
+        if(!unlockedRadioTransmissions.includes('deep-orbit-relay')){
+          unlockedRadioTransmissions.push('deep-orbit-relay');saveRadioTransmissions();renderRadioArchive();
+        }
+        if(ownsBlipBrain()){
+          recordBrainHobbySession('radioAstronomy');
+          recordBrainEpisode('radio-session','Decoded the Deep Orbit Relay at 108.4 MHz.',0);
+          blipBrain.treasuredMemories.push({id:`deep-orbit-${Date.now()}`,kind:'note',
+            text:'Decoded the Deep Orbit Relay · 108.4 MHz. The carrier sounded like a path home.',at:Date.now()});
+          blipBrain.treasuredMemories=blipBrain.treasuredMemories.slice(-5);saveBlipBrain();renderBlipLearning();
+        }
+        changeNeed('wonder',25);renderNeeds();saveNeeds();saveEstateInteractions();
+        log('DEEP ORBIT RELAY · 108.4 MHz — a clean carrier tone appeared in the Flats phone box.');
+        thoughtBubble.textContent='A clear voice in the dark. I will remember this signal.';
+        thoughtBubble.style.display='block';updateSignalUi();updateTunerAudio();
+        showToast('HIDDEN SIGNAL DECODED · 108.4 MHz');
+      }
+      saveEstateInteractions();void postFileSave();
+    }
+    function buyVendingFizz(){
+      if(worldSync&&!worldSync.isHost()){showToast('WAIT FOR THE LIVE HOST');return false}
+      if(pocketChangePence<100){
+        playEstateTone('buzz');showToast('NEED £1.00 POCKET CHANGE');return false;
+      }
+      const previous=pocketChangePence;pocketChangePence-=100;
+      if(!saveShopState()){pocketChangePence=previous;return false}
+      changeNeed('energy',15);changeNeed('joy',10);renderNeeds();saveNeeds();
+      estateInteractionState.vendingCanUntil=Date.now()+30000;saveEstateInteractions();
+      playEstateTone('fizz');recordBrainEpisode('cosmic-fizz','Bought a cosmic fizz at the Graff Shop vending machine.',0);
+      const approach=worldDressing?.vendingApproach;
+      if(ownsBlipBrain()&&approach&&navigationReady&&!isSleeping&&!activeAlienGraffiti){
+        const route=underpassAccessWaypoints(approach).concat([{position:approach.clone(),objectName:'Graff Shop vending machine'}]);
+        const first=route.shift();
+        alienDecisionTarget={action:'vending_drink',position:(first?.position||approach).clone(),
+          objectName:first?.objectName||'Graff Shop vending machine',waypoints:route,lookAt:null,reached:false,pace:1.25};
+        atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
+        thoughtBubble.textContent='A cool fizzy can by the shop. I should have a sip.';
+      }
+      renderPocketChange();log('Bought a £1.00 cosmic fizz from the vending machine beside Graff Shop.');
+      showToast('COSMIC FIZZ · ENERGY +15 · JOY +10');
+      return true;
+    }
+    function updateCarAlarm(time){
+      const now=Date.now(),car=worldDressing?.alarmCar;
+      if(!car)return;
+      const canTrigger=(!worldSync||worldSync.isHost())&&now>=estateInteractionState.alarmCooldownUntil&&
+        now>=estateInteractionState.alarmUntil;
+      const candidates=[['player',cameraMode==='walk'?conePlayerPosition:null],
+        ['blip',alienModelLoaded?character.position:null],
+        ['binx',getCompanion('Binx')?.loaded?getCompanion('Binx').actor.position:null],
+        ['chip',getCompanion('Chip')?.loaded?getCompanion('Chip').actor.position:null]];
+      for(const [id,position] of candidates){
+        if(!position)continue;
+        const point={x:position.x,y:position.y,z:position.z},previous=lastCarActorPositions.get(id);
+        lastCarActorPositions.set(id,{...point});
+        if(!canTrigger||!isHatchbackAlarmTrigger(point,car.bounds,car.roofY,previous))continue;
+        estateInteractionState.alarmUntil=now+10000;
+        estateInteractionState.alarmCooldownUntil=now+60000;
+        saveEstateInteractions();
+        thoughtBubble.textContent='That sudden car alarm startled me! The whole street is chirping.';
+        thoughtBubble.style.display='block';blipBrain.currentBpmLabel='ALERT · 96 BPM';
+        blipBrain.heartbeatAt=now;saveBlipBrain();playAlienAnimation('look');
+        break;
+      }
+      if(estateInteractionState.alarmUntil>lastAlarmEventUntil){
+        lastAlarmEventUntil=estateInteractionState.alarmUntil;
+        estatePigeons?.scatterNear(car.position,time,12);
+      }
+      const active=now<estateInteractionState.alarmUntil;
+      if(active&&now>=nextCarAlarmChirpAt){playEstateTone('alarm');nextCarAlarmChirpAt=now+480}
+      if(!active&&lastAlarmEventUntil&&now>=lastAlarmEventUntil){
+        lastAlarmEventUntil=0;
+        if(ownsBlipBrain()){blipBrain.currentBpmLabel='CURIOUS · 68 BPM';blipBrain.heartbeatAt=now;saveBlipBrain()}
+      }
     }
     function renderRadioArchive(){
       const list=document.querySelector('#radioTransmissionList');
@@ -5490,7 +5972,7 @@
     let ufoTunerState={frequency:94.7,locked:false,activePart:null,parts:[]};
     try{
       const savedTuner=JSON.parse(worldStore.getItem('underpassUfoTuner')||'{}');
-      if(Number.isFinite(savedTuner.frequency))ufoTunerState.frequency=THREE.MathUtils.clamp(savedTuner.frequency,88,108);
+      if(Number.isFinite(savedTuner.frequency))ufoTunerState.frequency=THREE.MathUtils.clamp(savedTuner.frequency,88,110);
       ufoTunerState.locked=savedTuner.locked===true;
       if(savedTuner.activePart&&Number.isFinite(savedTuner.activePart.x)&&Number.isFinite(savedTuner.activePart.z)){
         ufoTunerState.activePart=savedTuner.activePart;
@@ -5509,10 +5991,13 @@
       const minute=((simulationMinutes%1440)+1440)%1440;
       const evening=timeOfDayMode==='dusk'||timeOfDayMode==='night'||
         timeOfDayMode==='auto'&&(minute>=1080||minute<270);
-      return unlockedRadioTransmissions.length===homeworldTransmissions.length&&
+      return homeworldTransmissions.slice(0,3).every(entry=>unlockedRadioTransmissions.includes(entry.id))&&
         (evening||beaconSpots.every(spot=>foundBeacons.includes(spot.id)));
     }
     function currentDeepSignal(){
+      if(estateInteractionState.deepOrbitUnlocked&&Math.abs(ufoTunerState.frequency-108.4)<.15){
+        return{frequency:108.4,relay:true};
+      }
       return deepSignalsAvailable()?deepSignals.find(signal=>Math.abs(ufoTunerState.frequency-signal.frequency)<.15):null;
     }
     function gravityCatPositions(){
@@ -5648,7 +6133,7 @@
         status.textContent='GRAVITY LEAK ACTIVE · SIGNAL STABILISING';
         status.className='signal-status locked';coordinates.textContent='ANOMALY · IN PROGRESS';
       }else if(deepSignal){
-        status.textContent='DEEP SIGNAL · UNIDENTIFIED PULSE';
+        status.textContent=deepSignal.relay?'DEEP ORBIT RELAY · CLEAN CARRIER':'DEEP SIGNAL · UNIDENTIFIED PULSE';
         status.className='signal-status locked';coordinates.textContent='ANOMALY · READY TO LOCK';
       }else if(ufoTunerState.locked&&ufoTunerState.activePart){
         status.textContent='BEACON LOCKED · BURIED SHIP PART LOCATED';
@@ -5665,7 +6150,7 @@
       renderShipPartCollection();
     }
     function setTunerFrequency(frequency){
-      ufoTunerState.frequency=THREE.MathUtils.clamp(Number(frequency),88,108);
+      ufoTunerState.frequency=THREE.MathUtils.clamp(Number(frequency),88,110);
       saveUfoTunerState();updateSignalUi();updateTunerAudio();
     }
     function getAntennaSource(){
@@ -5682,7 +6167,7 @@
     function updateAntennaInteraction(){
       antennaSource=isSleeping?null:getAntennaSource();
       if(!antennaPromptElement)return;
-      const count=unlockedRadioTransmissions.length,total=homeworldTransmissions.length;
+      const standard=homeworldTransmissions.slice(0,3),count=standard.filter(entry=>unlockedRadioTransmissions.includes(entry.id)).length,total=standard.length;
       const displayKey=`${antennaSource}:${count}:${total}`;
       if(displayKey===antennaDisplayKey)return;
       antennaDisplayKey=displayKey;
@@ -5693,19 +6178,20 @@
       antennaBoostElement.textContent=count>=total?'SIGNAL CLEAR':`BOOST ANTENNA · ${count+1}/${total}`;
     }
     function boostAntenna(){
-      if(!getAntennaSource()||unlockedRadioTransmissions.length>=homeworldTransmissions.length)return;
-      const transmission=homeworldTransmissions.find(entry=>!unlockedRadioTransmissions.includes(entry.id));
+      const standard=homeworldTransmissions.slice(0,3);
+      if(!getAntennaSource()||standard.every(entry=>unlockedRadioTransmissions.includes(entry.id)))return;
+      const transmission=homeworldTransmissions.slice(0,3).find(entry=>!unlockedRadioTransmissions.includes(entry.id));
       if(!transmission)return;
       unlockedRadioTransmissions.push(transmission.id);
       saveRadioTransmissions();renderRadioArchive();updateAntennaInteraction();updateSignalUi();updateTunerAudio();
       increaseFamiliarity(3);changeNeed('wonder',8);renderNeeds();saveNeeds();
-      const ordinal=unlockedRadioTransmissions.length;
-      thoughtBubble.textContent=`[HOMEWORLD RADIO ${ordinal}/${homeworldTransmissions.length}] ${transmission.message}`;
+      const ordinal=standard.filter(entry=>unlockedRadioTransmissions.includes(entry.id)).length;
+      thoughtBubble.textContent=`[HOMEWORLD RADIO ${ordinal}/${standard.length}] ${transmission.message}`;
       thoughtBubble.style.display='block';
       log(`Homeworld radio — ${transmission.title}: ${transmission.message}`);
       observePersonality({id:'radio:homeworld',category:'radio',label:'Homeworld transmissions',
         opinion:'Those distant signals make home feel a little closer.',mood:'nostalgic',creativity:2});
-      showToast(`ANTENNA BOOSTED · TRANSMISSION ${ordinal}/${homeworldTransmissions.length}`);
+      showToast(`ANTENNA BOOSTED · TRANSMISSION ${ordinal}/${standard.length}`);
       void postFileSave();
     }
     renderRadioArchive();
@@ -5745,7 +6231,8 @@
       const distance=deepSignal?Math.abs(ufoTunerState.frequency-deepSignal.frequency):Math.abs(ufoTunerState.frequency-tunerTargetFrequency);
       const clarity=THREE.MathUtils.clamp(1-distance/1.8,0,1);
       const now=tunerAudioContext.currentTime;
-      const antennaClarity=unlockedRadioTransmissions.length/homeworldTransmissions.length;
+      const antennaClarity=homeworldTransmissions.slice(0,3)
+        .filter(entry=>unlockedRadioTransmissions.includes(entry.id)).length/3;
       tunerNodes.staticGain.gain.setTargetAtTime(.08*(1-clarity*.82)*(1-antennaClarity*.7),now,.08);
       tunerNodes.beaconGain.gain.setTargetAtTime(.035*clarity,now,.08);
       tunerNodes.beacon.frequency.setTargetAtTime(58+clarity*24+Math.sin(performance.now()/230)*3,now,.08);
@@ -5818,6 +6305,12 @@
       thoughtBubble.style.display='block';log(`Unearthed ${part.id.replaceAll('-',' ')} from the estate ground.`);
       showToast(`SHIP PART RECOVERED · ${part.id.toUpperCase()}`);
     }
+    function playDeepOrbitReplay(){
+      playEstateTone('deep');
+      const message='The Deep Orbit Relay answers clearly at 108.4 MHz.';
+      thoughtBubble.textContent=message;thoughtBubble.style.display='block';log(message);
+      showToast('DEEP ORBIT RELAY · 108.4 MHz');
+    }
     function updateShipPart(time){
       if(!activeShipPart)return;
       activeShipPart.group.rotation.y=time*.55;
@@ -5827,6 +6320,7 @@
     function lockSignal(){
       if(gravityLeak)return;
       const deepSignal=currentDeepSignal();
+      if(deepSignal?.relay){playDeepOrbitReplay();return}
       if(deepSignal){startGravityLeak(deepSignal);return}
       if(ufoTunerState.locked)return;
       if(Math.abs(ufoTunerState.frequency-tunerTargetFrequency)>.35)return;
@@ -6617,7 +7111,10 @@
       renderBeaconCount();
       thoughtBubble.textContent=`Beacon ${count}/5 locked. A tiny alien chord echoed through the estate.`;
       thoughtBubble.style.display='block';log(`${source} found ${entry.spot.label} — Beacons Found: ${count}/5.`);
-      if(source==='Blip')recordBrainEpisode('ship-beacon',`Recovered the ${entry.spot.label} and heard the ship hum again.`,60000);
+      if(source==='Blip'){
+        recordBrainHobbySession('radioAstronomy');
+        recordBrainEpisode('ship-beacon',`Recovered the ${entry.spot.label} and heard the ship hum again.`,60000);
+      }
       showToast(`ALIEN BEACON FOUND · ${count}/5`);
       if(audioContext&&soundOn){
         const now=audioContext.currentTime,[f1,f2,f3]=[220,277.18,329.63];
@@ -6909,6 +7406,7 @@
     document.querySelector('#tossTreatsButton')?.addEventListener('click',()=>{
       const offering=createOfferingAt('Chicken Box');
       if(!offering)return;
+      submitBlipOffering('treat','Chicken Box','A snack offered to Binx and Chip.',offering.position);
       startChipFoodRush(offering);
       showToast('TREATS TOSSED · CHIP IS ON HIS WAY');
     });
@@ -7151,7 +7649,6 @@
         return;
       }
       if(needsGoal)assignNeedsGoal(needsGoal);
-      else if(offeringQueue.length)assignOfferingTarget(offeringQueue[0]);
       else{
         activeNeedsGoal=null;
         selectedAction=assignAlienTarget(decision.target_action);
@@ -7407,6 +7904,9 @@
           skateRide=null;board.rotation.y=0;alienDecisionTarget=null;nextAlienDecisionAt=time+5;
           if(ride.kind==='plaza'?ride.distance>=1:ride.completed){
             changeNeed('joy',10);renderNeeds();saveNeeds();
+            if(ownsBlipBrain()){
+              recordBrainHobbySession('skateCulture');
+            }
             thoughtBubble.textContent='Wobbly wheels! That was brilliant.';thoughtBubble.style.display='block';
             log(ride.kind==='halfpipe'?'I rode the mini halfpipe back and forth and hopped off grinning.':
               ride.kind==='funbox'?'I rolled up the funbox and popped a tiny ollie.':
@@ -7428,7 +7928,9 @@
       let position,objectName,zoneId=null,lookAt=null,animation='walk';
       if(action==='paint_graffiti'){
         const canControlReady=billboardState.graffitiSessions>=3||needs.wonder>=82;
-        graffitiSide=skateArea&&Math.random()<.18?'funbox':
+        const masterBurner=blipBrain.hobbies.streetArt.xp>=75&&billboardScreenReady&&Math.random()<.65;
+        graffitiSide=masterBurner?'billboard':
+          skateArea&&Math.random()<.18?'funbox':
           halfpipe&&Math.random()<.18?'halfpipe':
           skateLedge&&Math.random()<.25?'skate':
           billboardScreenReady&&canControlReady&&Math.random()<.12+blipBrain.traits.boldVsMethodicalPainter*.45?'billboard':
@@ -7526,23 +8028,22 @@
       return action;
     }
     let offeringPauseUntil=0;
-    function assignOfferingTarget(offering){
-      const direction=new THREE.Vector3(character.position.x-offering.position.x,0,character.position.z-offering.position.z);
+    function assignPendingOfferingTarget(){
+      const offering=blipBrain.pendingOffering;
+      if(!offering||offering.phase!=='waiting'||activeAlienGraffiti||skateRide||isSleeping||isThinking)return false;
+      if(alienDecisionTarget?.action==='inspect_pending_offering'&&alienDecisionTarget.offeringId===offering.id)return true;
+      const point=new THREE.Vector3(offering.position.x,offering.position.y,offering.position.z);
+      const direction=new THREE.Vector3(character.position.x-point.x,0,character.position.z-point.z);
       if(direction.lengthSq()<.001)direction.set(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),character.rotation.y);
       direction.normalize();
-      const position=offering.position.clone().addScaledVector(direction,.85);
-      position.y=alienGroundHeight(position.x,position.z,character.position.y);
-      const waypoints=underpassAccessWaypoints(position).concat([{position,objectName:`Offering · ${offering.label}`}]);
-      const firstWaypoint=waypoints.shift();
-      activeNeedsGoal=null;
-      alienDecisionTarget={
-        action:'inspect_offering',offeringId:offering.id,position:firstWaypoint.position.clone(),
-        objectName:firstWaypoint.objectName,waypoints,lookAt:offering.position.clone().add(new THREE.Vector3(0,.35,0)),
-        reached:false,pace:1.05,arrivalAnimation:'look'
-      };
-      atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
-      thoughtBubble.textContent=`Something's been left for me — ${offering.label}.`;
+      const target=point.addScaledVector(direction,.85);
+      target.y=alienGroundHeight(target.x,target.z,character.position.y);
+      if(!assignBrainDestination(target,'inspect_pending_offering',offering.label,
+        point.clone().add(new THREE.Vector3(0,.35,0))))return false;
+      alienDecisionTarget.offeringId=offering.id;alienDecisionTarget.pace=1.05;
+      thoughtBubble.textContent=`Something's been left for me — ${offering.label}. I'll have a look.`;
       thoughtBubble.style.display='block';
+      return true;
     }
     function getNeedsGoal(){
       if(foodComaPending)return 'rest';
@@ -7613,7 +8114,9 @@
       const plan=blipBrain.activeGoalPlan,step=plan?.steps[plan.index];
       const threshold=step==='scavenge_food'?25:plan?.targetPence||250;
       const affordable=step==='restock'&&pocketChangePence>=threshold?bestAffordableSprayCan(pocketChangePence):null;
-      const coin=!affordable?findNearbyPaintCoin(coins,character.position,point=>isRecentRoamSpot(alienBlockedSpots,point)):null;
+      const scavengeRadius=blipBrain.hobbies.urbanScavenging.xp>=35?27:22;
+      const coin=!affordable?findNearbyPaintCoin(coins,character.position,
+        point=>isRecentRoamSpot(alienBlockedSpots,point),scavengeRadius):null;
       let patrol=null;
       if(!affordable&&!coin){
         const zones=worldZones.all();
@@ -7621,19 +8124,31 @@
         let preferredId={bossman:'shop','bus-stop':'bus','central-oval':'central-oval',
           'cut-through':'cut-through','graff-shop':'graff-shop'}[memoryZone]||memoryZone;
         if(recentPaintPatrolZones.includes(preferredId))preferredId=null;
+        const hobbyistScavenger=blipBrain.hobbies.urbanScavenging.xp>=35;
         const fallbackZones=Array.from({length:paintPatrolZones.length},(_,index)=>
           paintPatrolZones[(paintPatrolIndex+index)%paintPatrolZones.length]);
         paintPatrolIndex=(paintPatrolIndex+1)%paintPatrolZones.length;
-        const patrolOrder=[preferredId,...fallbackZones.filter(id=>id!==preferredId&&!recentPaintPatrolZones.includes(id))];
+        const cornerZones=hobbyistScavenger?['graff-shop','flats']:[];
+        const patrolOrder=[...new Set([...cornerZones,preferredId,...fallbackZones])]
+          .filter(id=>id&&!recentPaintPatrolZones.includes(id));
         for(let attempt=0;attempt<patrolOrder.length;attempt++){
           const id=patrolOrder[attempt];
-          const zone=zones.find(entry=>entry.id===id),point=zone?.position();
-          if(!point||isRecentRoamSpot(alienBlockedSpots,point))continue;
-          const spot=playerPlacement.find(point.x,point.z,point.y+2.2,5.25);
-          if(!spot||Math.hypot(spot.x-character.position.x,spot.z-character.position.z)<4)continue;
-          const ground=findWalkableGround(spot.x,spot.z,spot.y,2,.55);
-          if(ground===null||!isOpenGroundSpot(spot.x,spot.z,ground))continue;
-          patrol={position:new THREE.Vector3(spot.x,ground,spot.z),objectName:zone.label};break;
+          const zone=zones.find(entry=>entry.id===id),center=zone?.position();
+          if(!center)continue;
+          const offsets=hobbyistScavenger&&cornerZones.includes(id)
+            ?[[3.2,3.2],[3.2,-3.2],[-3.2,3.2],[-3.2,-3.2],[0,0]]:[[0,0]];
+          for(const [dx,dz] of offsets){
+            const point={x:center.x+dx,y:center.y,z:center.z+dz};
+            if(isRecentRoamSpot(alienBlockedSpots,point))continue;
+            const spot=playerPlacement.find(point.x,point.z,point.y+2.2,5.25);
+            if(!spot||Math.hypot(spot.x-character.position.x,spot.z-character.position.z)<4)continue;
+            const ground=findWalkableGround(spot.x,spot.z,spot.y,2,.55);
+            if(ground===null||!isOpenGroundSpot(spot.x,spot.z,ground))continue;
+            patrol={position:new THREE.Vector3(spot.x,ground,spot.z),
+              objectName:hobbyistScavenger&&cornerZones.includes(id)?`${zone.label} corner`:zone.label};
+            break;
+          }
+          if(patrol)break;
         }
         if(patrol){
           const patrolZone=zones.find(zone=>zone.label===patrol.objectName)?.id||preferredId;
@@ -7698,6 +8213,17 @@
       blipBrain.activeGoalPlan=null;saveBlipBrain();renderBlipIntent();
       nextAlienDecisionAt=clock.elapsedTime+2;
     }
+    function beginBlipBreather(time){
+      blipBreatherUntil=time+THREE.MathUtils.randFloat(3,8);
+      nextAlienDecisionAt=blipBreatherUntil;
+      const cat=companions.filter(entry=>entry.loaded&&entry.actor.position.distanceTo(character.position)<7)[0];
+      const line=cat?`Just watching ${cat.name} for a little while.`:
+        weather.value==='rain'?'Listening to the rain for a moment.':
+          blipMusicGroove?'That tune has a good little sway to it.':
+            'Everything feels brand new again...';
+      thoughtBubble.textContent=line;thoughtBubble.style.display='block';
+      playAlienAnimation('look');
+    }
     function dispatchBlipPlan(){
       const plan=blipBrain.activeGoalPlan;
       if(!plan)return;
@@ -7733,6 +8259,12 @@
         if(!cat||!assignBrainDestination(cat.actor.position,'brain_cat',cat.name)){cancelBlipPlan();return}
         return;
       }
+      if(step==='radio'){
+        if(!assignBrainDestination(ufoCrashCenter,'brain_radio','Broken Ship Radio')){
+          cancelBlipPlan();return;
+        }
+        return;
+      }
       if(step==='travel_explore'||step==='inspect'){
         const curiosities=worldDressing?.curiosityTargets||[];
         const zones=worldZones.all().filter(entry=>['ufo','skatepark','flats','underpass'].includes(entry.id));
@@ -7744,7 +8276,7 @@
       }
       if(step==='travel_rest'||step==='sleep'){assignNeedsGoal('rest');return}
     }
-    let nextBrainEvaluation=0,brainSaveElapsed=0,nextBrainThoughtAt=0,hadBrainAuthority=false;
+    let nextBrainEvaluation=0,nextBrainThoughtAt=0,hadBrainAuthority=false;
     function updateBlipBrain(dt,time){
       if(!ownsBlipBrain()){hadBrainAuthority=false;return}
       if(!hadBrainAuthority){
@@ -7753,20 +8285,27 @@
       }
       blipBrain.drives.creativeUrge=Math.min(1,blipBrain.drives.creativeUrge+dt/480);
       blipBrain.drives.socialBattery=Math.min(1,blipBrain.drives.socialBattery+dt/600);
-      brainSaveElapsed+=dt;
-      if(brainSaveElapsed>=10){brainSaveElapsed=0;saveBlipBrain()}
       if(time<nextBrainEvaluation)return;
-      nextBrainEvaluation=time+5;
+      nextBrainEvaluation=time+BLIP_BRAIN_HEARTBEAT_MS/1000;
       const input={needs,paintLevel:blipSpraySupply.level,pocketChange:pocketChangePence,nightBlend,weather:weather.value,
-        canBuyFood:canBuyBossmanSnack(),hasCats:companions.some(cat=>cat.loaded),canPaint:graffitiWallsReady,forceRest:foodComaPending};
-      scoreBlipActions(blipBrain,input);
+        canBuyFood:canBuyBossmanSnack(),hasCats:companions.some(cat=>cat.loaded),canPaint:graffitiWallsReady,
+        forceRest:foodComaPending,alertUntil:estateInteractionState.alarmUntil};
+      updateBlipBrainTelemetry(blipBrain,input,Date.now());
+      if(blipBrain.pendingOffering){
+        if(blipBrain.pendingOffering.phase==='waiting'&&needs.energy>=18&&!foodComaPending)assignPendingOfferingTarget();
+        saveBlipBrain();
+        return;
+      }
       if((needs.energy<18||foodComaPending)&&blipBrain.activeGoalPlan?.goal!=='rest'&&!activeAlienGraffiti&&!isSleeping){
         blipBrain.activeGoalPlan=null;alienDecisionTarget=null;nextAlienDecisionAt=time;
       }
-      if(!blipBrain.activeGoalPlan&&!isSleeping&&!activeAlienGraffiti&&!offeringQueue.length){
-        planBlipGoal(blipBrain,input);saveBlipBrain();renderBlipIntent();
+      if(!blipBrain.activeGoalPlan&&!blipBrain.pendingOffering&&!isSleeping&&!activeAlienGraffiti){
+        if(time<blipBreatherUntil){saveBlipBrain();return}
+        blipBreatherUntil=0;
+        planBlipGoal(blipBrain,input);renderBlipIntent();
         alienDecisionTarget=null;nextAlienDecisionAt=time;
       }
+      saveBlipBrain();
     }
     async function triggerAlienFreeWill(force=false){
       if(!navigationReady||!ownsBlipBrain())return;
@@ -7774,7 +8313,13 @@
       if(!force&&alienDecisionTarget&&!alienDecisionTarget.reached)return;
       if(!force&&alienDecisionTarget?.reached&&clock.elapsedTime<nextAlienDecisionAt)return;
       if(isSleeping)return;
-      if(offeringQueue.length&&needs.energy>=18&&!foodComaPending){assignOfferingTarget(offeringQueue[0]);return}
+      if(blipBrain.pendingOffering){
+        if(blipBrain.pendingOffering.phase==='inspecting')return;
+        if(needs.energy>=18&&!foodComaPending){
+          assignPendingOfferingTarget();
+          return;
+        }
+      }
       updateBlipBrain(0,clock.elapsedTime);
       if(!blipBrain.activeGoalPlan)return;
       dispatchBlipPlan();
@@ -8073,6 +8618,9 @@
       walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);walkJumpRequested=false;
       mobileControls.reset();
     }});
+    const estateUsePrompt=createInteractionPrompt();
+    let nextCarAlarmChirpAt=0,lastAlarmEventUntil=0,lastCarActorPositions=new Map(),
+      vendingSipUntil=0;
     function setMobileDrawer(drawer){
       const classes=['mobile-drawer-stats','mobile-drawer-diary','mobile-drawer-shop','mobile-drawer-mode','mobile-drawer-audio'];
       document.body.classList.remove(...classes);
@@ -8138,6 +8686,10 @@
         return;
       }
       if(event.target instanceof HTMLElement&&event.target.matches('input,textarea,select,[contenteditable="true"]'))return;
+      if((event.code==='KeyE'||event.code==='KeyF')&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&
+        !event.repeat&&nearestEstateInteraction()){
+        useEstateInteraction(nearestEstateInteraction());event.preventDefault();return;
+      }
       if(event.code==='KeyF'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&
         !document.body.classList.contains('photo-active')&&!document.querySelector('dialog[open],[role="dialog"].open,#scrapbook.open')){
         if(!event.repeat)cycleFollowTarget();
@@ -8181,7 +8733,48 @@
       if(chippyVan)consider(chippyVan.hatch.getWorldPosition(mobileInteractionPosition),3.5,openChippyMenu,true);
       mobileInteractionPosition.copy(boombox.position);mobileInteractionPosition.y+=.35;
       consider(mobileInteractionPosition,2.5,toggleBoomboxAudio,true,boomboxCollisionMeshes);
-      if(interact)interact();else showToast('NO NEARBY COUNTER OR BOOMBOX');
+      const estate=nearestEstateInteraction();
+      if(estate){
+        const target=estate==='phone'?worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()):
+          worldDressing?.vendingApproach;
+        if(target)consider(target,3.2,()=>useEstateInteraction(estate));
+      }
+      if(interact)interact();else showToast('NO NEARBY INTERACTION');
+    }
+    function nearestEstateInteraction(){
+      if(!worldDressing||isSleeping||!['walk','follow'].includes(cameraMode))return null;
+      const point=camera.position;
+      const phone=worldDressing.phoneBox?.getWorldPosition(new THREE.Vector3());
+      const vending=worldDressing.vendingApproach;
+      const phoneDistance=phone?Math.hypot(point.x-phone.x,point.z-phone.z):Infinity;
+      const vendingDistance=vending?Math.hypot(point.x-vending.x,point.z-vending.z):Infinity;
+      if(phoneDistance<=3.2&&phoneDistance<=vendingDistance)return'phone';
+      if(vendingDistance<=3.2)return'vending';
+      return null;
+    }
+    function useEstateInteraction(kind){
+      if(soundOn&&!audioContext)startSound();
+      if(kind==='phone'){
+        if(Date.now()>=estateInteractionState.ringUntil){
+          thoughtBubble.textContent='The phone box is quiet for now. I can check again after dusk.';
+          thoughtBubble.style.display='block';showToast('PHONE BOX · QUIET SIGNAL');return;
+        }
+        if(worldSync?.isGuest()){void requestSharedShopAction({type:'phone'});return}
+        answerRetroPhone();
+      }else if(kind==='vending'){
+        if(worldSync?.isGuest()){void requestSharedShopAction({type:'vending'});return}
+        buyVendingFizz();
+      }
+    }
+    function updateEstatePrompt(){
+      const interaction=nearestEstateInteraction();
+      if(interaction==='phone'){
+        const ringing=Date.now()<estateInteractionState.ringUntil;
+        estateUsePrompt.show(ringing?'ANSWER RINGING PHONE · E / F':'INSPECT PHONE BOX · E / F',
+          ()=>useEstateInteraction('phone'));
+      }else if(interaction==='vending'){
+        estateUsePrompt.show('USE VENDING MACHINE · £1.00 · E / F',()=>useEstateInteraction('vending'));
+      }else estateUsePrompt.hide();
     }
     function endMobileSpray(){
       if(!mobileSpraying)return;
@@ -8417,9 +9010,10 @@
 
     const {rain,rainSplashes,configureRainShelter,isUnderSnowShelter,initializeRainParticles,updateRainParticles,setPrecipitation}=
       createPrecipitation({THREE,world,camera,rainColor,shelterRoofBounds,findSceneObject,
-        getWeatherMode:()=>weatherMode,getRainIntensity:()=>rainIntensity});
+        getWeatherMode:()=>weatherMode,getRainIntensity:()=>rainIntensity,
+        getSnowIntensity:()=>weatherSnowIntensity});
     function updateSnowReaction(time){
-      if(weatherMode!=='snow'){snowLookUntil=0;return}
+      if(weatherSnowIntensity<.4){snowLookUntil=0;return}
       if(!alienModelLoaded||isSleeping||isUnderSnowShelter(character.position)||time<nextSnowThoughtAt)return;
       nextSnowThoughtAt=time+THREE.MathUtils.randFloat(55,90);snowLookUntil=time+2.5;
       const binx=getCompanion('Binx');
@@ -8442,7 +9036,7 @@
     let boomboxVolume=readSavedVolume('underpassBoomboxVolume',1);
     let ambientVolume=readSavedVolume('underpassAmbientVolume',1);
     let soundSaveTimer=null;
-    let rainIntensity=0,audioContext=null,audioNodes=null,boomboxPlaying=false,beatTimer=null,spatialAudioElapsed=0;
+    let rainIntensity=0,audioContext=null,audioNodes=null,boomboxPlaying=false,spatialAudioElapsed=0;
     function playLadderRung(){
       if(!soundOn||!audioContext||audioContext.state!=='running')return;
       const now=audioContext.currentTime,oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
@@ -8453,18 +9047,18 @@
       oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
       oscillator.start(now);oscillator.stop(now+.09);
     }
-    let boomboxTrack='playlist',playlistIndex=0;
-    let garageAudio=null,garageMediaSource=null,garageFallback=false;
-    let sterlingAudio=null,sterlingMediaSource=null,sterlingFallback=false;
-    const builtInTracks=[
-      {id:'garage',filename:"N'n'G - Right Before My Eyes - The Remix feat. MC Neat (UK Garage).mp3",label:"N'n'G – Right Before My Eyes (UK Garage)",short:"N'n'G"},
-      {id:'sterling',filename:'Silva Bumpa X Kepler - Test Us (Sterling).mp3',label:'Silva Bumpa x Kepler – Test Us',short:'SILVA BUMPA X KEPLER'}
-    ];
-    let crateTracks=[],crateScanPending=true;
-    const extraTrackAudio=new Map();
+    let boomboxTrack='playlist',playlistIndex=0,boomboxPlaybackRequest=0,boomboxAutoplayBlocked=false,
+      boomboxAudioUnlocked=false;
+    const builtInTracks=BOOMBOX_TRACKS.map(track=>({...track,label:`${track.title} · ${track.genre}`}));
+    let crateTracks=builtInTracks.slice(),crateScanPending=false;
+    const trackAudio=new Map(),trackMediaSources=new Map(),failedTrackIds=new Set();
     try{
-      const savedTrack=worldStore.getItem('underpassBoomboxTrack');
-      if(['playlist','garage','sterling','mute'].includes(savedTrack)||savedTrack?.startsWith('file:'))boomboxTrack=savedTrack;
+      const savedTrack=readBoomboxPlaybackState(worldStore.getItem('underpassBoomboxTrack'));
+      if(savedTrack){
+        boomboxTrack=savedTrack.trackId;
+        playlistIndex=savedTrack.playlistIndex;
+        boomboxPlaying=savedTrack.playing;
+      }
     }catch(error){console.warn('Boombox track preference could not be read:',error)}
     const weather=document.querySelector('#weatherSelect');
     let earthResearch=[];let researchNextAt=0;
@@ -8551,16 +9145,70 @@
       if(event.key==='Enter'){event.preventDefault();researchEarthTopic(event.currentTarget.value,'manual')}
     });
     function setWeather(value){
-      if(value==='snow'&&weatherMode!=='snow')nextSnowThoughtAt=0;
-      weatherMode=value;
-      rainIntensity=value==='rain'?1:value==='drizzle' ? .4 : 0;
-      setPrecipitation(value,rainIntensity,environmentLoaded);
-      weatherFogFactor=value==='rain'?1.9:value==='drizzle'?1.35:value==='snow'?1.2:1;
-      applyTimeOfDay(0);
-      if(audioNodes)updateAmbientSoundscape(true);
+      if(!WEATHER_MODES.includes(value))throw new RangeError(`Unknown weather mode: ${value}`);
+      if(worldSync?.isGuest()){
+        showToast('WEATHER IS CONTROLLED BY THE LIVE HOST');
+        applyWeatherSnapshot(dynamicWeather.snapshot(Date.now()));
+        return false;
+      }
+      const frame=dynamicWeather.setManualPreset(value,Date.now());
+      applyWeatherSnapshot(frame);
+      scheduleAlienFreeWill();
+      return true;
     }
+    function saveDynamicWeatherState(state=dynamicWeather?.getState()){
+      if(!state||worldSync?.isGuest())return false;
+      try{
+        const value=JSON.stringify(state);
+        if(worldStore.getItem('underpassWeatherState')!==value)worldStore.setItem('underpassWeatherState',value);
+        else if(syncReady&&worldSync?.isHost())worldSync.setValue('underpassWeatherState',value);
+        return true;
+      }catch(error){console.error('Dynamic weather could not be saved:',error);showToast('WEATHER SAVE FAILED');return false}
+    }
+    function onWeatherFrontStarted(next,previous){
+      if(!previous||next.mode===previous.mode||!['drizzle','rain','snow'].includes(next.mode)||!ownsBlipBrain())return;
+      const now=Date.now();
+      if(!recordBlipWeatherExperience(blipBrain,next.mode,now))return;
+      changeNeed('wonder',next.mode==='snow'?7:next.mode==='rain'?4:2);
+      renderNeeds();saveNeeds();increaseFamiliarity(.1);saveBlipBrain();renderBlipLearning();renderAlienMemory();
+      if(alienModelLoaded&&!isSleeping){
+        thoughtBubble.textContent=next.mode==='snow'
+          ?'Winter flurries are drifting across the whole estate. The quiet feels like a little wonder.'
+          :next.mode==='rain'
+            ?'A rain front is rolling over the estate. The lights are making the wet paths shimmer.'
+            :'A soft drizzle is moving through. I like how the pavement catches the light.';
+        thoughtBubble.style.display='block';
+      }
+    }
+    let savedWeatherState=null;
+    try{
+      const parsed=JSON.parse(worldStore.getItem('underpassWeatherState')||'null');
+      if(validWeatherState(parsed))savedWeatherState=parsed;
+    }catch(error){console.warn('Dynamic weather state could not be read:',error)}
+    let lastWeatherAudioIntensity=-1;
+    const dynamicWeather=createDynamicWeatherController({initialState:savedWeatherState,
+      onStateChange:(next,previous)=>{saveDynamicWeatherState(next);onWeatherFrontStarted(next,previous)}});
+    function applyWeatherSnapshot(frame){
+      const previousMode=weatherMode;
+      weatherMode=frame.mode;
+      weather.value=frame.mode;updateWeatherSelect(weather,frame.mode);
+      weatherRainIntensity=frame.mix.rain;
+      weatherDrizzleIntensity=frame.mix.drizzle;
+      weatherSnowIntensity=frame.mix.snow;
+      weatherWinterSeason=frame.winterSeason;
+      rainIntensity=weatherRainIntensity+weatherDrizzleIntensity*.4;
+      weatherFogFactor=1+weatherRainIntensity*.9+weatherDrizzleIntensity*.35+weatherSnowIntensity*.2;
+      if(weatherMode==='snow'&&previousMode!=='snow')nextSnowThoughtAt=0;
+      setPrecipitation(weatherMode,rainIntensity,environmentLoaded,weatherSnowIntensity);
+      const ambientWeatherIntensity=rainIntensity+weatherSnowIntensity;
+      if(audioNodes&&Math.abs(ambientWeatherIntensity-lastWeatherAudioIntensity)>.025){
+        lastWeatherAudioIntensity=ambientWeatherIntensity;updateAmbientSoundscape(true);
+      }
+    }
+    applyWeatherSnapshot(dynamicWeather.snapshot(Date.now()));
+    saveDynamicWeatherState();
     setupOrbitWeather({worldStore,weather,setWeather,log,thoughtBubble,showToast});
-    weather.addEventListener('change',()=>{setWeather(weather.value);scheduleAlienFreeWill()});setWeather('clear');
+    weather.addEventListener('change',()=>setWeather(weather.value));
     setInterval(()=>{void triggerAlienFreeWill()},25000);
     function playableCrateTracks(){
       return crateTracks;
@@ -8569,7 +9217,8 @@
       const active=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
       const current=crateTracks.find(track=>track.id===active);
       document.querySelector('#trackSwitcher').textContent=boomboxTrack==='mute'
-        ?'TRACKS ▾ · MUTE':current?`TRACKS ▾ · ${current.short}`:
+        ?'TRACKS ▾ · MUTE':boomboxAutoplayBlocked||boomboxPlaying&&!boomboxAudioUnlocked
+          ?'TRACKS ▾ · TAP SOUND TO PLAY':current?`TRACKS ▾ · ${current.short}`:
           crateScanPending?'TRACKS ▾ · LOADING':crateTracks.length?'TRACKS ▾ · PLAY ALL':'TRACKS ▾ · EMPTY';
       const menu=document.querySelector('#trackMenuList');
       menu.replaceChildren();
@@ -8592,119 +9241,40 @@
       }
       addItem('mute','Mute Boombox');
     }
-    async function loadAudioCrate(){
-      try{
-        const liveEndpoint=location.protocol==='file:'?'http://127.0.0.1:8765/api/tracks':
-          fileSaveSupported?'./api/tracks':null;
-        const fetchTracks=async endpoint=>{
-          const response=await fetch(endpoint,{cache:'no-store',mode:'cors'});
-          if(!response.ok)throw new Error(`Track list returned ${response.status}`);
-          return response;
-        };
-        let response;
-        if(liveEndpoint){
-          try{response=await fetchTracks(liveEndpoint)}
-          catch(error){
-            console.warn('Live MP3 scan unavailable; trying static manifest:',error);
-            response=await fetchTracks('./assets/audio/tracks.json');
-            showToast('LIVE CRATE UNAVAILABLE · USING TRACK MANIFEST');
-          }
-        }else response=await fetchTracks('./assets/audio/tracks.json');
-        const data=await response.json();
-        if(!Array.isArray(data.tracks)||!data.tracks.every(name=>
-          typeof name==='string'&&name.length>0&&/\.mp3$/i.test(name)&&!/[\\/]/.test(name))){
-          throw new Error('Track API returned an invalid filename list');
-        }
-        const previous=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
-        const hadPrevious=playableCrateTracks().some(track=>track.id===previous);
-        const files=[...new Set(data.tracks)];
-        const known=builtInTracks.flatMap(track=>{
-          const filename=files.find(name=>name.toLowerCase()===track.filename.toLowerCase());
-          return filename?[{...track,filename}]:[];
-        });
-        const knownNames=new Set(known.map(track=>track.filename));
-        const extra=files.filter(name=>!knownNames.has(name)).map(filename=>({
-          id:`file:${filename}`,filename,label:filename.replace(/\.mp3$/i,''),short:filename.replace(/\.mp3$/i,'')
-        }));
-        crateTracks=known.concat(extra);crateScanPending=false;
-        const playable=playableCrateTracks();
-        const previousIndex=playable.findIndex(track=>track.id===previous);
-        playlistIndex=previousIndex<0?0:previousIndex;
-        if(!['playlist','mute'].includes(boomboxTrack)&&!playable.some(track=>track.id===boomboxTrack)){
-          boomboxTrack='playlist';
-          showToast(playable.length?'Saved track unavailable · playing the crate':'Saved track unavailable · crate empty');
-        }
-        updateTrackSwitcher();
-        if(soundOn&&audioContext&&boomboxPlaying&&
-          (!hadPrevious||previousIndex<0||boomboxTrack!=='playlist'&&previous!==boomboxTrack))void playSelectedBoomboxTrack();
-      }catch(error){
-        crateScanPending=false;
-        console.warn('MP3 crate scan unavailable:',error);
-        showToast('MP3 CRATE UNAVAILABLE · CHECK TRACK MANIFEST OR SERVER');
-        updateTrackSwitcher();
-        if(soundOn&&audioContext&&boomboxPlaying){boomboxPlaying=false;updateBoomboxIndicator()}
-      }
+    function loadAudioCrate(){
+      crateTracks=builtInTracks.slice();
+      playlistIndex=Math.max(0,Math.min(crateTracks.length-1,playlistIndex));
+      crateScanPending=false;
+      updateTrackSwitcher();
     }
     function saveBoomboxTrack(){
-      try{worldStore.setItem('underpassBoomboxTrack',boomboxTrack)}
+      const state={version:1,trackId:boomboxTrack,playlistIndex,
+        playing:boomboxTrack!=='mute'&&boomboxPlaying};
+      try{worldStore.setItem('underpassBoomboxTrack',JSON.stringify(state))}
       catch(error){console.warn('Boombox track preference could not be saved:',error)}
     }
-    async function startGarageAudio(){
-      if(!garageAudio){
-        garageAudio=new Audio(`./assets/audio/${encodeURIComponent(crateTracks.find(track=>track.id==='garage').filename)}`);
-        garageAudio.loop=boomboxTrack!=='playlist';garageAudio.preload='auto';
-        bindTrackEnded(garageAudio);
-        garageAudio.addEventListener('error',()=>{
-          garageFallback=true;garageAudio.pause();showToast('UK Garage MP3 unavailable · using boom-bap fallback');
-        });
-      }
-      if(!garageMediaSource&&audioNodes){
-        garageMediaSource=audioContext.createMediaElementSource(garageAudio);
-        garageMediaSource.connect(audioNodes.boomboxGain);
-      }
-      try{await garageAudio.play();garageFallback=false}
-      catch(error){garageFallback=true;showToast('UK Garage MP3 unavailable · using boom-bap fallback')}
+    function boomboxTrackGenre(id){
+      return crateTracks.find(track=>track.id===id)?.genre||null;
     }
-    async function startSterlingAudio(){
-      if(!sterlingAudio){
-        sterlingAudio=new Audio(`./assets/audio/${encodeURIComponent(crateTracks.find(track=>track.id==='sterling').filename)}`);
-        sterlingAudio.loop=boomboxTrack!=='playlist';sterlingAudio.preload='auto';
-        bindTrackEnded(sterlingAudio);
-        sterlingAudio.addEventListener('error',()=>{
-          sterlingFallback=true;sterlingAudio.pause();showToast('Sterling MP3 unavailable · using boom-bap fallback');
-        });
-      }
-      if(!sterlingMediaSource&&audioNodes){
-        sterlingMediaSource=audioContext.createMediaElementSource(sterlingAudio);
-        sterlingMediaSource.connect(audioNodes.boomboxGain);
-      }
-      try{await sterlingAudio.play();sterlingFallback=false}
-      catch(error){sterlingFallback=true;showToast('Sterling MP3 unavailable · using boom-bap fallback')}
+    function isUkGaragePlaying(){
+      const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
+      return boomboxPlaying&&boomboxTrackGenre(selected)==='UK Garage';
     }
-    function sterlingReaction(){
-      if((boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack)!=='sterling'||!boomboxPlaying)return;
-      const now=performance.now();
-      if(now<sterlingReactionUntil)return;
-      sterlingReactionUntil=now+14000;
-      changeNeed('joy',2);changeNeed('energy',1);renderNeeds();saveNeeds();
-      thoughtBubble.textContent='Whoa... heavy bassline frequencies vibrating straight through my antennae!';
-      thoughtBubble.style.display='block';log('The bassline made the whole estate hum.');
-    }
-    let sterlingReactionUntil=0;
     function setBoomboxTrack(track){
       if(!['playlist','mute'].includes(track)&&!playableCrateTracks().some(item=>item.id===track))return;
+      failedTrackIds.clear();boomboxAutoplayBlocked=false;
       boomboxTrack=track;
-      saveBoomboxTrack();
       if(boomboxTrack==='mute'){
         boomboxPlaying=false;
         pauseAllTrackAudio();
       }else{
         if(boomboxTrack==='playlist')playlistIndex=0;
+        else playlistIndex=Math.max(0,crateTracks.findIndex(item=>item.id===boomboxTrack));
         if(!soundOn||!audioContext)startSound();
         else{boomboxPlaying=true;void playSelectedBoomboxTrack()}
       }
       updateBoomboxIndicator();updateTrackSwitcher();
-      sterlingReaction();
+      saveBoomboxTrack();
       showToast(boomboxTrack==='playlist'?'PLAYLIST · AUTO-LOOP CRATE'
         :boomboxTrack==='mute'?'BOOMBOX · MUTE'
           :`TRACK · ${crateTracks.find(item=>item.id===boomboxTrack).label}`);
@@ -8717,43 +9287,63 @@
       const index=(current<0?(step>0?-1:0):current)+step;
       const next=(index+tracks.length)%tracks.length;
       if(boomboxTrack!=='playlist'){setBoomboxTrack(tracks[next].id);return}
+      failedTrackIds.clear();boomboxAutoplayBlocked=false;
       playlistIndex=next;
       if(!soundOn||!audioContext)startSound();
       else{boomboxPlaying=true;void playSelectedBoomboxTrack()}
-      updateBoomboxIndicator();updateTrackSwitcher();
+      updateBoomboxIndicator();updateTrackSwitcher();saveBoomboxTrack();
     }
-    function pauseAllTrackAudio(){
-      if(garageAudio)garageAudio.pause();
-      if(sterlingAudio)sterlingAudio.pause();
-      for(const audio of extraTrackAudio.values())audio.pause();
+    function pauseAllTrackAudio(invalidate=true){
+      if(invalidate)boomboxPlaybackRequest++;
+      for(const audio of trackAudio.values())audio.pause();
     }
     function activePlaylistTrack(){
       const tracks=playableCrateTracks();
       return tracks.length?tracks[playlistIndex%tracks.length].id:null;
     }
-    async function startExtraTrackAudio(track){
-      let audio=extraTrackAudio.get(track.id);
+    function getTrackAudio(track){
+      let audio=trackAudio.get(track.id);
       if(!audio){
-        audio=new Audio(`./assets/audio/${encodeURIComponent(track.filename)}`);
-        audio.preload='auto';
-        bindTrackEnded(audio);
-        audio.addEventListener('error',()=>{
-          console.warn(`MP3 could not be loaded: ${track.filename}`,audio.error);
-          showToast(`MP3 UNAVAILABLE · ${track.label}`);
-        });
-        extraTrackAudio.set(track.id,audio);
+        audio=new Audio();
+        audio.preload='none';audio.volume=1;
+        bindTrackEnded(audio,track.id);
+        audio.addEventListener('error',()=>handleTrackLoadError(track));
+        trackAudio.set(track.id,audio);
+      }
+      if(audio.dataset.trackId!==track.id){
+        audio.pause();audio.preload='none';audio.src=track.url;audio.dataset.trackId=track.id;audio.load();
+      }
+      if(!trackMediaSources.has(track.id)){
         const source=audioContext.createMediaElementSource(audio);
-        source.connect(audioNodes.boomboxGain);
+        source.connect(audioNodes.boomboxGain);trackMediaSources.set(track.id,source);
       }
       audio.loop=boomboxTrack!=='playlist';
-      try{await audio.play()}
-      catch(error){
-        console.warn(`MP3 playback failed: ${track.filename}`,error);
-        showToast(`COULD NOT PLAY · ${track.label}`);
+      return audio;
+    }
+    function handleTrackLoadError(track){
+      if(failedTrackIds.has(track.id))return;
+      failedTrackIds.add(track.id);
+      console.warn(`Boombox track unavailable: ${track.filename}`);
+      if((boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack)!==track.id||!boomboxPlaying)return;
+      const failedIndex=crateTracks.findIndex(item=>item.id===track.id);
+      let nextIndex=-1;
+      for(let offset=1;offset<crateTracks.length;offset++){
+        const index=(failedIndex+offset)%crateTracks.length;
+        if(!failedTrackIds.has(crateTracks[index].id)){nextIndex=index;break}
       }
+      if(nextIndex<0){
+        boomboxPlaying=false;pauseAllTrackAudio();updateBoomboxIndicator();updateTrackSwitcher();
+        saveBoomboxTrack();showToast('BOOMBOX TRACKS UNAVAILABLE');return;
+      }
+      playlistIndex=nextIndex;boomboxTrack='playlist';
+      updateBoomboxIndicator();updateTrackSwitcher();saveBoomboxTrack();
+      showToast(`SKIPPING · ${track.title}`);
+      void playSelectedBoomboxTrack();
     }
     async function playSelectedBoomboxTrack(){
-      pauseAllTrackAudio();
+      const request=++boomboxPlaybackRequest;
+      pauseAllTrackAudio(false);
+      if(!soundOn||!audioContext||!boomboxPlaying)return;
       const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
       const track=playableCrateTracks().find(item=>item.id===selected);
       if(!track){
@@ -8765,24 +9355,33 @@
         showToast('NO PLAYABLE MP3 TRACKS IN THE CRATE');
         return;
       }
-      const audio=selected==='sterling'?sterlingAudio:garageAudio;
-      if(audio&&['sterling','garage'].includes(selected))audio.loop=boomboxTrack!=='playlist';
-      if(selected==='sterling')await startSterlingAudio();
-      else if(selected==='garage')await startGarageAudio();
-      else await startExtraTrackAudio(track);
+      const audio=getTrackAudio(track);
+      try{
+        await audio.play();
+        if(request!==boomboxPlaybackRequest)audio.pause();
+        else boomboxAutoplayBlocked=false;
+      }catch(error){
+        if(request!==boomboxPlaybackRequest)return;
+        if(error?.name==='NotAllowedError'||error?.name==='AbortError'){
+          boomboxAutoplayBlocked=true;updateTrackSwitcher();showToast('TAP SOUND TO PLAY');return;
+        }
+        console.warn(`Boombox playback failed: ${track.filename}`,error);
+        handleTrackLoadError(track);
+      }
       updateTrackSwitcher();
-      sterlingReaction();
     }
-    function handleTrackEnded(){
+    function handleTrackEnded(trackId){
+      if((boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack)!==trackId)return;
       if(boomboxTrack!=='playlist'||!soundOn||!boomboxPlaying)return;
       const tracks=playableCrateTracks();
       if(!tracks.length)return;
       playlistIndex=(playlistIndex+1)%tracks.length;
+      saveBoomboxTrack();
       void playSelectedBoomboxTrack();
     }
-    function bindTrackEnded(audio){
+    function bindTrackEnded(audio,trackId){
       if(!audio)return;
-      audio.addEventListener('ended',handleTrackEnded);
+      audio.addEventListener('ended',()=>handleTrackEnded(trackId));
       audio.addEventListener('playing',()=>observePersonalityAudio(true));
     }
     updateTrackSwitcher();
@@ -8981,36 +9580,20 @@
         rumble.type='sine';rumble.frequency.value=48;rumbleGain.gain.value=.012;rumble.connect(rumbleGain).connect(boomboxGain);rumble.start();
         audioNodes={master,masterAmbientGain,ambient,rumbleGain,boomboxGain,panner};
       }
-      audioContext.resume();soundOn=true;boomboxPlaying=boomboxTrack!=='mute';
+      audioContext.resume();soundOn=true;boomboxAudioUnlocked=true;boomboxPlaying=boomboxTrack!=='mute';
+      failedTrackIds.clear();boomboxAutoplayBlocked=false;
       updateAmbientSoundscape(true);
       applyAmbientVolume();
       updateBoomboxIndicator();updateBoomboxSpatialAudio(1);
       if(boomboxTrack!=='mute')void playSelectedBoomboxTrack();
-      if(boomboxTrack==='sterling')sterlingReaction();
-      if(!beatTimer){let beat=0;beatTimer=setInterval(()=>{
-        const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
-        const fallback=selected==='garage'?garageFallback:selected==='sterling'?sterlingFallback:false;
-        if(!soundOn||!boomboxPlaying||!fallback)return;
-        const now=audioContext.currentTime,osc=audioContext.createOscillator(),gain=audioContext.createGain();
-        osc.type='sine';osc.frequency.setValueAtTime(92,now);osc.frequency.exponentialRampToValueAtTime(beat%4===0?42:55,now+.13);
-        gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(beat%4===0?.045:.018,now+.008);gain.gain.exponentialRampToValueAtTime(.0001,now+.2);
-        osc.connect(gain).connect(audioNodes.boomboxGain);osc.start(now);osc.stop(now+.21);
-        if(beat%4===2||beat%4===3){
-          const click=audioContext.createOscillator(),clickGain=audioContext.createGain();
-          click.type='triangle';click.frequency.setValueAtTime(620,now);
-          clickGain.gain.setValueAtTime(.0001,now);clickGain.gain.exponentialRampToValueAtTime(.004,now+.004);clickGain.gain.exponentialRampToValueAtTime(.0001,now+.055);
-          click.connect(clickGain).connect(audioNodes.boomboxGain);click.start(now);click.stop(now+.06);
-        }
-        beat++;
-      },667)}
-      updateSoundUi();saveSoundPreferences();
+      updateSoundUi();saveSoundPreferences();saveBoomboxTrack();
     }
     function stopSound(){
       soundOn=false;boomboxPlaying=false;updateBoomboxIndicator();
       pauseAllTrackAudio();
       if(audioContext)audioContext.suspend();
       if(tunerAudioContext)tunerAudioContext.suspend();
-      updateSoundUi();
+      updateSoundUi();saveBoomboxTrack();
     }
     function playCompanionVocal(companion,kind,time=clock.elapsedTime){
       if(!soundOn||!audioContext||audioContext.state!=='running'||time<companion.nextVocalAt)return;
@@ -9065,6 +9648,7 @@
       if(boomboxTrack==='mute'){setBoomboxTrack('playlist');return}
       boomboxPlaying=!boomboxPlaying;updateBoomboxIndicator();
       if(boomboxPlaying)void playSelectedBoomboxTrack();else pauseAllTrackAudio();
+      saveBoomboxTrack();
       if(!boomboxPlaying)showToast('BOOMBOX PAUSED');
       else if(!crateScanPending)showToast('BOOMBOX ON · LO-FI GARAGE');
     }
@@ -9117,7 +9701,7 @@
       const menu=document.querySelector('#soundMenu');
       menu?.classList.toggle('open');
       updateSoundUi();
-      if(soundOn&&!audioContext)startSound();
+      if(soundOn&&(!audioContext||boomboxAutoplayBlocked))startSound();
     });
     document.querySelector('#soundMasterToggle').addEventListener('click',()=>setSoundEnabled(!soundOn));
     document.querySelector('#boomboxVolume').addEventListener('input',event=>{
@@ -9151,7 +9735,7 @@
 
     const blipDialog=document.querySelector('#blipDialog'),blipMenu=document.querySelector('#blipMenu');
     const blipMenuButton=document.querySelector('#blipMenuButton'),blipChatInput=document.querySelector('#blipChatInput');
-    let blipControlsWereEnabled=false,blipSaveTimer=null,blipRequestTimer=null;
+    let blipControlsWereEnabled=false,blipSaveTimer=null,blipRequestTimer=null,brainScanRenderTimer=null;
     let blipRequestsStorageSupported=true,blipChatStorageSupported=true;
     function saveBlipData(key,value){
       if((key==='underpassBlipRequests'&&!blipRequestsStorageSupported)||(key==='underpassBlipChat'&&!blipChatStorageSupported))return;
@@ -9292,15 +9876,26 @@
     function closeBlipMenu(){
       blipMenu.classList.remove('open');blipMenuButton.setAttribute('aria-expanded','false');
     }
+    function stopBrainScanRenderer(){
+      if(brainScanRenderTimer!==null){clearInterval(brainScanRenderTimer);brainScanRenderTimer=null}
+    }
+    function renderBrainScan(){
+      updateBrainScanUI(document.querySelector('#blipBrainScanPanel'),blipBrain,Date.now(),
+        ownsBlipBrain()?'HOST LIVE':'GUEST SYNC');
+    }
     function selectBlipTab(tab){
-      for(const name of ['chat','requests']){
+      stopBrainScanRenderer();
+      for(const name of ['chat','requests','brain']){
         const selected=name===tab;
-        const button=document.querySelector(name==='chat'?'#blipChatTab':'#blipRequestsTab');
+        const button=document.querySelector(name==='chat'?'#blipChatTab':name==='requests'?'#blipRequestsTab':'#blipBrainScanTab');
         button.classList.toggle('active',selected);button.setAttribute('aria-selected',String(selected));
-        document.querySelector(name==='chat'?'#blipChatPanel':'#blipRequestsPanel').hidden=!selected;
+        document.querySelector(name==='chat'?'#blipChatPanel':name==='requests'?'#blipRequestsPanel':'#blipBrainScanPanel').hidden=!selected;
       }
       if(tab==='requests')refreshBlipRequests();
-      else blipChatInput.focus({preventScroll:true});
+      else if(tab==='brain'){
+        renderBrainScan();
+        brainScanRenderTimer=setInterval(renderBrainScan,250);
+      }else blipChatInput.focus({preventScroll:true});
     }
     function openBlipDialog(tab){
       closeBlipMenu();
@@ -9311,6 +9906,7 @@
       }
       selectBlipTab(tab);
       if(tab==='requests')document.querySelector('#blipRequestsTab').focus({preventScroll:true});
+      if(tab==='brain')document.querySelector('#blipBrainScanTab').focus({preventScroll:true});
     }
     blipMenuButton.addEventListener('click',()=>{
       if(blipMenu.classList.contains('open')){closeBlipMenu();return}
@@ -9333,11 +9929,13 @@
     addEventListener('resize',closeBlipMenu);
     document.querySelector('#blipDialogClose').addEventListener('click',()=>blipDialog.close());
     blipDialog.addEventListener('close',()=>{
+      stopBrainScanRenderer();
       controls.enabled=blipControlsWereEnabled&&cameraMode==='orbit'&&!sprayMode;
       blipMenuButton.focus({preventScroll:true});
     });
     document.querySelector('#blipChatTab').addEventListener('click',()=>selectBlipTab('chat'));
     document.querySelector('#blipRequestsTab').addEventListener('click',()=>selectBlipTab('requests'));
+    document.querySelector('#blipBrainScanTab').addEventListener('click',()=>selectBlipTab('brain'));
     refreshBlipRequests();
 
     let blipChat={version:1,messages:[]},blipChatBusy=false;
@@ -9595,8 +10193,7 @@
         audioContext?.state==='running'&&Math.hypot(character.position.x-boombox.position.x,character.position.z-boombox.position.z)<18){
         const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
         const track=playableCrateTracks().find(item=>item.id===selected);
-        const audio=selected==='sterling'?sterlingAudio:
-          selected==='garage'?garageAudio:extraTrackAudio.get(selected);
+        const audio=trackAudio.get(selected);
         if(track&&audio&&!audio.paused&&!audio.ended&&audio.readyState>=2){
           personalityListeningTrack=personalityText(`music:${selected}`,180);
           const nearbyCat=companions.some(cat=>cat.loaded&&Math.hypot(
@@ -9606,12 +10203,12 @@
             nextBrainMusicAt=clock.elapsedTime+30;
             const gain=recordBlipMusicExposure(blipBrain,{id:selected,label:track.label,mood:personality.mood,
               positive,boost:activeAlienGraffiti ? .05 : nearbyCat ? .035 : clock.elapsedTime<brainPositiveMusicUntil ? .07 : 0});
-            increaseFamiliarity(gain);saveBlipBrain();renderBlipLearning();
+            increaseFamiliarity(gain);saveBlipBrain();renderBlipLearning();renderAlienMemory();
           }
           const musicMemory=blipBrain.musicMemory[blipMusicMemoryKey(selected)];
           blipMusicGroove=Boolean(musicMemory&&musicMemory.affinity>=.7);
-          const impression=selected==='garage'?'Those skipping garage rhythms make my antennae bounce.':
-            selected==='sterling'?'That bassline makes the estate feel alive.':'That rhythm is worth listening to again.';
+          const impression=track.genre==='UK Garage'?'Those skipping garage rhythms make my antennae bounce.':
+            'That boom-bap rhythm makes the estate feel alive.';
           observePersonality({id:personalityListeningTrack,category:'music',label:track.label,
             opinion:impression,mood:'playful',creativity:2});
           if(freshPlayback||previousTrack!==personalityListeningTrack)noteBlipRequestEvent({type:'music',trackId:selected});
@@ -9779,7 +10376,7 @@
       lastSkateRide=skateRide;
       trackNoveltyActor('Blip',character.position,alienDecisionTarget?.action||'idle',alienDecisionTarget,sample);
       for(const cat of companions)if(cat.loaded)trackNoveltyActor(cat.name,cat.actor.position,cat.mode,cat.target,sample);
-      if(!sample||isSleeping||isThinking||foodComaPending||weatherMode==='snow'||gravityLeak||activeNeedsGoal||getNeedsGoal()||
+      if(!sample||isSleeping||isThinking||foodComaPending||weatherSnowIntensity>.4||gravityLeak||activeNeedsGoal||getNeedsGoal()||
         activeAlienGraffiti||offeringQueue.length||(isWalking&&!skateRide))return;
       const zone=worldZones.nearest(character.position);
       if(!zone||time<(sceneCooldowns.get(zone.id)||0)||recentZoneScenes.includes(zone.id))return;
@@ -9847,6 +10444,7 @@
         if(!tabHidden)animationFrameId=requestAnimationFrame(animate);
         return;
       }
+      applyWeatherSnapshot(dynamicWeather.update(Date.now(),!worldSync||worldSync.isHost()));
       applyTimeOfDay(time,dt);
       graffShop?.update(nightBlend,sceneBrightness());
       graffitiGlowNight.value=nightBlend*sceneBrightness();
@@ -9981,11 +10579,27 @@
             if(blipAutonomousPurchase('chippy'))advanceBrainStep('buy_food');
             else cancelBlipPlan();
             nextAlienDecisionAt=time+3;
+          }else if(alienDecisionTarget.action==='brain_radio'){
+            if(ownsBlipBrain()){
+              const nudged=!ufoTunerState.locked&&!ufoTunerState.activePart;
+              if(nudged)setTunerFrequency(ufoTunerState.frequency+THREE.MathUtils.randFloat(-.65,.65));
+              recordBrainHobbySession('radioAstronomy');
+              recordBrainEpisode('radio-session',
+                nudged?'Nudged the Broken Ship Radio dial and listened to the night static.'
+                  :'Listened to the locked beacon hum at the Broken Ship Radio.',8*60*1000);
+              changeNeed('wonder',3);changeNeed('calm',2);saveNeeds();renderNeeds();
+              thoughtBubble.textContent='A tiny rhythm in the static. The night is speaking softly.';
+              thoughtBubble.style.display='block';
+              advanceBrainStep('radio');
+              playAlienAnimation('look');
+            }
           }else if(alienDecisionTarget.action==='brain_cat'){
             const cat=getCompanion(alienDecisionTarget.brainLabel);
             if(cat?.loaded&&cat.actor.position.distanceTo(character.position)<3.5){
               advanceBrainStep('find_cat');
               changeNeed('joy',8);changeNeed('calm',6);saveNeeds();renderNeeds();
+              recordBrainHobbySession('catWhispering');
+              if(blipBrain.hobbies.catWhispering.xp>=35)startCompanionStroll(time);
               brainPositiveMusicUntil=time+60;observePersonalityAudio();
               thoughtBubble.textContent=`A quiet moment with ${cat.name} feels just right.`;
               thoughtBubble.style.display='block';playAlienAnimation('look');
@@ -9994,8 +10608,13 @@
             nextAlienDecisionAt=time+4;
           }else if(alienDecisionTarget.action==='brain_explore'){
             advanceBrainStep('travel_explore');
+            if(/skatepark|ramp|rail/i.test(alienDecisionTarget.brainLabel||''))recordBrainHobbySession('skateCulture');
+            if(/beacon|night sky|ship signal/i.test(alienDecisionTarget.brainLabel||''))recordBrainHobbySession('radioAstronomy');
+            if(nightBlend>=.7)recordBrainHobbySession('radioAstronomy');
             changeNeed('wonder',10);saveNeeds();renderNeeds();
-            thoughtBubble.textContent=`There's something curious about ${alienDecisionTarget.brainLabel}.`;
+            thoughtBubble.textContent=nightBlend>=.7
+              ?`The night sky is full of quiet signals above ${alienDecisionTarget.brainLabel}.`
+              :`There's something curious about ${alienDecisionTarget.brainLabel}.`;
             thoughtBubble.style.display='block';playAlienAnimation('look');
             advanceBrainStep('inspect');nextAlienDecisionAt=time+4;
           }else if(alienDecisionTarget.action==='inspect_bus_stop'){
@@ -10010,24 +10629,19 @@
             finishBlipBuild();
           }else if(alienDecisionTarget.action==='inspect_ship_part'){
             collectShipPart();
-          }else if(alienDecisionTarget.action==='inspect_offering'){
-            const offering=offerings.find(entry=>entry.id===alienDecisionTarget.offeringId);
-            if(offering){
-              offering.inspected=true;
-              const queueIndex=offeringQueue.indexOf(offering);if(queueIndex>=0)offeringQueue.splice(queueIndex,1);
-              offeringPauseUntil=time+2.6;
-              const label=offering.label.toLowerCase();
-              const reaction=/chicken|kebab|box/.test(label)
-                ?"The little parcel smells like a very brave Earth meal."
-                :/cone/.test(label)
-                  ?"A bright orange marker for a road that isn't here. Curious."
-                  :/drink|can|slush|vimto|energy/.test(label)
-                      ?"This container promises a fizz. I shall remember the shape."
-                      :"A thoughtful little object. It feels nice to be remembered.";
-              thoughtBubble.textContent=reaction;thoughtBubble.style.display='block';
-              changeNeed('joy',12);changeNeed('wonder',9);renderNeeds();saveNeeds();
-              recordDiscovery(`offering:${offering.id}`,`Offering · ${offering.label}`,reaction,3);
-              playAlienAnimation('look');
+          }else if(alienDecisionTarget.action==='vending_drink'){
+            thoughtBubble.textContent='That cool fizz is lovely after a walk. I can feel my energy coming back.';
+            thoughtBubble.style.display='block';playAlienAnimation('look');
+            vendingSipUntil=time+2.5;nextAlienDecisionAt=time+2.5;
+          }else if(alienDecisionTarget.action==='inspect_pending_offering'){
+            const offering=blipBrain.pendingOffering;
+            if(ownsBlipBrain()&&offering?.id===alienDecisionTarget.offeringId&&offering.phase==='waiting'){
+              offering.phase='inspecting';
+              offering.inspectUntil=Date.now()+THREE.MathUtils.randFloat(3000,5000);
+              saveBlipBrain();renderBlipIntent();
+              thoughtBubble.textContent=`Let me have a proper look at ${offering.label.toLowerCase()}...`;
+              thoughtBubble.style.display='block';playAlienAnimation('look');
+              nextAlienDecisionAt=Infinity;
             }
           }else if(alienDecisionTarget.action==='paint_graffiti'){
             advanceBrainStep('travel_paint');
@@ -10160,6 +10774,7 @@
         hudInteractionElapsed=0;
         updateTuneButtonAvailability();
         updateAntennaInteraction();
+        updateEstatePrompt();
         if(document.querySelector('#signalTuner').classList.contains('open')&&lastDeepSignalAvailability!==deepSignalsAvailable()){
           updateSignalUi();updateTunerAudio();
         }
@@ -10167,12 +10782,11 @@
       ensureCourtyardToys(time);
       if(!syncGuest){
       updateAlienGraffiti(dt,time);
+      updatePendingOfferingInspection(time);
       updateNeeds(dt,isWalking,time);
       researchAtComfySpot(time);
       updateChippyVisitors(time);
       maybeAssignSkateVisit(time);
-      if(!isSleeping&&!isThinking&&offeringQueue.length&&time>=offeringPauseUntil&&getNeedsGoal()===null&&
-        (!alienDecisionTarget||alienDecisionTarget.reached))assignOfferingTarget(offeringQueue[0]);
       if(!isSleeping&&!isThinking&&!activeAlienGraffiti&&time>=nextAlienDecisionAt&&
         (!alienDecisionTarget||alienDecisionTarget.reached))void triggerAlienFreeWill();
       if(isSleeping){
@@ -10229,7 +10843,12 @@
       const binx=getCompanion('Binx'),chip=getCompanion('Chip');
       worldDressing?.update(dt,time,skyState,{player:cameraMode==='walk'?conePlayerPosition:null,
         blip:alienModelLoaded?character.position:null,binx:binx?.loaded?binx.actor.position:null,
-        chip:chip?.loaded?chip.actor.position:null});
+        chip:chip?.loaded?chip.actor.position:null,
+        phoneRinging:Date.now()<estateInteractionState.ringUntil,
+        deepSignalFlash:Date.now()<estateInteractionState.deepSignalUntil&&Math.sin(time*16)>0,
+        vendingCanActive:Date.now()<estateInteractionState.vendingCanUntil,
+        alarming:Date.now()<estateInteractionState.alarmUntil});
+      updateEstateInteractions(time);updateCarAlarm(time);
       const sleepPose=(syncGuest?latestSyncPose?.blip?.sleeping===true:isSleeping) ? .78 : 1;
       characterMotion.rotation.z=brainFreeze?Math.sin(time*32)*.1:
         blipMusicGroove&&!isWalking&&!isSleeping?Math.sin(time*6)*.025:THREE.MathUtils.damp(characterMotion.rotation.z,0,10,dt);
@@ -10304,10 +10923,62 @@
             if(Array.isArray(incoming.fragments))alienMemory.fragments=incoming.fragments.filter(id=>typeof id==='string');
             if(Array.isArray(incoming.milestones))alienMemory.milestones=incoming.milestones.filter(item=>[25,50,75,100].includes(item));
             renderAlienMemory();
+          }else if(name==='underpassAlienIdentity'){
+            alienIdentity=JSON.parse(value);renderAlienIdentity();
+          }else if(name==='underpassPersonality'){
+            personality=JSON.parse(value);renderPersonality();
+          }else if(name==='underpassComfySpots'){
+            const incoming=JSON.parse(value);
+            comfySpotState={discovered:incoming.discovered,favorite:incoming.favorite,visits:incoming.visits};
+            restingComfySpotId=comfySpotState.favorite;renderComfySpots();renderPersonality();
+          }else if(name==='underpassAlienBeacons'){
+            const incoming=JSON.parse(value);foundBeacons=incoming.found;
+            for(const [id,entry] of beaconGroups)entry.group.visible=!foundBeacons.includes(id);
+            renderBeaconCount();
+          }else if(name==='underpassRadioTransmissions'){
+            unlockedRadioTransmissions=JSON.parse(value);
+            renderRadioArchive();antennaDisplayKey=null;updateAntennaInteraction();updateSignalUi();updateTunerAudio();
+          }else if(name==='underpassEstateInteractions'){
+            estateInteractionState=JSON.parse(value);
+            if(estateInteractionState.deepOrbitUnlocked&&!unlockedRadioTransmissions.includes('deep-orbit-relay')){
+              unlockedRadioTransmissions.push('deep-orbit-relay');saveRadioTransmissions();renderRadioArchive();
+            }
+          }else if(name==='underpassUfoTuner'){
+            if(activeShipPart){world.remove(activeShipPart.group);activeShipPart=null}
+            ufoTunerState=JSON.parse(value);
+            if(ufoTunerState.activePart)restoreShipPart();
+            renderShipPartCollection();updateSignalUi();updateTunerAudio();
+          }else if(name==='underpassCyberVisorUnlocked'){
+            cyberVisorUnlocked=value==='true';
+            if(!cyberVisorUnlocked)cyberVisorOn=false;
+            renderCyberVisor();
+          }else if(name==='underpassCyberVisorOn'){
+            cyberVisorOn=cyberVisorUnlocked&&value==='true';renderCyberVisor();
+          }else if(name==='underpassBlipRequests'){
+            blipRequests=JSON.parse(value);renderBlipRequests();
+          }else if(name==='underpassBlipGraffitiProgress'){
+            const incoming=JSON.parse(value);
+            graffitiSkillXp=incoming.xp;Object.assign(graffitiStudioState,incoming);
+            billboardState.graffitiSessions=incoming.sessions;renderBlipLearning();
+          }else if(name==='underpassBlipBuilds'){
+            blipBuilds=JSON.parse(value);
+            for(const object of [...world.children])if(object.name.startsWith('Blip Build ·'))world.remove(object);
+          }else if(name==='underpassLocalThoughtHistory'){
+            localThoughtHistory=JSON.parse(value);
+          }else if(name==='underpassSleepState'){
+            sleepState=JSON.parse(value);
+          }else if(name==='underpassWeatherState'){
+            const incoming=JSON.parse(value);
+            if(!validWeatherState(incoming))throw new TypeError('Invalid synchronized weather state');
+            dynamicWeather.applySyncedState(incoming);
+            applyWeatherSnapshot(dynamicWeather.snapshot(Date.now()));
           }else if(name==='underpassBoomboxTrack'){
-            boomboxTrack=value;
-            if(value==='mute'){boomboxPlaying=false;pauseAllTrackAudio()}
-            else if(soundOn&&audioContext){boomboxPlaying=true;void playSelectedBoomboxTrack()}
+            const playback=readBoomboxPlaybackState(value);
+            if(!playback)throw new TypeError('Invalid shared boombox playback state');
+            boomboxTrack=playback.trackId;playlistIndex=playback.playlistIndex;
+            boomboxPlaying=playback.playing&&boomboxTrack!=='mute';
+            if(!boomboxPlaying)pauseAllTrackAudio();
+            else if(soundOn&&audioContext?.state==='running'&&boomboxAudioUnlocked)void playSelectedBoomboxTrack();
             updateBoomboxIndicator();updateTrackSwitcher();
           }
           setWorldValue(name,value);
@@ -10315,11 +10986,101 @@
       };
       await graffitiRestore;
       syncReady=true;worldSync.activate();
+      if(worldSync.isHost())saveDynamicWeatherState(dynamicWeather.getState());
       if(worldSync.isHost()&&worldStore.getItem('underpassShopState')){
         worldSync.setValue('underpassShopState',worldStore.getItem('underpassShopState'));
       }
+      if(worldSync.isHost())saveEstateInteractions();
       if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
     }
+    async function resetBlipProgress(){
+      if(worldSync&&!worldSync.isHost()){
+        showToast('ONLY THE LIVE HOST CAN RESET BLIP');
+        return;
+      }
+      if(activeAlienGraffiti){
+        const session=activeAlienGraffiti;
+        if(session.arm&&session.armBase)session.arm.quaternion.copy(session.armBase);
+        saveGraffitiSurface(session.side);
+        activeAlienGraffiti=null;
+      }
+      if(activeShipPart){world.remove(activeShipPart.group);activeShipPart=null}
+      if(gravityLeak){
+        gravityLeak=null;
+        if(gravityEffects){gravityEffects.glow.visible=false;gravityEffects.dust.visible=false}
+        for(const companion of companions){
+          if(companion.mode!=='gravity-leak')continue;
+          companion.bubble.sprite.visible=false;companion.bubble.until=0;
+          setCompanionTarget(companion,null,'wander');companion.pauseUntil=clock.elapsedTime+2;
+        }
+      }
+      if(shopSaveTimer){clearTimeout(shopSaveTimer);shopSaveTimer=null}
+      if(personalityFileSaveTimer){clearTimeout(personalityFileSaveTimer);personalityFileSaveTimer=null}
+      if(blipSaveTimer){clearTimeout(blipSaveTimer);blipSaveTimer=null}
+      if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
+      if(freeWillDebounceTimer){clearTimeout(freeWillDebounceTimer);freeWillDebounceTimer=null}
+
+      brainReadFailed=false;blipBrain=resetBlipMind();brainSupplyTier='matte';
+      alienMemory={familiarity:0,learned:[],fragments:[],milestones:[]};
+      alienIdentity={trueNameDiscovered:false,displayName:unnamedVisitor};identityThoughtUntil=0;
+      comfySpotState={discovered:['underpass'],favorite:'underpass',visits:{}};
+      restingComfySpotId='underpass';
+      personalityStorageSupported=true;
+      personality={version:1,mood:'curious',creativity:50,thought:'',daydream:'',opinions:[],wants:[],lastResearch:null,impulse:null};
+      personalityLastDecayAt=Date.now();personalityListeningTrack=null;
+      localThoughtHistory=[];
+      for(const [key,value] of Object.entries({energy:75,fullness:75,wonder:55,joy:60,calm:70}))needs[key]=value;
+      activeNeedsGoal=null;foodComaPending=false;lowEnergyTriggerQueued=false;lowFullnessTriggerQueued=false;
+      foodComaSleepUntil=0;foodComaWaitUntil=0;
+      sleepState={dreamCount:0,consolidations:0,lastSleepAt:0,dreamInspiredUntil:0};
+      snackBuffs.freezeUntil=0;snackBuffs.zoomUntil=0;snackBuffs.spicyUntil=0;
+      pocketChangePence=0;shopPurchaseHistory=[];shopStateReadFailed=false;
+      blipSpraySupply={level:100,tier:'matte'};currencyState=emptyCurrencyState();
+      graffitiSkillXp=0;graffitiStudioState.xp=0;graffitiStudioState.sessions=0;
+      graffitiStudioState.motifs=[];graffitiStudioState.lastWall=null;
+      graffitiStudioState.placements={east:[],west:[]};billboardState.graffitiSessions=0;
+      blipBuilds=[];blipRequestsStorageSupported=true;blipRequests={version:1,active:[],completed:[]};
+      if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
+      for(const object of [...world.children])if(object.name.startsWith('Blip Build ·'))world.remove(object);
+      resetBlipPoiProgress({foundBeacons,beaconGroups,saveBeaconCollection,renderBeaconCount});
+      unlockedRadioTransmissions=[];saveRadioTransmissions();renderRadioArchive();
+      ufoTunerState={frequency:tunerTargetFrequency,locked:false,activePart:null,parts:[]};
+      saveUfoTunerState();renderShipPartCollection();lastDeepSignalAvailability=null;
+      cyberVisorUnlocked=false;cyberVisorOn=false;
+      worldStore.setItem('underpassCyberVisorUnlocked','false');
+      worldStore.setItem('underpassCyberVisorOn','false');renderCyberVisor();
+      alienDecisionTarget=null;nextAlienDecisionAt=clock.elapsedTime+4;nextBrainEvaluation=0;
+      nextBrainThoughtAt=0;hadBrainAuthority=true;blipBreatherUntil=0;
+      brainPositiveMusicUntil=0;nextBrainMusicAt=0;nextBrainMusicThoughtAt=0;blipMusicGroove=false;
+      nextPaintSearchAt=0;recentPaintPatrolZones=[];activeNeedsGoal=null;isSleeping=false;
+      sleepSprite.visible=false;sleepParticleSprites.forEach(particle=>{particle.visible=false});
+      characterMotion.rotation.x=0;alienSprayCanGroup.visible=false;emptySprayShakeUntil=0;
+      alienSprayMist.visible=true;alienSprayGlow.visible=true;
+      renderPocketChange();renderGraffShopSupply();reconcileCurrencyPickups();
+      renderNeeds();renderAlienIdentity();renderAlienMemory();renderPersonality();renderBlipIntent();
+      renderBlipRequests();updateAntennaInteraction();updateSignalUi();updateTunerAudio();
+      thoughtBubble.textContent='Everything feels brand new again...';thoughtBubble.style.display='block';
+
+      saveBlipBrain();saveNeeds();saveAlienMemory();saveAlienIdentity();saveComfySpotState();
+      savePersonality();saveShopState();saveSleepState();saveBlipData('underpassBlipRequests',blipRequests);
+      worldStore.setItem('underpassBlipGraffitiProgress',JSON.stringify(graffitiStudioState));
+      worldStore.setItem('underpassBlipBuilds','[]');
+      worldStore.setItem('underpassLocalThoughtHistory','[]');
+      replaceLogs('[]');worldStore.setItem('underpassDiary','[]');
+      if(shopSaveTimer){clearTimeout(shopSaveTimer);shopSaveTimer=null}
+      if(personalityFileSaveTimer){clearTimeout(personalityFileSaveTimer);personalityFileSaveTimer=null}
+      if(blipSaveTimer){clearTimeout(blipSaveTimer);blipSaveTimer=null}
+      if(worldSaveTimer){clearTimeout(worldSaveTimer);worldSaveTimer=null}
+      if(fileSaveInFlight)await fileSaveInFlight;
+      const saved=await postFileSave();
+      if(fileSaveSupported&&!saved){
+        showToast('BLIP RESET · SAVE FAILED');
+        return;
+      }
+      showToast(saved?'BLIP RESET · SAVED':liveSyncConnected?'BLIP RESET · LIVE SYNC':
+        'BLIP RESET · SESSION ONLY');
+    }
+    createResetConfirmation(document.querySelector('#resetBlipMind'),resetBlipProgress);
     function handleVisibilityChange(){
       tabHidden=document.hidden;
       if(worldSync)void worldSync.setActive(!tabHidden);
