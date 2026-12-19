@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
@@ -12,6 +13,10 @@ const source=readFileSync(new URL('../src/world-dressing.js',import.meta.url),'u
   .replace("from 'three'",`from '${threeUrl}'`)
   .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`);
 const {createWorldDressing}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const {createCharacterCollision,registerWorldDressingInteractions}=await import(
+  `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
+const {createWorldZoneRegistry}=await import(
+  `data:text/javascript;base64,${readFileSync(new URL('../src/poi-interactions.js',import.meta.url)).toString('base64')}`);
 
 const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vector3(146.6,.05,119.9));
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
@@ -105,6 +110,107 @@ test('tower foundations reach below the terrain even with elevated ground',()=>{
       towers.getMatrixAt(i,matrix);
       assert.ok(towers.geometry.boundingBox.clone().applyMatrix4(matrix).min.y<=-10,`tower ${i}`);
     }
+  }
+});
+
+test('oval props are grounded, collidable, and available to character navigation',()=>{
+  const ovalBounds=new THREE.Box3(new THREE.Vector3(-101.6,.1,-35.1),new THREE.Vector3(66.1,.3,51.5));
+  const center=ovalBounds.getCenter(new THREE.Vector3()),size=ovalBounds.getSize(new THREE.Vector3());
+  const getGroundHeight=(x,z)=>((x-center.x)/(size.x/2))**2+((z-center.z)/(size.z/2))**2<=1?.2:null;
+  const dressing=createWorldDressing(new THREE.Scene(),{bounds,oval:{
+    bounds:ovalBounds,getGroundHeight,isClear:()=>true
+  }});
+  assert.ok(dressing.colliders.length>=7);
+  assert.equal(dressing.comfySpots.length,1);
+  assert.equal(dressing.curiosityTargets.length,2);
+  const collision=createCharacterCollision(THREE,()=>{},()=>.2);
+  const zones=createWorldZoneRegistry(THREE);
+  registerWorldDressingInteractions(dressing,collision.registerCollisionModel,zones);
+  assert.equal(collision.collisionMeshes.length,dressing.colliders.length);
+  assert.deepEqual(zones.all().map(zone=>zone.id),['oval-cargo','oval-noticeboard']);
+  const box=new THREE.Box3();
+  for(const collider of dressing.colliders){
+    box.setFromObject(collider);
+    assert.ok(box.min.y<=.2&&box.max.y>.2);
+    const start=collider.localToWorld(new THREE.Vector3(.55,0,0));
+    const center=collider.getWorldPosition(new THREE.Vector3());
+    const direction=center.clone().sub(start).setY(0).normalize().multiplyScalar(.6);
+    assert.ok(collision.hasSolidCollision(start.x,start.z,direction.x,direction.z,.2,1.15,.45));
+    assert.ok(collision.hasSolidCollision(start.x,start.z,direction.x,direction.z,.2,.42,.24));
+  }
+  const spot=dressing.comfySpots[0];
+  assert.equal(getGroundHeight(spot.approach.x,spot.approach.z),spot.approach.y);
+  assert.ok(spot.position.y>spot.approach.y);
+  for(const target of dressing.curiosityTargets){
+    assert.equal(getGroundHeight(target.position.x,target.position.z),target.position.y);
+    assert.ok(target.lookAt.distanceTo(target.position)>1);
+  }
+  const skid=dressing.group.getObjectByName('Oval crash skid').geometry.getAttribute('position');
+  for(let i=0;i<skid.count;i++){
+    assert.ok(Math.abs(skid.getY(i)-getGroundHeight(skid.getX(i),skid.getZ(i))-.012)<1e-5);
+  }
+  const trim=dressing.group.getObjectByName('Oval trim').material;
+  dressing.update(1,0,{nightBlend:0});const initial=trim.emissiveIntensity;
+  dressing.update(1,1,{nightBlend:0});assert.notEqual(trim.emissiveIntensity,initial);
+});
+
+test('both companions reserve the bench, hop up and release it after rest or interruption',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const extract=(start,end)=>{
+    const from=html.indexOf(`    function ${start}`),to=html.indexOf(`    function ${end}`,from);
+    assert.ok(from>=0&&to>from);return html.slice(from,to);
+  };
+  const spot={position:new THREE.Vector3(2,.6,0),approach:new THREE.Vector3(1,0,0),occupant:null};
+  const context={THREE,worldDressing:{comfySpots:[spot]},collisionMeshes:[{}],
+    companionGroundTarget:(_cat,x,z,y)=>new THREE.Vector3(x,y,z),hasSolidCollision:()=>false,
+    isOpenGroundSpot:()=>true,updateCompanionPose:()=>{},normalizeCharacter:()=>{},setCompanionBubble:()=>{},
+    catTargetHeight:.42,cardboardBox:null};
+  runInNewContext(`${extract('setCompanionTarget','chooseBinxPlayTarget')}
+    ${extract('chooseCompanionRoamTarget','isFoodOffering')}
+    ${extract('updateCompanionLedgeVisit','updateCompanions')}`,context);
+  for(const name of ['Binx','Chip']){
+    const actor={position:new THREE.Vector3(),rotation:{y:0}};
+    const cat={name,actor,height:.42,nextHangoutVisitAt:0,stuckAnchor:new THREE.Vector3(),model:{},mode:'wander'};
+    const target=context.chooseCompanionRoamTarget(cat,1);
+    assert.equal(spot.occupant,name);
+    context.setCompanionTarget(cat,target,cat.roamMode);
+    cat.ledgeVisit={phase:'up',started:1,start:target.clone().add(new THREE.Vector3(.2,0,0)),
+      kind:'oval-bench',lookout:spot.position.clone(),exit:target.clone()};
+    cat.mode='ledge-watch';
+    context.updateCompanionLedgeVisit(cat,.1,2);
+    assert.ok(actor.position.distanceTo(spot.position)<1e-8);
+    context.updateCompanionLedgeVisit(cat,.1,10.1);
+    context.updateCompanionLedgeVisit(cat,.1,11.2);
+    assert.equal(spot.occupant,null);
+    assert.ok(actor.position.distanceTo(target)<1e-8);
+    cat.nextHangoutVisitAt=0;
+    context.chooseCompanionRoamTarget(cat,12);
+    context.setCompanionTarget(cat,null,'wander');
+    assert.equal(spot.occupant,null);
+  }
+});
+
+test('Blip can select both oval curiosity zones and look toward their props',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=html.indexOf('    function pickWanderDestination()');
+  const end=html.indexOf('    const alienStuckAnchor=',start);
+  assert.ok(start>=0&&end>start);
+  const targets=['oval-cargo','oval-noticeboard'].map((id,i)=>({
+    id,label:id,tags:['signal'],radius:3,position:new THREE.Vector3(10+i*4,.2,0),
+    lookAt:new THREE.Vector3(10+i*4,1,2)
+  }));
+  const zones=createWorldZoneRegistry(THREE);
+  registerWorldDressingInteractions({colliders:[],curiosityTargets:targets},()=>{},zones);
+  for(const target of targets){
+    const context={THREE,worldDressing:{curiosityTargets:targets},worldZones:zones,
+      pickWanderCandidate:()=>null,isRecentRoamSpot:()=>false,alienRecentSpots:[],alienBlockedSpots:[],
+      findWalkableGround:()=>.2,isOpenGroundSpot:()=>true,character:{position:new THREE.Vector3()},
+      hillAccessWaypoints:()=>[],underpassAccessWaypoints:()=>[],hasSolidCollision:()=>false,characterHeight:1.15,
+      novelty:{score:()=>1},chooseNovelCandidate:candidates=>candidates.find(candidate=>candidate.target.zoneId===target.id)};
+    runInNewContext(html.slice(start,end),context);
+    const result=context.pickWanderDestination();
+    assert.equal(result.zoneId,target.id);
+    assert.equal(result.lookAt,target.lookAt);
   }
 });
 

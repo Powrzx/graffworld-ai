@@ -670,7 +670,7 @@
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti } from './src/blip-graffiti-studio.js';
-    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor } from './src/characters-ai.js';
+    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,registerWorldDressingInteractions } from './src/characters-ai.js';
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
@@ -2517,6 +2517,7 @@
         nextFootballChaseAt:18+Math.random()*18,footballChaseStartedAt:0,
         nextBoxVisitAt:45+Math.random()*40,boxNapState:null,nextSnowPounceAt:0,nextSnowShelterAt:0,
         nextLedgeVisitAt:25+Math.random()*20,ledgeVisit:null,
+        nextHangoutVisitAt:35+Math.random()*25,hangoutSpot:null,
         specialUntil:0,shopRun:false,foodOfferingId:null,roamMode:'wander',hopOffset:0,
         lastGraffitiSession:null,lastCuddleSession:-1,cuddleStartedAt:0,isNapping:false,
         restSession:-1,peekUntil:0,playTargetKind:null,tailBatDone:false,playOfferingId:null,
@@ -2562,6 +2563,10 @@
       return null;
     }
     function setCompanionTarget(companion,position,mode='wander'){
+      if(companion.hangoutSpot&&!['oval-bench-approach','ledge-watch'].includes(mode)){
+        if(companion.hangoutSpot.occupant===companion.name)companion.hangoutSpot.occupant=null;
+        companion.hangoutSpot=null;
+      }
       if(companion.ledgeVisit&&mode!=='ledge-watch')companion.ledgeVisit=null;
       if(companion.boxNapState&&!['box-hop','box-nap'].includes(mode)){
         if(cardboardBox?.occupant===companion.name)cardboardBox.occupant=null;
@@ -2681,6 +2686,18 @@
       return null;
     }
     function chooseCompanionRoamTarget(companion,time){
+      if(time>=companion.nextHangoutVisitAt&&worldDressing?.comfySpots.length){
+        companion.nextHangoutVisitAt=time+THREE.MathUtils.randFloat(75,115);
+        const spot=worldDressing.comfySpots.find(entry=>!entry.occupant);
+        if(spot){
+          const target=companionGroundTarget(companion,spot.approach.x,spot.approach.z,spot.approach.y,true);
+          if(target&&!hasSolidCollision(companion.actor.position.x,companion.actor.position.z,
+            target.x-companion.actor.position.x,target.z-companion.actor.position.z,
+            companion.actor.position.y,companion.height,.24)){
+            companion.roamMode='oval-bench-approach';companion.hangoutSpot=spot;spot.occupant=companion.name;return target;
+          }
+        }
+      }
       const candidates=[{existing:true,weight:2*novelty.score(companion.name,'wander')}];
       for(const zone of worldZones.all()){
         const point=zone.position();if(!point)continue;
@@ -2968,10 +2985,10 @@
       }
       if(companion.bubble.until<=time)companion.bubble.sprite.visible=false;
     }
-    function updateBinxLedgeVisit(companion,dt,time){
+    function updateCompanionLedgeVisit(companion,dt,time){
       const visit=companion.ledgeVisit,actor=companion.actor;
       if(visit.phase==='watch'&&time>=visit.until){
-        const point=visit.start;
+        const point=visit.exit||visit.start;
         if(isOpenGroundSpot(point.x,point.z,point.y)){
           visit.phase='down';visit.started=time;
         }
@@ -2980,7 +2997,7 @@
         actor.position.copy(visit.lookout);
       }else{
         const progress=THREE.MathUtils.clamp((time-visit.started)/.9,0,1);
-        const up=visit.phase==='up',from=up?visit.start:visit.lookout,to=up?visit.lookout:visit.start;
+        const up=visit.phase==='up',from=up?visit.start:visit.lookout,to=up?visit.lookout:(visit.exit||visit.start);
         actor.position.lerpVectors(from,to,THREE.MathUtils.smoothstep(progress,0,1));
         actor.position.y+=Math.sin(Math.PI*progress)*(visit.kind==='ramp'?1:visit.kind==='crate'?.65:.3);
         if(progress>=1){
@@ -2999,7 +3016,7 @@
       for(const companion of companions){
         if(!companion.loaded)continue;
         const actor=companion.actor;
-        if(companion.ledgeVisit&&!gravityLeak){updateBinxLedgeVisit(companion,dt,time);continue}
+        if(companion.ledgeVisit&&!gravityLeak){updateCompanionLedgeVisit(companion,dt,time);continue}
         const raycastNow=companionRaycastFrame%2===0;
         if(raycastNow){
           const currentGround=findWalkableGround(actor.position.x,actor.position.z,actor.position.y,2,.55);
@@ -3321,6 +3338,12 @@
               companion.mode='ledge-watch';actor.rotation.y=Math.PI/2;
               log(isRamp?'Binx perched on the halfpipe deck to watch the plaza.':
                 isCrate?'Binx climbed the skate spot crates to watch the plaza.':'Binx hopped onto the skate ledge to watch the plaza.');
+            }
+            if(companion.mode==='oval-bench-approach'&&companion.hangoutSpot){
+              companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone(),kind:'oval-bench',
+                lookout:companion.hangoutSpot.position.clone(),exit:companion.hangoutSpot.approach.clone()};
+              companion.mode='ledge-watch';
+              log(`${companion.name} hopped onto the park bench for a quiet rest.`);
             }
             if(companion.mode==='box-hop'&&companion.boxNapState==='approach'){
               companion.boxNapState='inside';companion.mode='box-nap';companion.pauseUntil=time+THREE.MathUtils.randFloat(5,8);
@@ -5041,10 +5064,6 @@
       playerEstateBounds=estateBounds.clone();
       playerEstateBounds.min.x+=collisionRadius;playerEstateBounds.min.z+=collisionRadius;
       playerEstateBounds.max.x-=collisionRadius;playerEstateBounds.max.z-=collisionRadius;
-      try{
-        worldDressing=createWorldDressing(world,{bounds:estateBounds});
-        worldDressing.update(1,0,skyState);
-      }catch(error){console.error('Horizon dressing could not be created:',error);showToast('HORIZON COULD NOT BE PLACED')}
       try{walkLadders.install(model)}
       catch(error){console.error('Walkable ladders could not be installed:',error);showToast('LADDERS COULD NOT BE PLACED')}
       try{skateLedge=skatepark.createSkateLedge(model)}
@@ -5096,6 +5115,35 @@
       }else{
         console.error('UFO grassland mesh is missing; trees cannot be placed.');
         showToast('GRASSLAND TREES COULD NOT BE PLACED');
+      }
+      try{
+        if(!grassland?.isMesh)throw new Error('The oval grassland mesh is missing');
+        const bounds=new THREE.Box3().setFromObject(grassland);
+        const raycaster=new THREE.Raycaster(),origin=new THREE.Vector3(),down=new THREE.Vector3(0,-1,0);
+        const treePositions=[],matrix=new THREE.Matrix4();
+        if(stylizedTrees){
+          for(let i=0;i<stylizedTrees.trunkMesh.count;i++){
+            stylizedTrees.trunkMesh.getMatrixAt(i,matrix);
+            treePositions.push(new THREE.Vector3().setFromMatrixPosition(matrix));
+          }
+        }
+        const getGroundHeight=(x,z)=>{
+          origin.set(x,bounds.max.y+2,z);raycaster.set(origin,down);
+          return raycaster.intersectObject(grassland,false)[0]?.point.y??null;
+        };
+        const isClear=(x,z,y)=>{
+          if(x>=7&&x<=61&&z>=27&&z<=35)return false;
+          if(treePositions.some(tree=>Math.hypot(tree.x-x,tree.z-z)<2))return false;
+          const ground=findWalkableGround(x,z,y,2,.55);
+          return ground!==null&&Math.abs(ground-y)<.12&&isOpenGroundSpot(x,z,y);
+        };
+        worldDressing=createWorldDressing(world,{bounds:estateBounds,oval:{bounds,getGroundHeight,isClear}});
+        registerWorldDressingInteractions(worldDressing,registerCollisionModel,worldZones);
+        worldDressing.update(1,0,skyState);
+        renderer.shadowMap.needsUpdate=true;
+      }catch(error){
+        console.error('Oval hangout could not be created:',error);showToast('OVAL HANGOUT COULD NOT BE PLACED');
+        if(!worldDressing)worldDressing=createWorldDressing(world,{bounds:estateBounds});
       }
       updateBillboardAnchorGround();
       const benchObject=findSceneObject(model,'Park bench | seat slat 1');
@@ -6706,7 +6754,8 @@
         if(!hillAccessWaypoints(position).length&&!underpassAccessWaypoints(position).length&&
           hasSolidCollision(character.position.x,character.position.z,position.x-character.position.x,
             position.z-character.position.z,character.position.y,characterHeight,.36))continue;
-        candidates.push({target:{objectName:zone.label,position,zoneId:zone.id},
+        const curiosity=worldDressing?.curiosityTargets.find(target=>target.id===zone.id);
+        candidates.push({target:{objectName:zone.label,position,zoneId:zone.id,lookAt:curiosity?.lookAt},
           weight:novelty.score('Blip','wander',zone.id,zone.tags)});
       }
       return chooseNovelCandidate(candidates)?.target||null;

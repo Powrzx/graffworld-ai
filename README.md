@@ -4,7 +4,9 @@ A cozy low-poly sandbox for an alien, two cats, and graffiti hangouts.
 
 The distant hills and skyline are generated outside the playable ground by
 `src/world-dressing.js`, with a sealed hillside, grounded lampposts, and windows
-and lights that respond to the time of day.
+and lights that respond to the time of day. The same module dresses the central
+oval with crash debris, a bench, a noticeboard, and broken fencing; Blip can
+inspect the props and the cats can rest on the bench.
 
 ## Static deployment
 
