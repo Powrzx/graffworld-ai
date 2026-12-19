@@ -513,7 +513,7 @@
   </section>
   <section class="signal-tuner panel" id="signalTuner" role="dialog" aria-modal="true" aria-labelledby="signalTunerTitle" aria-hidden="true">
     <div class="panel-head"><span class="signal-tuner-title" id="signalTunerTitle">Broken Ship Radio · Signal Tuner</span><button id="signalTunerClose" type="button" aria-label="Close signal tuner">CLOSE</button></div>
-    <p>Drag the frequency dial through the static. A clean rhythmic beacon reveals a buried ship part.</p>
+    <p>Drag the frequency dial through the static. A clean rhythmic beacon reveals a buried ship part. Three antenna boosts may uncover something deeper at dusk or night.</p>
     <div class="frequency-readout"><span>FREQUENCY</span><strong id="frequencyReadout">94.7 MHz</strong></div>
     <input id="frequencyDial" type="range" min="88" max="108" step=".1" value="94.7" aria-label="Signal frequency">
     <div class="signal-status" id="signalStatus">STATIC · SEARCHING FOR A CLEAN SIGNAL</div>
@@ -1320,6 +1320,7 @@
       return{name:'texture-image-fallback'};
     });
     let environmentLoaded=false,alienModelLoaded=false,alienModel=null,navigationReady=false,stylizedTrees=null;
+    let gravityLeak=null;
     let entrancePortalObject=null,shelterRoofObject=null;
     const shelterRoofBounds=new THREE.Box3();
     const sceneObjectNames=[];
@@ -3037,9 +3038,12 @@
       companion.smoothed.lerp(companion.direction,1-Math.exp(-7*dt)).normalize();
       return companion.smoothed;
     }
+    const companionSkyAxis=new THREE.Vector3(),companionSkyRotation=new THREE.Quaternion();
+    const companionParentRotation=new THREE.Quaternion();
     function updateCompanionPose(companion,dt,time,moving){
       const isChip=companion.name==='Chip',gait=time*(isChip?12.4:8.6)+companion.gaitPhase;
       const boxNapping=companion.mode==='box-nap';
+      const skyWatching=companion.mode==='gravity-leak';
       let hop=moving?Math.pow(Math.max(0,Math.sin(gait)),1.6)*(isChip?.075:.052):0;
       if(companion.mode==='box-hop')hop+=Math.abs(Math.sin(time*12))* .18;
       if(companion.mode==='food-greed')hop+=Math.abs(Math.sin(time*16))* .13;
@@ -3047,18 +3051,18 @@
         hop+=Math.pow(Math.max(0,Math.sin(time*13+companion.gaitPhase)),1.5)*.16;
       }
       if(time<(companion.playfulHopUntil||0))hop+=Math.abs(Math.sin(time*14))* .13;
-      if(boxNapping)hop=0;
+      if(boxNapping||skyWatching)hop=0;
       if(companion.name==='Binx'&&boomboxPlaying&&boomboxTrack!=='mute'&&
-        Math.hypot(companion.actor.position.x-boombox.position.x,companion.actor.position.z-boombox.position.z)<3.5){
+        !skyWatching&&Math.hypot(companion.actor.position.x-boombox.position.x,companion.actor.position.z-boombox.position.z)<3.5){
         hop+=Math.abs(Math.sin(time*Math.PI*3))* .16;
       }
       if(companion.name==='Chip'&&boomboxPlaying&&boomboxTrack!=='mute'&&
-        Math.hypot(companion.actor.position.x-boombox.position.x,companion.actor.position.z-boombox.position.z)<3.5){
+        !skyWatching&&Math.hypot(companion.actor.position.x-boombox.position.x,companion.actor.position.z-boombox.position.z)<3.5){
         hop+=Math.abs(Math.sin(time*Math.PI*3))* .12;
       }
       companion.hopOffset=THREE.MathUtils.damp(companion.hopOffset,Math.max(0,hop),12,dt);
       companion.motion.rotation.x=THREE.MathUtils.damp(companion.motion.rotation.x,
-        boxNapping ? .12 : moving?Math.sin(gait)*(isChip?.075:.055):0,9,dt);
+        skyWatching?-.35:boxNapping?.12:moving?Math.sin(gait)*(isChip?.075:.055):0,9,dt);
       companion.motion.rotation.z=THREE.MathUtils.damp(companion.motion.rotation.z,
         boxNapping?(isChip?-.2:.2):companion.mode==='zoomies'?Math.sin(gait)*.11:0,8,dt);
       if(companion.name==='Binx'&&companion.mode==='peek'){
@@ -3067,7 +3071,19 @@
       for(const pose of companion.bones){
         const wave=Math.sin(gait+pose.phase);
         let angle=0;
-        if(boxNapping){
+        if(skyWatching){
+          const skyHead=isChip?'tripoHead_0':'tripoHead_1';
+          if(pose.bone.name===skyHead){
+            pose.bone.parent.updateWorldMatrix(true,false);
+            companion.actor.getWorldQuaternion(companionSkyRotation);
+            pose.bone.parent.getWorldQuaternion(companionParentRotation).invert();
+            companionSkyAxis.set(1,0,0).applyQuaternion(companionSkyRotation).applyQuaternion(companionParentRotation).normalize();
+            companion.scratchQuaternion.setFromAxisAngle(companionSkyAxis,-1);
+            pose.bone.quaternion.copy(pose.base).premultiply(companion.scratchQuaternion);
+            continue;
+          }
+          if(pose.kind==='tail')angle=.3;
+        }else if(boxNapping){
           if(pose.kind==='tail')angle=.55+Math.sin(time*1.5+pose.phase)*.08;
           else if(pose.kind==='head')angle=.16;
           else if(pose.kind==='leg')angle=.58;
@@ -3093,6 +3109,15 @@
           companion.cachedGroundY=currentGround===null?pathHeight(actor.position.z):currentGround;
         }
         let groundY=companion.cachedGroundY??pathHeight(actor.position.z);
+        if(gravityLeak){
+          companion.mode='gravity-leak';companion.target=null;
+          if(companion.bubble.text!=='?'||!companion.bubble.sprite.visible){
+            setCompanionBubble(companion,'?',time,Math.max(0,gravityLeak.end-time));
+          }
+          updateCompanionPose(companion,dt,time,false);
+          normalizeCharacter(actor,companion.model,catTargetHeight,groundY,companion.hopOffset);
+          continue;
+        }
         if(!companion.initialActivityChosen&&time>=companion.pauseUntil){
           companion.initialActivityChosen=true;
           if(companion.name==='Chip'&&!isSleeping&&Math.random()<.4){
@@ -3847,7 +3872,10 @@
       {id:'wrong-sky',label:'Fragment #06 · Wrong Sky',opinion:'The stars were in the wrong places, but the rain sounded familiar.',diary:'The stars were in the wrong places, but the rain sounded familiar.'},
       {id:'four-footed-followers',label:'Fragment #07 · Four Footsteps',opinion:'Two small four-legged creatures used to follow me around the ship.',diary:'Two small four-legged creatures used to follow me.'},
       {id:'long-road-home',label:'Fragment #08 · Long Road Home',opinion:'The route home was folded into a map with no edges.',diary:'The route home was folded into a map with no edges.'},
-      {id:'radio-hum',label:'Fragment #09 · Radio Hum',opinion:'A distant radio beat kept time while the engines cooled.',diary:'A distant radio beat kept time while the engines cooled.'}
+      {id:'radio-hum',label:'Fragment #09 · Radio Hum',opinion:'A distant radio beat kept time while the engines cooled.',diary:'A distant radio beat kept time while the engines cooled.'},
+      {id:'deep-signal-1',label:'Deep Signal · Weightless Garden',opinion:'The ship once drifted through a garden where even the pollen rose toward the stars.',diary:'Deep signal: I remember a weightless garden drifting past the ship.'},
+      {id:'deep-signal-2',label:'Deep Signal · Cargo Pod Lullaby',opinion:'Binx and Chip floated beside me while a quiet tune kept the cargo pod steady.',diary:'Deep signal: Binx and Chip floated beside me to a cargo-pod lullaby.'},
+      {id:'deep-signal-3',label:'Deep Signal · The Gentle Orbit',opinion:'A cyan pulse held our little ship in a gentle orbit, long before the crash.',diary:'Deep signal: a cyan pulse once held our ship in a gentle orbit.'}
       ,
       {id:'off-course',label:'Full Memory · Off Course Over the Estate',opinion:'The navigation beacons were planted across the estate to pull my ship off course. The whole crash was a deliberate detour.',diary:'The estate beacons were a navigation trap. My ship was pulled off course on purpose.'}
     ];
@@ -3941,7 +3969,7 @@
     function hasDiscovery(id){return alienMemory.learned.some(entry=>entry.id===id)}
     function nextAmbientMemoryFragment(){
       return recoveredMemoryFragments.find(fragment=>
-        !['space-companions','blip-identity'].includes(fragment.id)&&!alienMemory.fragments.includes(fragment.id)
+        !['space-companions','blip-identity'].includes(fragment.id)&&!fragment.id.startsWith('deep-signal-')&&!alienMemory.fragments.includes(fragment.id)
       );
     }
     const permanentCompanionLearnings=[
@@ -4856,6 +4884,11 @@
         title.textContent=transmission.title;message.textContent=transmission.message;
         item.append(title,message);list.append(item);
       }
+      for(const fragment of recoveredMemoryFragments){
+        if(!fragment.id.startsWith('deep-signal-')||!alienMemory.fragments.includes(fragment.id))continue;
+        const item=document.createElement('li'),title=document.createElement('strong'),message=document.createElement('span');
+        title.textContent=fragment.label;message.textContent=fragment.opinion;item.append(title,message);list.append(item);
+      }
       if(!list.children.length){
         const empty=document.createElement('li');empty.textContent='Only static so far. Find the boombox or crashed console to boost the antenna.';
         list.append(empty);
@@ -4875,6 +4908,128 @@
     }catch(error){console.warn('UFO tuner state could not be read:',error)}
     let activeShipPart=null,tunerAudioContext=null,tunerNodes=null;
     const tunerTargetFrequency=94.7;
+    const deepSignals=[
+      {frequency:89.3,fragment:'deep-signal-1'},
+      {frequency:101.7,fragment:'deep-signal-2'},
+      {frequency:106.4,fragment:'deep-signal-3'}
+    ];
+    let gravityEffects=null;
+    function deepSignalsAvailable(){
+      const minute=((simulationMinutes%1440)+1440)%1440;
+      const evening=timeOfDayMode==='dusk'||timeOfDayMode==='night'||
+        timeOfDayMode==='auto'&&(minute>=1080||minute<270);
+      return unlockedRadioTransmissions.length===homeworldTransmissions.length&&
+        (evening||beaconSpots.every(spot=>foundBeacons.includes(spot.id)));
+    }
+    function currentDeepSignal(){
+      return deepSignalsAvailable()?deepSignals.find(signal=>Math.abs(ufoTunerState.frequency-signal.frequency)<.15):null;
+    }
+    function gravityCatPositions(){
+      const centers=[character.position,courtyardFootball?.group.position,targetAnchors.billboard.position].filter(Boolean);
+      for(const center of centers){
+        for(const [dx,dz] of [[2,2],[-2,2],[2,-2],[-2,-2],[4,0],[-4,0],[0,4],[0,-4]]){
+          const positions=[];
+          for(const side of [-.48,.48]){
+            const x=center.x+dx+side,z=center.z+dz;
+            const y=findWalkableGround(x,z,center.y+2,2,.55);
+            if(y===null||!isOpenGroundSpot(x,z,y)||
+              Math.hypot(x-character.position.x,z-character.position.z)<1||
+              courtyardFootball&&Math.hypot(x-courtyardFootball.group.position.x,z-courtyardFootball.group.position.z)<1){
+              positions.length=0;break;
+            }
+            positions.push(new THREE.Vector3(x,y,z));
+          }
+          if(positions.length===2&&Math.abs(positions[0].y-positions[1].y)<.2)return positions;
+        }
+      }
+      return null;
+    }
+    function createGravityEffects(){
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+      const context=canvas.getContext('2d');
+      if(!context){console.error('Gravity leak glow texture could not be created');showToast('GRAVITY LEAK EFFECTS UNAVAILABLE');return null}
+      const glow=new THREE.Group(),geometry=new THREE.SphereGeometry(.055,8,6);
+      const material=new THREE.MeshBasicMaterial({color:'#86ffff',toneMapped:false});
+      const gradient=context.createRadialGradient(32,32,1,32,32,32);
+      gradient.addColorStop(0,'rgba(255,255,255,1)');gradient.addColorStop(1,'rgba(255,255,255,0)');
+      context.fillStyle=gradient;context.fillRect(0,0,64,64);
+      const haloTexture=new THREE.CanvasTexture(canvas);haloTexture.colorSpace=THREE.SRGBColorSpace;
+      const haloMaterial=new THREE.SpriteMaterial({map:haloTexture,color:'#59faff',transparent:true,opacity:.65,
+        blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
+      for(const x of [-.11,.11]){
+        const bulb=new THREE.Mesh(geometry,material);bulb.position.set(x,characterHeight*.51,0);glow.add(bulb);
+        const halo=new THREE.Sprite(haloMaterial);halo.position.copy(bulb.position);halo.scale.set(.32,.32,1);glow.add(halo);
+      }
+      glow.visible=false;characterMotion.add(glow);
+      const count=72,positions=new Float32Array(count*3),seeds=[];
+      const dustGeometry=new THREE.BufferGeometry();
+      dustGeometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
+      dustGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+      const dust=new THREE.Points(dustGeometry,new THREE.PointsMaterial({color:'#a9ffff',size:.1,
+        transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending}));
+      dust.frustumCulled=false;dust.visible=false;world.add(dust);
+      for(let i=0;i<count;i++)seeds.push({x:(Math.random()-.5)*8,z:(Math.random()-.5)*8,phase:Math.random()*4});
+      return{glow,dust,positions,seeds};
+    }
+    function startGravityLeak(signal){
+      if(gravityLeak)return;
+      if(!navigationReady||!alienModelLoaded||companions.some(companion=>!companion.loaded)){
+        showToast('WAIT FOR BLIP AND BOTH CATS TO LOAD');return;
+      }
+      const positions=gravityCatPositions();
+      if(!positions){showToast('NO CLEAR SPACE FOR THE GRAVITY LEAK');return}
+      const fragment=recoveredMemoryFragments.find(entry=>entry.id===signal.fragment);
+      if(!fragment){console.error('Deep signal memory is missing:',signal.fragment);showToast('DEEP SIGNAL MEMORY UNAVAILABLE');return}
+      if(!gravityEffects)gravityEffects=createGravityEffects();
+      if(!gravityEffects)return;
+      const start=clock.elapsedTime;
+      gravityLeak={signal,fragment,start,end:start+30,hop:0};
+      gravityEffects.glow.visible=true;gravityEffects.dust.visible=true;
+      for(let i=0;i<companions.length;i++){
+        const companion=companions[i],position=positions[i];
+        setCompanionTarget(companion,null,'gravity-leak');
+        companion.shopRun=false;companion.escortUfo=false;companion.foodOfferingId=null;companion.isNapping=false;
+        companion.actor.position.copy(position);companion.cachedGroundY=position.y;
+        companion.actor.rotation.y=companion.name==='Binx'?.72:0;companion.hopOffset=0;
+        setCompanionBubble(companion,'?',start,30);
+      }
+      if(courtyardFootball)courtyardFootball.velocity.y=Math.max(courtyardFootball.velocity.y,1);
+      thoughtBubble.textContent='The gravity has gone funny... Binx and Chip are watching the sky.';
+      thoughtBubble.style.display='block';
+      log(`Deep signal ${signal.frequency.toFixed(1)} MHz — a gravity leak rippled across the estate.`);
+      showToast('DEEP SIGNAL LOCKED · GRAVITY LEAK');
+      closeSignalTuner();updateSignalUi();
+    }
+    function updateGravityLeak(time){
+      if(!gravityLeak)return;
+      if(time>=gravityLeak.end){
+        const {signal,fragment}=gravityLeak;gravityLeak=null;
+        gravityEffects.glow.visible=false;gravityEffects.dust.visible=false;
+        for(const companion of companions){
+          if(companion.mode!=='gravity-leak')continue;
+          companion.bubble.sprite.visible=false;companion.bubble.until=0;
+          setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+2;
+        }
+        changeNeed('wonder',12);changeNeed('calm',10);renderNeeds();saveNeeds();
+        recordMemoryFragment(fragment,{awardFamiliarity:false,source:'DEEP SIGNAL',
+          needEffects:{wonder:0,calm:0,joy:0}});
+        renderRadioArchive();
+        log(`Recovered transmission ${signal.frequency.toFixed(1)} MHz — ${fragment.diary}`);
+        thoughtBubble.textContent='The gravity is settling. That signal felt like a little piece of home.';
+        thoughtBubble.style.display='block';showToast('GRAVITY LEAK SETTLED · WONDER + CALM');
+        updateSignalUi();void postFileSave();return;
+      }
+      const elapsed=time-gravityLeak.start;
+      gravityLeak.hop=isSleeping||activeAlienGraffiti?0:Math.pow(Math.sin(Math.PI*elapsed/2.4),2)*.24;
+      const centers=[character.position,courtyardFootball?.group.position||targetAnchors.billboard.position];
+      for(let i=0;i<gravityEffects.seeds.length;i++){
+        const seed=gravityEffects.seeds[i],center=centers[i%2],index=i*3;
+        gravityEffects.positions[index]=center.x+seed.x+Math.sin(elapsed*.6+seed.phase)*.18;
+        gravityEffects.positions[index+1]=center.y+.15+(elapsed*.45+seed.phase)%4;
+        gravityEffects.positions[index+2]=center.z+seed.z;
+      }
+      gravityEffects.dust.geometry.attributes.position.needsUpdate=true;
+    }
     function saveUfoTunerState(){
       try{localStorage.setItem('underpassUfoTuner',JSON.stringify(ufoTunerState))}
       catch(error){console.warn('UFO tuner state could not be saved:',error)}
@@ -4888,14 +5043,22 @@
         const li=document.createElement('li');li.textContent=`RECOVERED · ${id.toUpperCase()}`;list.append(li);
       }
     }
+    let lastDeepSignalAvailability=null;
     function updateSignalUi(){
       const dial=document.querySelector('#frequencyDial'),readout=document.querySelector('#frequencyReadout');
       const status=document.querySelector('#signalStatus'),coordinates=document.querySelector('#signalCoordinates');
       const lockButton=document.querySelector('#signalLockButton');
       dial.value=String(ufoTunerState.frequency);readout.textContent=`${ufoTunerState.frequency.toFixed(1)} MHz`;
       const distance=Math.abs(ufoTunerState.frequency-tunerTargetFrequency);
-      lockButton.disabled=ufoTunerState.locked||distance>.35;
-      if(ufoTunerState.locked&&ufoTunerState.activePart){
+      const deepSignal=currentDeepSignal();lastDeepSignalAvailability=deepSignalsAvailable();
+      lockButton.disabled=Boolean(gravityLeak)||(!deepSignal&&(ufoTunerState.locked||distance>.35));
+      if(gravityLeak){
+        status.textContent='GRAVITY LEAK ACTIVE · SIGNAL STABILISING';
+        status.className='signal-status locked';coordinates.textContent='ANOMALY · IN PROGRESS';
+      }else if(deepSignal){
+        status.textContent='DEEP SIGNAL · UNIDENTIFIED PULSE';
+        status.className='signal-status locked';coordinates.textContent='ANOMALY · READY TO LOCK';
+      }else if(ufoTunerState.locked&&ufoTunerState.activePart){
         status.textContent='BEACON LOCKED · BURIED SHIP PART LOCATED';
         status.className='signal-status locked';
         coordinates.textContent=`COORDINATES · X ${ufoTunerState.activePart.x.toFixed(1)} / Z ${ufoTunerState.activePart.z.toFixed(1)}`;
@@ -4942,7 +5105,7 @@
       const transmission=homeworldTransmissions.find(entry=>!unlockedRadioTransmissions.includes(entry.id));
       if(!transmission)return;
       unlockedRadioTransmissions.push(transmission.id);
-      saveRadioTransmissions();renderRadioArchive();updateAntennaInteraction();updateTunerAudio();
+      saveRadioTransmissions();renderRadioArchive();updateAntennaInteraction();updateSignalUi();updateTunerAudio();
       increaseFamiliarity(3);changeNeed('wonder',8);renderNeeds();saveNeeds();
       const ordinal=unlockedRadioTransmissions.length;
       thoughtBubble.textContent=`[HOMEWORLD RADIO ${ordinal}/${homeworldTransmissions.length}] ${transmission.message}`;
@@ -4986,7 +5149,8 @@
     }
     function updateTunerAudio(){
       if(!tunerNodes||!tunerAudioContext)return;
-      const distance=Math.abs(ufoTunerState.frequency-tunerTargetFrequency);
+      const deepSignal=currentDeepSignal();
+      const distance=deepSignal?Math.abs(ufoTunerState.frequency-deepSignal.frequency):Math.abs(ufoTunerState.frequency-tunerTargetFrequency);
       const clarity=THREE.MathUtils.clamp(1-distance/1.8,0,1);
       const now=tunerAudioContext.currentTime;
       const antennaClarity=unlockedRadioTransmissions.length/homeworldTransmissions.length;
@@ -5069,6 +5233,9 @@
       if(Math.hypot(character.position.x-activeShipPart.x,character.position.z-activeShipPart.z)<1.15)collectShipPart();
     }
     function lockSignal(){
+      if(gravityLeak)return;
+      const deepSignal=currentDeepSignal();
+      if(deepSignal){startGravityLeak(deepSignal);return}
       if(ufoTunerState.locked)return;
       if(Math.abs(ufoTunerState.frequency-tunerTargetFrequency)>.35)return;
       spawnShipPart();
@@ -5627,7 +5794,11 @@
       }
       ball.groundY=floor;
       const floorHeight=floor+ball.radius;
-      ball.velocity.y-=9.8*dt;position.y+=ball.velocity.y*dt;
+      if(gravityLeak){
+        const hoverHeight=floorHeight+.55+Math.sin(time*1.1)*.12;
+        ball.velocity.y+=(4*(hoverHeight-position.y)-1.8*ball.velocity.y)*dt;
+      }else ball.velocity.y-=9.8*dt;
+      position.y+=ball.velocity.y*dt;
       if(position.y<=floorHeight){
         position.y=floorHeight;
         if(ball.velocity.y< -1.05)ball.velocity.y=-ball.velocity.y*.38;
@@ -5732,7 +5903,7 @@
       if(time>=coinNextSpawnAt&&coins.length<8){
         spawnCoin(time);coinNextSpawnAt=time+THREE.MathUtils.randFloat(18,30);
       }
-      if(time>=coinNextChipBatAt&&getCompanion('Chip')?.loaded&&coins.length<8){
+      if(!gravityLeak&&time>=coinNextChipBatAt&&getCompanion('Chip')?.loaded&&coins.length<8){
         const chip=getCompanion('Chip'),angle=Math.random()*Math.PI*2;
         const coin=spawnCoinAt(chip.actor.position.x+Math.cos(angle)*1.1,chip.actor.position.z+Math.sin(angle)*1.1);
         if(coin){
@@ -6834,7 +7005,7 @@
       }
       if(walkGrounded&&walkJumpRequested&&nextGroundY!==null){
         camera.position.y-=walkBobOffset;walkBobOffset=0;
-        walkVerticalVelocity=5.6;walkGrounded=false;
+        walkVerticalVelocity=gravityLeak?3.1:5.6;walkGrounded=false;
       }
       walkJumpRequested=false;
       if(walkGrounded&&nextGroundY!==null){
@@ -6845,7 +7016,7 @@
         camera.position.y=nextGroundY+walkEyeHeight+walkBobOffset;
       }else{
         walkBobOffset=THREE.MathUtils.damp(walkBobOffset,0,12,dt);
-        walkVerticalVelocity-=18*dt;
+        walkVerticalVelocity-=(gravityLeak?5.6:18)*dt;
         camera.position.y+=walkVerticalVelocity*dt;
         const airborneFeetY=camera.position.y-walkEyeHeight;
         const landingGroundY=findWalkableGround(camera.position.x,camera.position.z,airborneFeetY,2,.55);
@@ -8262,6 +8433,7 @@
         return;
       }
       applyTimeOfDay(time,dt);
+      updateGravityLeak(time);
       updateBusStop(time);
       updateSnowReaction(time);
       if(billboardScreenReady&&!billboardState.customImage){
@@ -8283,7 +8455,7 @@
           snowHeadBone.quaternion.multiply(snowHeadTilt);snowHeadApplied=true;
         }
         if(alienModel&&blipTargetHeight>0){
-          const normalized=normalizeCharacter(character,alienModel,blipTargetHeight,groundY);
+          const normalized=normalizeCharacter(character,alienModel,blipTargetHeight,groundY,gravityLeak?.hop||0);
           if(normalized){
             alienHeight=normalized.height;
             scaleVerification.blip=normalized;
@@ -8485,6 +8657,7 @@
           if(route[routeIndex].inspect){character.rotation.y=Math.PI/2;showToast('Taking a moment with the wall art.')}
         }else if(!followingDecision&&atWaypoint&&time>=waypointPause){routeIndex=(routeIndex+1)%route.length;atWaypoint=false}
       }
+      if(gravityLeak)character.position.y+=gravityLeak.hop;
       updateCrashSiteEffects(dt,time);
       try{updateShipPart(time)}catch(error){console.error('UFO Ship Part update failed:',error)}
       try{updateAlienBeacons(time)}catch(error){console.error('Alien Beacon update failed:',error)}
@@ -8493,6 +8666,9 @@
         hudInteractionElapsed=0;
         updateTuneButtonAvailability();
         updateAntennaInteraction();
+        if(document.querySelector('#signalTuner').classList.contains('open')&&lastDeepSignalAvailability!==deepSignalsAvailable()){
+          updateSignalUi();updateTunerAudio();
+        }
       }
       ensureCourtyardToys(time);
       updateAlienGraffiti(dt,time);

@@ -66,6 +66,13 @@ Blip finish a billboard tag, then return to the counter and mark it done for
 £2 and Can Control XP. Clearing the billboard resets the active commission's
 paint progress. A new commission is available one day after the last payout.
 
+After all three antenna boosts, hidden deep signals can be found on the broken
+ship's tuner at dusk or night, or at any time after finding all five beacons.
+Locking one gathers the cats at a clear nearby spot and starts a 30-second
+gravity leak. Each frequency has a recovered transmission; the memory is
+saved when the leak settles. The normal 94.7 MHz ship-part signal remains
+available.
+
 ## Stylized trees
 
 The scene places a cluster on the UFO grassland, sampling the terrain height
