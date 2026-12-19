@@ -1,23 +1,28 @@
-export function createScrapbook({THREE,renderer,camera,worldStore,postFileSave,showToast,getAlienName}){
+export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,getAlienName}){
   let photoModeActive=false,photoZoom=1,photoTilt=0,pendingPhotoCaptures=0;
   let scrapbookPhotos=[];
   try{
     const savedPhotos=JSON.parse(worldStore.getItem('underpassScrapbook')||'[]');
     if(Array.isArray(savedPhotos))scrapbookPhotos=savedPhotos.filter(photo=>photo&&typeof photo.dataUrl==='string').slice(-24);
   }catch(error){console.warn('Scrapbook could not be read:',error)}
-  function saveScrapbook(){
-    try{worldStore.setItem('underpassScrapbook',JSON.stringify(scrapbookPhotos))}
-    catch(error){console.warn('Scrapbook could not be saved:',error);showToast('Scrapbook storage is full.')}
+  function saveScrapbook(photos){
+    worldStore.setItem('underpassScrapbook',JSON.stringify(photos));
+    scrapbookPhotos=photos;
     void postFileSave();
   }
   async function downloadPhoto(photo){
-    const image=new Image();image.src=photo.dataUrl;
-    await image.decode();
-    const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
-    canvas.getContext('2d').drawImage(image,0,0);
-    const anchor=document.createElement('a');
-    anchor.href=canvas.toDataURL('image/png');anchor.download=`graffworld-polaroid-${photo.timestamp||Date.now()}.png`;
-    document.body.append(anchor);anchor.click();anchor.remove();
+    try{
+      let dataUrl=photo.dataUrl;
+      if(!dataUrl.startsWith('data:image/png;')){
+        const image=new Image();image.src=dataUrl;await image.decode();
+        const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+        const context=canvas.getContext('2d');if(!context)throw new Error('Could not create download canvas');
+        context.drawImage(image,0,0);dataUrl=canvas.toDataURL('image/png');
+      }
+      const anchor=document.createElement('a');
+      anchor.href=dataUrl;anchor.download=`graffworld-polaroid-${photo.timestamp||Date.now()}.png`;
+      document.body.append(anchor);anchor.click();anchor.remove();
+    }catch(error){console.error('Polaroid download failed:',error);showToast('POLAROID DOWNLOAD FAILED')}
   }
   function renderScrapbook(){
     const grid=document.querySelector('#scrapbookGrid');grid.replaceChildren();
@@ -26,10 +31,13 @@ export function createScrapbook({THREE,renderer,camera,worldStore,postFileSave,s
     }
     for(const photo of [...scrapbookPhotos].reverse()){
       const card=document.createElement('article'),image=document.createElement('img'),caption=document.createElement('p'),time=document.createElement('time'),button=document.createElement('button');
-      card.className='polaroid';image.src=photo.dataUrl;image.alt=photo.caption||'Graffworld Polaroid';
+      card.className='polaroid';image.src=photo.dataUrl;image.alt=[photo.caption||'Graffworld Polaroid',photo.time].filter(Boolean).join(' · ');
       caption.className='polaroid-caption';caption.textContent=photo.caption||'A little moment from the estate.';
       time.textContent=photo.time||'';button.type='button';button.textContent='SAVE PNG';
-      button.addEventListener('click',()=>downloadPhoto(photo));card.append(image,caption,time,button);grid.append(card);
+      button.addEventListener('click',()=>downloadPhoto(photo));
+      if(photo.cardComposited){card.classList.add('polaroid-composited');card.append(image,button)}
+      else card.append(image,caption,time,button);
+      grid.append(card);
     }
   }
   function openScrapbook(){
@@ -60,15 +68,37 @@ export function createScrapbook({THREE,renderer,camera,worldStore,postFileSave,s
     pendingPhotoCaptures++;
   }
   function capturePolaroid(){
-    const source=document.createElement('canvas'),context=source.getContext('2d');
-    source.width=1280;source.height=960;
-    context.fillStyle='#e9e2d1';context.fillRect(0,0,source.width,source.height);
-    context.drawImage(renderer.domElement,0,0,source.width,source.height);
-    context.fillStyle='#e9e2d1';context.fillRect(0,source.height-115,source.width,115);
+    const size=renderer.getSize(new THREE.Vector2()),pixelRatio=renderer.getPixelRatio(),target=renderer.getRenderTarget();
+    if(size.x<=0||size.y<=0)throw new Error('Renderer has no drawable size');
+    const photoWidth=1776,photoHeight=Math.max(1,Math.round(photoWidth*size.y/size.x));
+    const source=document.createElement('canvas');source.width=1920;source.height=photoHeight+372;
+    const context=source.getContext('2d');if(!context)throw new Error('Could not create Polaroid canvas');
+    context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
+    context.fillStyle='#eee9dc';context.fillRect(0,0,source.width,source.height);
+    const gl=renderer.getContext(),viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS),
+      maxBuffer=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+    const requestedWidth=1920,requestedHeight=Math.round(requestedWidth*size.y/size.x);
+    const limit=Math.min(1,viewport[0]/requestedWidth,viewport[1]/requestedHeight,
+      maxBuffer/requestedWidth,maxBuffer/requestedHeight);
+    if(limit<1)console.warn('Photo resolution reduced to fit this device.');
+    const width=Math.max(1,Math.floor(requestedWidth*limit)),height=Math.max(1,Math.floor(requestedHeight*limit));
+    try{
+      renderer.setRenderTarget(null);renderer.setSize(width/2,height/2,false);renderer.setPixelRatio(2);
+      if(gl.drawingBufferWidth!==width||gl.drawingBufferHeight!==height)throw new Error('High-resolution drawing buffer is unavailable');
+      renderer.render(scene,camera);
+      context.drawImage(renderer.domElement,72,72,photoWidth,photoHeight);
+    }finally{
+      renderer.setPixelRatio(pixelRatio);renderer.setSize(size.x,size.y,false);renderer.setRenderTarget(target);
+    }
     const now=new Date(),caption=`Blip, Binx & Chip · ${getAlienName()||'Blip'} at the estate`;
-    const dataUrl=source.toDataURL('image/jpeg',.82);
-    scrapbookPhotos.push({dataUrl,caption,time:now.toLocaleString(),timestamp:now.getTime()});
-    scrapbookPhotos=scrapbookPhotos.slice(-24);saveScrapbook();
+    const time=now.toLocaleString();
+    context.fillStyle='#252927';context.font='44px ui-monospace, monospace';
+    context.fillText(caption,78,photoHeight+171,1764);
+    context.fillStyle='#6f716d';context.font='32px ui-monospace, monospace';
+    context.fillText(time,78,photoHeight+241,1764);
+    const dataUrl=source.toDataURL('image/png');
+    if(!dataUrl.startsWith('data:image/png;'))throw new Error('PNG encoding failed');
+    saveScrapbook([...scrapbookPhotos,{dataUrl,caption,time,timestamp:now.getTime(),cardComposited:true}].slice(-24));
     showToast('POLAROID SAVED · SCRAPBOOK');
     renderScrapbook();
   }
@@ -103,10 +133,11 @@ export function createScrapbook({THREE,renderer,camera,worldStore,postFileSave,s
   }catch(error){console.error('Photo Mode initialization failed:',error)}
 
   function capturePending(){
-    if(pendingPhotoCaptures<=0)return;
+    if(pendingPhotoCaptures<=0)return false;
     pendingPhotoCaptures--;
     try{capturePolaroid()}
     catch(error){console.error('Polaroid could not be captured:',error);showToast('POLAROID CAPTURE FAILED')}
+    return true;
   }
   return {capturePending};
 }

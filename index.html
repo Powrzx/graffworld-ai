@@ -244,6 +244,7 @@
     .polaroid{padding:10px 10px 13px;background:#eee9dc;color:#252927;box-shadow:0 8px 22px #0008;transform:rotate(-.35deg)}
     .polaroid:nth-child(even){transform:rotate(.45deg)}
     .polaroid img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#162127}
+    .polaroid-composited img{aspect-ratio:auto}
     .polaroid-caption{margin:8px 2px 5px;font:9px ui-monospace,monospace;line-height:1.4}
     .polaroid time{display:block;color:#6f716d;font:7px ui-monospace,monospace}
     .polaroid button{margin-top:8px;width:100%;background:#252927;color:#f3efe2}
@@ -710,10 +711,13 @@
       let polaroids=[];
       try{
         const saved=JSON.parse(worldStore.getItem('underpassScrapbook')||'[]');
-        if(Array.isArray(saved))polaroids=await Promise.all(saved.map(async photo=>{
-          if(!photo||typeof photo.dataUrl!=='string')return photo;
-          return{...photo,dataUrl:await convertDataUrlToPng(photo.dataUrl)};
-        }));
+        if(Array.isArray(saved)){
+          polaroids=await Promise.all(saved.map(async photo=>{
+            if(!photo||typeof photo.dataUrl!=='string')return photo;
+            return{...photo,dataUrl:await convertDataUrlToPng(photo.dataUrl)};
+          }));
+          delete snapshot.underpassScrapbook;
+        }
       }catch(error){console.warn('Polaroids could not be prepared for file save:',error)}
       return{localStorage:snapshot,graffiti:{...graffitiImages},graffitiStudio:graffitiStudioState,polaroids};
     }
@@ -841,7 +845,7 @@
     renderer.domElement.style.imageRendering='pixelated';
     renderer.domElement.tabIndex=0;
     root.appendChild(renderer.domElement);
-    const scrapbook=createScrapbook({THREE,renderer,camera,worldStore,postFileSave,showToast,
+    const scrapbook=createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,
       getAlienName:()=>alienIdentity?.displayName});
 
     let visualPreference=50;
@@ -8986,7 +8990,7 @@
     let animationFrameId=null,tabHidden=false,hudInteractionElapsed=0;
     function renderFrame(){
       renderer.setRenderTarget(lowTarget);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(postScene,postCamera);
-      scrapbook.capturePending();
+      if(scrapbook.capturePending())renderer.render(postScene,postCamera);
     }
     function animate(){
       animationFrameId=null;

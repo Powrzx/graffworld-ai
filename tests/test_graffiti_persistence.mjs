@@ -82,3 +82,17 @@ test('server restores and saves guestbook, settings, graffiti and skill from mem
   assert.equal(sent.localStorage.underpassBatterySaver,'true');
   assert.equal(Object.keys(sent.localStorage).some(key=>key.startsWith('underpassGraffiti')),false);
 });
+
+test('scrapbook is saved once and restored from the polaroid list',async()=>{
+  const photos=[{dataUrl:'data:image/png;base64,abc',caption:'Estate',cardComposited:true}];
+  const {api,requests}=harness('localhost',{localStorage:{underpassNeeds:'{}'},polaroids:photos});
+  await api.initializeFileSave();
+  assert.deepEqual(JSON.parse(api.worldStore.getItem('underpassScrapbook')),photos);
+  await api.postFileSave();
+  const sent=JSON.parse(requests.find(request=>request.url.endsWith('save')).body);
+  assert.deepEqual(sent.polaroids,photos);
+  assert.equal(sent.localStorage.underpassScrapbook,undefined);
+  const restored=harness('localhost',sent);
+  await restored.api.initializeFileSave();
+  assert.deepEqual(JSON.parse(restored.api.worldStore.getItem('underpassScrapbook')),photos);
+});

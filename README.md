@@ -86,6 +86,12 @@ hold Spray / Use while aiming at a nearby paintable surface; with the can off,
 the button uses a nearby counter or boombox. The controls hide in photo mode,
 dialogs and mobile drawers.
 
+Press **P** to enter Photo Mode and use the shutter to save a high-resolution
+PNG card to the Scrapbook. **SAVE PNG** downloads the card, including its
+caption and date. Capture resolution may be reduced by the device's graphics
+limits; the capture renders the scene without the gameplay post-processing
+filter. Scrapbook persistence follows the file-save rules above.
+
 In Walk Around, face a ladder and move forward near its base or top to climb.
 Keep moving forward to climb in the entered direction, move backward to
 reverse, or press Jump to drop off. The billboard gantry provides a guarded
