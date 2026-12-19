@@ -48,13 +48,17 @@ test('alien graffiti uploads only when new strokes are drawn',()=>{
     let uploads=0,draws=0;
     const texture={set needsUpdate(value){if(value)uploads++}};
     const paint={save(){},translate(){},scale(){},restore(){}};
-    const graffitiSurfaces={east:{context:paint,texture}};
+    const mask={...paint};
+    const graffitiSurfaces={east:{context:paint,texture,glowContext:mask,glowCanvas:{width:512,height:128},glowTexture:{}}};
+    const graffitiWidth=2048,graffitiHeight=512,blipSpraySupply={level:100,tier:'starter'};
+    function consumeSprayStroke(supply){supply.level-=.5;return true}
+    function saveShopState(){} function renderGraffShopSupply(){}
     const activeAlienGraffiti={side:'east',elapsed:0,duration:2,nextStroke:0,
       strokes:[{tip:{x:400,y:200}},{tip:{x:600,y:300}}],
       center:{x:0,y:0},width:1024,height:512,arm:{quaternion:new THREE.Quaternion()},armBase:new THREE.Quaternion()};
     const alienSprayCanGroup={position:new THREE.Vector3()},characterMotion={rotation:{}};
     const mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
-    function drawBlipStroke(){draws++}
+    function drawBlipStroke(ctx){if(ctx===paint)draws++}
     ${section('    const alienSprayArmRotation=', '    const thoughtBubble=')}
     globalThis.step=dt=>{updateAlienGraffiti(dt,0);return {uploads,draws,arm:activeAlienGraffiti.arm.quaternion.toArray()}};
   `,context);
@@ -123,6 +127,7 @@ test('pocket change avoids redundant writes but initializes rebuilt menu items',
     const labels={'#pocketChange':label(),'#shopMenuChange':label(),'#chippyMenuChange':label()};
     let shop=[button('snack')],chippy=[];
     const bossmanMenuItems=[{id:'snack',price:30}],chippyMenuItems=[];
+    function renderGraffShopSupply(){}
     const document={querySelector:s=>labels[s],querySelectorAll:s=>s.startsWith('#shopItems')?shop:chippy};
     ${section('    function formatPence(', '    let shopZoomUntil=')}
     globalThis.render=()=>{renderPocketChange();return writes};

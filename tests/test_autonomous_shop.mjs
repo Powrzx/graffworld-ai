@@ -15,7 +15,7 @@ function createWorld(){
   runInNewContext(`
     ${section('    const chippyMenuItems=[','    let pocketChangePence=')}
     let pocketChangePence=0,shopPurchaseHistory=[],shopZoomUntil=0,shopCounterReady=true,
-      chippyVan={open:true},foodComaPending=false,isSleeping=false,foodComaSleepUntil=0,foodComaWaitUntil=0;
+      chippyVan={open:true},foodComaPending=false,isSleeping=false,foodComaSleepUntil=0,foodComaWaitUntil=0,worldSync=null;
     const needs={fullness:10,energy:80,wonder:80,joy:80,calm:80};
     const snackBuffs={freezeUntil:0,zoomUntil:0,spicyUntil:0},clock={elapsedTime:10};
     const chip={shopRun:false,mode:'wander'},thoughtBubble={style:{}};

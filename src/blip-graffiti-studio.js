@@ -46,7 +46,7 @@ function translated(commands, x, y, scale = 1) {
  * Topic takes precedence over learned motifs. learnedMotif is the canonical
  * motif actually used (alien is the fallback).
  */
-export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], random = Math.random } = {}) {
+export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], clean = false, random = Math.random } = {}) {
   const tier = tierFor(level);
   const rand = () => {
     const n = Number(random());
@@ -95,7 +95,7 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], ran
     [op, ...values.map(value => value + (rand() - 0.5) * 9)]);
 
   // Mist is laid down as small independent droplets, never one opaque layer.
-  const sprayCount = [18, 38, 70][tier];
+  const sprayCount = Math.round([18, 38, 70][tier] * (clean ? .5 : 1));
   for (let i = 0; i < sprayCount; i++) {
     dot('spray', 75 + rand() * 685, 78 + rand() * 270, 1 + rand() * (tier + 2), tier ? palette[i % 3] : ink);
   }

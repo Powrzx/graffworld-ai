@@ -28,6 +28,7 @@ function createWorld(){
     }
     const THREE={Vector3,MathUtils:{randFloat:(min,max)=>(min+max)/2,clamp:(value,min,max)=>Math.max(min,Math.min(max,value))}};
     const novelty={score:()=>1};
+    const blipSpraySupply={level:100};
     const character={position:new Vector3(1,0,1)};
     const chip={name:'Chip',loaded:true,mode:'wander',target:null,initialActivityChosen:true,
       pauseUntil:0,actor:{position:new Vector3(2,0,2),rotation:{y:0}}};
@@ -90,6 +91,7 @@ function createWorld(){
           case 'offering':offeringQueue.push(value);break;
           case 'nextAlienDecisionAt':nextAlienDecisionAt=value;break;
           case 'busStop':busStop=value;break;
+          case 'paintLevel':blipSpraySupply.level=value;break;
         }
       }
     };
@@ -112,6 +114,13 @@ test('open van schedules routed visits without moving either character',()=>{
   assert.equal(w.character.position.x,1);
   assert.equal(w.chip.actor.position.x,2);
   assert.equal(w.calls.menu,0);
+});
+
+test('empty paint defers Blip’s chippy visit without blocking Chip',()=>{
+  const w=createWorld();
+  w.set('paintLevel',0);w.update(10);
+  assert.equal(w.van.blipAssigned,false);
+  assert.equal(w.chip.mode,'chippy-approach');
 });
 
 test('visitors wait until the shutter is fully open',()=>{

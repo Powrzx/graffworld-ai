@@ -1,16 +1,19 @@
+import { validCurrencyState } from './pocket-change.js';
+
 const url='https://wuwttkylumdnzghejnps.supabase.co';
 const key='sb_publishable_TmBdedkb_5UA-7Nz4kgc6Q_mMN7waHC';
 const channelName='last-stop-somewhere';
 const chunkSize=64000,maxImageLength=4000000;
-const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds','underpassAlienMemory']);
-const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox']);
+const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds','underpassAlienMemory','underpassShopState']);
+const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox',
+  'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox']);
 
 export function isOnlineWorld(location,fileSaveSupported=false){
   return /^https?:$/.test(location.protocol)&&!fileSaveSupported&&
     !/^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(location.hostname);
 }
 
-export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,
+export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,onShopAction=()=>({ok:false,message:'Shop unavailable'}),
   now=()=>Date.now(),makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
   const id=makeId();
@@ -19,7 +22,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   let wallQueue=Promise.resolve();
   let activityQueue=Promise.resolve();
   let state={walls:{},values:{}};
-  const pending=[],transfers=new Map();
+  const pending=[],transfers=new Map(),shopRequests=new Map(),shopResults=new Map();
   function report(error){
     console.error('Live world sync:',error);
     onError(error);
@@ -79,6 +82,12 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(name==='underpassNeeds')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
         Object.values(parsed).every(Number.isFinite);
       if(name==='underpassAlienMemory')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed);
+      if(name==='underpassShopState')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
+        Number.isSafeInteger(parsed.pence)&&parsed.pence>=0&&Array.isArray(parsed.purchases)&&parsed.purchases.length<=20&&
+        parsed.purchases.every(item=>item&&typeof item.id==='string'&&item.id.length<=100&&Number.isFinite(item.at))&&
+        (parsed.paintLevel===undefined||Number.isFinite(parsed.paintLevel)&&parsed.paintLevel>=0&&parsed.paintLevel<=100)&&
+        (parsed.canTier===undefined||['starter','budget','pro','cosmic'].includes(parsed.canTier))&&
+        (parsed.currency===undefined||validCurrencyState(parsed.currency));
     }catch(error){return false}
     return false;
   }
@@ -136,8 +145,29 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       const value=mergeGuestbook(incoming);
       applyValue('underpassGuestbook',value,true);
       publish('value',{sender:id,name:'underpassGuestbook',value});
+    }else if(event==='shop-action'){
+      if(!isHost()||typeof payload.request!=='string'||payload.request.length>128||
+        !payload.action||typeof payload.action!=='object')return;
+      const requestKey=`${payload.sender}:${payload.request}`;
+      let result=shopResults.get(requestKey);
+      if(!result){
+        try{result=onShopAction(payload.action)}
+        catch(error){report(error);result={ok:false,message:'Shop transaction failed'}}
+        if(!result||typeof result.ok!=='boolean')result={ok:false,message:'Shop transaction failed'};
+        shopResults.set(requestKey,result);
+        if(shopResults.size>256)shopResults.delete(shopResults.keys().next().value);
+      }
+      publish('shop-result',{sender:id,target:payload.sender,request:payload.request,result});
+    }else if(event==='shop-result'){
+      if(payload.sender!==hostId)return;
+      const request=shopRequests.get(payload.request);
+      if(!request||!payload.result||typeof payload.result.ok!=='boolean')return;
+      clearTimer(request.timer);shopRequests.delete(payload.request);request.resolve(payload.result);
     }else if(event==='value'){
       if(!isHost()&&payload.sender!==hostId)return;
+      if(isHost()&&payload.sender!==id&&payload.name==='underpassShopState'){
+        report(new Error('Only the host can update shared shop state'));return;
+      }
       if(!allowedValues.has(payload.name)||!validValue(payload.name,payload.value)){
         report(new Error('Invalid shared value'));return;
       }
@@ -194,7 +224,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   async function start(){
     client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:true}}});
-    for(const event of ['value','guestbook-add','wall','pose','sync-request']){
+    for(const event of ['value','guestbook-add','wall','pose','sync-request','shop-action','shop-result']){
       channel.on('broadcast',{event},({payload})=>receive(event,payload));
     }
     channel.on('presence',{event:'sync'},elect);
@@ -257,7 +287,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   }
   function setValue(name,value){
     if(!connected||!allowedValues.has(name))return;
-    if((name==='underpassNeeds'||name==='underpassAlienMemory')&&!isHost())return;
+    if((name==='underpassNeeds'||name==='underpassAlienMemory'||name==='underpassShopState')&&!isHost())return;
     if(!validValue(name,value)){report(new Error(`Invalid shared value: ${name}`));return}
     if(name==='underpassGuestbook'&&isGuest()){
       const entries=JSON.parse(value);
@@ -277,6 +307,19 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     queueWall(side,image);
   }
   function sendPose(pose){if(isHost())publish('pose',{sender:id,pose})}
+  function requestShopAction(action,request=makeId()){
+    if(!isGuest())return Promise.reject(new Error('Shared shop host is unavailable'));
+    if(typeof request!=='string'||!request||request.length>128||shopRequests.has(request)){
+      return Promise.reject(new Error('Invalid shared shop request'));
+    }
+    return new Promise((resolve,reject)=>{
+      const timer=setTimer(()=>{shopRequests.delete(request);reject(new Error('Shared shop request timed out'))},10000);
+      shopRequests.set(request,{resolve,reject,timer});
+      void send('shop-action',{sender:id,target:hostId,request,action}).catch(error=>{
+        clearTimer(timer);shopRequests.delete(request);reject(error);
+      });
+    });
+  }
   function setActive(next){
     if(active===next)return activityQueue;
     active=next;
@@ -298,5 +341,5 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     }).catch(report);
     return activityQueue;
   }
-  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,createEntryId:makeId};
+  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,createEntryId:makeId};
 }

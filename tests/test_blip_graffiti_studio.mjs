@@ -65,6 +65,13 @@ test('seeded pieces are deterministic, serializable, and contain drawable increm
   assert.deepEqual(ctx.calls, replay.calls);
 });
 
+test('clean can setting reduces overspray while retaining the main piece', () => {
+  const normal=generateAlienPiece({level:'Bomber',random:randomSeed(9)});
+  const clean=generateAlienPiece({level:'Bomber',clean:true,random:randomSeed(9)});
+  assert.ok(clean.strokes.filter(stroke=>stroke.role==='spray').length<normal.strokes.filter(stroke=>stroke.role==='spray').length);
+  assert.equal(clean.strokes.filter(stroke=>stroke.role==='letter-fill').length,4);
+});
+
 test('Toy, Bomber and King have progressively richer, distinct marks', () => {
   const pieces = ['Toy', 'Bomber', 'King'].map(level =>
     generateAlienPiece({ level, random: randomSeed(9) }));

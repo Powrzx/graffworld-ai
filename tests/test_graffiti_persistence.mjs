@@ -12,6 +12,7 @@ function harness(hostname,loadData){
   const context={hostname,loadData,requests:[]};
   runInNewContext(`
     const graffitiSides=['east','west','billboard','skate','halfpipe','funbox'];
+    const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>\`glow-\${side}\`)];
     const graffitiImages={};
     const graffitiStudioState={xp:0,motifs:[],lastWall:null,placements:{east:[],west:[]}};
     const isLegacyGraffitiKey=key=>key==='underpassGraffitiSkill'||key.startsWith('underpassGraffiti:');
@@ -60,14 +61,18 @@ test('GitHub Pages skips file API and does not read old browser graffiti',async(
 
 test('server restores and saves guestbook, settings, graffiti and skill from memory',async()=>{
   const data={localStorage:{underpassGraffitiSkill:'{"xp":5}', 'underpassGraffiti:skate':'data:image/png;base64,old',
-    underpassGuestbook:'[{"name":"Visitor","message":"Hello"}]',underpassBatterySaver:'true'},
-    graffiti:{east:'data:image/png;base64,east',west:'data:image/png;base64,west'}};
+    underpassGuestbook:'[{"name":"Visitor","message":"Hello"}]',underpassBatterySaver:'true',
+    underpassShopState:'{"pence":75,"purchases":[],"paintLevel":32,"canTier":"pro"}'},
+    graffiti:{east:'data:image/png;base64,east',west:'data:image/png;base64,west',
+      'glow-east':'data:image/png;base64,glow'}};
   const {api,requests}=harness('localhost',data);
   await api.initializeFileSave();
   assert.equal(api.graffitiStudioState.xp,5);
   assert.equal(api.graffitiImages.skate,'data:image/png;base64,old');
+  assert.equal(api.graffitiImages['glow-east'],'data:image/png;base64,glow');
   assert.equal(api.worldStore.getItem('underpassGuestbook'),data.localStorage.underpassGuestbook);
   assert.equal(api.worldStore.getItem('underpassBatterySaver'),'true');
+  assert.equal(api.worldStore.getItem('underpassShopState'),data.localStorage.underpassShopState);
   api.graffitiImages.funbox='data:image/png;base64,funbox';
   api.graffitiStudioState.motifs.push('cat');
   await api.postFileSave();
@@ -77,6 +82,7 @@ test('server restores and saves guestbook, settings, graffiti and skill from mem
   assert.deepEqual(sent.graffitiStudio.motifs,['cat']);
   assert.equal(sent.localStorage.underpassGuestbook,data.localStorage.underpassGuestbook);
   assert.equal(sent.localStorage.underpassBatterySaver,'true');
+  assert.equal(sent.localStorage.underpassShopState,data.localStorage.underpassShopState);
   assert.equal(Object.keys(sent.localStorage).some(key=>key.startsWith('underpassGraffiti')),false);
 });
 

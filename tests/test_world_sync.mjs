@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
-const source=readFileSync(new URL('../src/world-sync.js',import.meta.url));
-const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
+const currencySource=readFileSync(new URL('../src/pocket-change.js',import.meta.url));
+const currencyUrl=`data:text/javascript;base64,${currencySource.toString('base64')}`;
+const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8')
+  .replace("'./pocket-change.js'",`'${currencyUrl}'`);
+const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const actorSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
 const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
@@ -61,13 +64,13 @@ function fakeRoom(initial={walls:{},values:{}}){
   return{createClient,channels,messages,writes,disconnect,setTimer,clearTimer,runSaves};
 }
 
-function peer(room,id,joinedAt){
+function peer(room,id,joinedAt,onShopAction){
   const values=[],walls=[],poses=[],statuses=[],errors=[];let sequence=0;
   const sync=createWorldSync({createClient:room.createClient,now:()=>typeof joinedAt==='function'?joinedAt():joinedAt,
     makeId:()=>`${id}-${++sequence}`,
     setTimer:room.setTimer,clearTimer:room.clearTimer,
     onValue:(...args)=>values.push(args),onWall:(...args)=>walls.push(args),onPose:pose=>poses.push(pose),
-    onStatus:status=>statuses.push(status),onError:error=>errors.push(error)});
+    onStatus:status=>statuses.push(status),onError:error=>errors.push(error),onShopAction});
   return{sync,values,walls,poses,statuses,errors};
 }
 const settle=async()=>{for(let i=0;i<100;i++)await Promise.resolve()};
@@ -119,6 +122,77 @@ test('a late joiner receives the host’s unsaved wall and values',async()=>{
   await guest.sync.start();guest.sync.activate();await settle();
   assert.deepEqual(guest.walls,[['west',image]]);
   assert.deepEqual(guest.values,[['underpassBoomboxTrack','mute']]);
+});
+
+test('host serializes guest spray purchases and synchronizes money, paint and glow',async()=>{
+  const room=fakeRoom();let cash=450,level=0,tier='starter',host;
+  host=peer(room,'host',100,action=>{
+    if(action.type!=='spray'||action.id!=='cosmic'||cash<450)return{ok:false,message:'Insufficient change'};
+    cash-=450;level=100;tier='cosmic';
+    host.sync.setValue('underpassShopState',JSON.stringify({pence:cash,purchases:[],paintLevel:level,canTier:tier}));
+    return{ok:true,message:'Bought Cosmic Glow'};
+  });
+
+  const first=peer(room,'first',200),second=peer(room,'second',300);
+  for(const client of [host,first,second]){await client.sync.start();client.sync.activate()}
+  const results=await Promise.all([
+    first.sync.requestShopAction({type:'spray',id:'cosmic'}),
+    second.sync.requestShopAction({type:'spray',id:'cosmic'})
+  ]);
+  assert.deepEqual(results.map(result=>result.ok),[true,false]);
+  assert.equal(cash,0);
+  first.sync.setValue('underpassShopState',JSON.stringify({pence:999,purchases:[],paintLevel:100,canTier:'pro'}));
+  host.sync.setWall('glow-east','data:image/webp;base64,glow');
+  await settle();
+  for(const guest of [first,second]){
+    const state=JSON.parse(guest.values.filter(([name])=>name==='underpassShopState').at(-1)[1]);
+    assert.deepEqual(state,{pence:0,purchases:[],paintLevel:100,canTier:'cosmic'});
+    assert.deepEqual(guest.walls.at(-1),['glow-east','data:image/webp;base64,glow']);
+  }
+  room.runSaves();await settle();
+  assert.equal(JSON.parse(room.writes.at(-1).values.underpassShopState).pence,0);
+  assert.equal(room.writes.at(-1).walls['glow-east'],'data:image/webp;base64,glow');
+});
+
+test('shared pickups serialize competing collection, survive late joins, and transfer to the new host',async()=>{
+  const room=fakeRoom(),item={id:'coin-1',anchor:'flats',value:200,x:1,y:.08,z:2};
+  let state={pence:0,purchases:[],currency:{version:1,nextSpawnAt:50000,recent:[],items:[item]}};
+  let host,first,second;
+  const collect=owner=>action=>{
+    if(action.type!=='coin')return{ok:false,message:'Unknown'};
+    if(owner!==host)state=JSON.parse(owner.values.filter(([name])=>name==='underpassShopState').at(-1)[1]);
+    const pickup=state.currency.items.find(entry=>entry.id===action.id);
+    if(!pickup)return{ok:false,message:'Already collected'};
+    state={...state,pence:state.pence+pickup.value,currency:{...state.currency,
+      recent:[...state.currency.recent,pickup.anchor].slice(-3),
+      items:state.currency.items.filter(entry=>entry.id!==pickup.id)}};
+    owner.sync.setValue('underpassShopState',JSON.stringify(state));
+    return{ok:true,message:'Collected'};
+  };
+  host=peer(room,'host',100,action=>collect(host)(action));
+  first=peer(room,'first',200,action=>collect(first)(action));
+  second=peer(room,'second',300,action=>collect(second)(action));
+  for(const client of [host,first,second]){await client.sync.start();client.sync.activate()}
+  host.sync.setValue('underpassShopState',JSON.stringify(state));
+  const results=await Promise.all([
+    first.sync.requestShopAction({type:'coin',id:item.id},'first-request'),
+    second.sync.requestShopAction({type:'coin',id:item.id},'second-request')
+  ]);
+  assert.deepEqual(results.map(result=>result.ok),[true,false]);
+  assert.equal((await first.sync.requestShopAction({type:'coin',id:item.id},'first-request')).ok,true);
+  assert.equal(state.pence,200);assert.equal(state.currency.items.length,0);
+  state={...state,currency:{...state.currency,items:[{...item,id:'note',anchor:'shop',value:500}]}};
+  host.sync.setValue('underpassShopState',JSON.stringify(state));
+  const late=peer(room,'late',400);
+  await late.sync.start();late.sync.activate();await settle();
+  assert.equal(JSON.parse(late.values.filter(([name])=>name==='underpassShopState').at(-1)[1]).currency.items[0].id,'note');
+  room.disconnect([...room.channels][0]);await settle();
+  assert.equal(first.sync.isHost(),true);
+  assert.equal((await second.sync.requestShopAction({type:'coin',id:'note'})).ok,true);
+  assert.equal(state.pence,700);assert.equal(state.currency.items.length,0);
+  room.runSaves();await settle();
+  assert.equal(JSON.parse(room.writes.at(-1).values.underpassShopState).pence,700);
+  assert.deepEqual(first.errors,[]);assert.deepEqual(second.errors,[]);
 });
 
 test('host merges simultaneous guestbook posts and orders competing wall snapshots',async()=>{

@@ -176,16 +176,25 @@ periodically; use tags such as `skate`, `food`, `pigeons`, `shade`, `taggable`,
 `signal`, or `highGround` to influence behavior.
 
 Bossman's counter is on the textured shopfront: click the shop in orbit mode,
-or click while standing near its entrance in Walk Around. Opening the counter
-offers a billboard commission based on the latest successful Earth research
-(or an estate theme). Paint eight distinct areas of the billboard, or let
-Blip finish a billboard tag, then return to the counter and mark it done for
-£2 and Can Control XP. Clearing the billboard resets the active commission's
-paint progress. A new commission is available one day after the last payout.
+or click while standing near its entrance in Walk Around. The counter sells
+snacks and drinks.
 Both billboard faces show the same poster and graffiti, oriented to read
 normally from either side. Spray-painting either face updates both.
 Blip buys affordable snacks autonomously without opening the player's shop
 menus; he waits until he has enough Pocket Change before making a hunger run.
+
+At Graff Shop, click near the storefront in Walk Around (or use SPRAY / USE
+on mobile) to buy Blip a Budget Matte can for £2.50, Pro Bomber for £3.50, or
+Cosmic Glow for £4.50. Blip starts with a full can, uses paint as he works,
+and patrols the neighbourhood for nearby coins or the best affordable refill
+when empty. Pro cans produce
+faster, cleaner work; Cosmic accents glow after dark. The player's manual
+spray tool is unlimited. Paint and Pocket Change are saved with the world and
+shared with connected players.
+
+Up to five Pocket Change pickups appear across the map, roughly 50–80 seconds
+apart. Most are small coins; £2 coins and fluttering £5 notes are rare. Active
+pickups and recent hiding spots are saved and shared along with the balance.
 
 The late-night chippy along the back wall near the DIY skate area opens from
 5:30pm until 4am on the automatic clock, or throughout the Dusk and Retro

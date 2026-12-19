@@ -268,6 +268,16 @@ export function interpolateWorldActor(actor,pose,dt){
   return true;
 }
 
+export function findNearbyPaintCoin(coins,position,isBlocked,radius=22){
+  let nearest=null,best=radius*radius;
+  for(const coin of coins){
+    const point=coin.group.position;
+    const distance=(point.x-position.x)**2+(point.y-position.y)**2+(point.z-position.z)**2;
+    if(distance<=best&&!isBlocked(point)){nearest=coin;best=distance}
+  }
+  return nearest;
+}
+
 export function createNoveltyEngine(){
   const memories=new Map();
   const vibes=[

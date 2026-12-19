@@ -138,14 +138,11 @@
     .guestbook-form{display:grid;gap:6px;margin-top:8px}
     .guestbook-form input{width:100%;min-width:0;padding:7px;font-size:8px}
     .guestbook-list{max-height:90px;overflow:auto;margin:6px 0 0;padding-left:16px;font-size:8px;line-height:1.6;overflow-wrap:anywhere}
-    .shop-menu{position:fixed;z-index:9;top:50%;left:50%;display:none;width:min(390px,calc(100vw - 28px));transform:translate(-50%,-50%);padding:15px;border:2px solid #e4bf79;background:#151b20f7}
+    .shop-menu{position:fixed;z-index:9;top:50%;left:50%;display:none;width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow-y:auto;transform:translate(-50%,-50%);padding:15px;border:2px solid #e4bf79;background:#151b20f7}
     .shop-menu.open{display:block}
     .shop-menu .panel-head{margin-bottom:12px}
     .shop-menu-title{color:#ffe08a;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
     .shop-menu-subtitle{margin:0 0 11px;color:#bbbdb5;font-size:9px;line-height:1.5}
-    .shop-commission{margin:0 0 11px;padding:9px;border:1px solid #e4bf7966;color:#e9dfc9;font:10px/1.5 ui-monospace,monospace}
-    .shop-commission strong{display:block;color:#ffe08a}
-    .shop-commission button{margin-top:7px}
     .shop-items{display:grid;gap:7px}
     .shop-item{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;width:100%;padding:9px;text-align:left;background:#20272c}
     .shop-item-name{display:block;color:#f3efe2;font-size:10px}
@@ -597,9 +594,14 @@
   <section class="shop-menu panel" id="shopMenu" role="dialog" aria-modal="true" aria-labelledby="shopMenuTitle" aria-hidden="true">
     <div class="panel-head"><span class="shop-menu-title" id="shopMenuTitle">Bossman's 24/7 Counter</span><button id="shopMenuClose" type="button" aria-label="Close shop menu">CLOSE</button></div>
     <p class="shop-menu-subtitle">Pick a proper bit of Earth food or fizz. Your pocket change is saved between visits.</p>
-    <div class="shop-commission" id="shopCommission" aria-live="polite"></div>
     <div class="shop-items" id="shopItems"></div>
     <div class="shop-menu-footer"><span id="shopMenuChange">POCKET CHANGE · 0p</span><button id="shopMenuDone" type="button">DONE</button></div>
+  </section>
+  <section class="shop-menu panel" id="graffShopMenu" role="dialog" aria-modal="true" aria-labelledby="graffShopMenuTitle" aria-hidden="true">
+    <div class="panel-head"><span class="shop-menu-title" id="graffShopMenuTitle">Graff Shop</span><button id="graffShopMenuClose" type="button" aria-label="Close Graff Shop">CLOSE</button></div>
+    <p class="shop-menu-subtitle" id="graffShopSupply" aria-live="polite"></p>
+    <div class="shop-items" id="graffShopItems"></div>
+    <div class="shop-menu-footer"><span id="graffShopChange">POCKET CHANGE · 0p</span><button id="graffShopMenuDone" type="button">DONE</button></div>
   </section>
   <section class="shop-menu panel" id="chippyMenu" role="dialog" aria-modal="true" aria-labelledby="chippyMenuTitle" aria-hidden="true">
     <div class="panel-head"><span class="shop-menu-title" id="chippyMenuTitle">Late-Night Chippy</span><button id="chippyMenuClose" type="button" aria-label="Close chippy menu">CLOSE</button></div>
@@ -670,7 +672,11 @@
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti } from './src/blip-graffiti-studio.js';
-    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,registerWorldDressingInteractions } from './src/characters-ai.js';
+    import { sprayCanItems,readSpraySupply,buySprayCan,bestAffordableSprayCan,consumeSprayStroke } from './src/spray-supply.js';
+    import { MAX_CURRENCY_PICKUPS,rollCurrency,currencyIntervalMs,formatCurrencyPickup,
+      emptyCurrencyState,validCurrencyState,currencyAnchors,chooseCurrencySpawn } from './src/pocket-change.js';
+    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,
+      registerWorldDressingInteractions,findNearbyPaintCoin } from './src/characters-ai.js';
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
@@ -682,6 +688,7 @@
     import { createWorldSync,isOnlineWorld } from './src/world-sync.js';
 
     let worldSync=null,syncReady=false,liveSyncConnected=false,latestSyncPose=null,applySyncValue=()=>{},applySyncWall=()=>{};
+    let applySyncShopAction=()=>({ok:false,message:'Shop is not ready'});
     let sharedWorld=null,worldLinkError=null;
     const worldHash=new URLSearchParams(location.hash.slice(1)).getAll('world');
     if(worldHash.length){
@@ -692,6 +699,7 @@
     }
     const worldStore=sharedWorld?temporaryWorldStorage(sharedWorld):createWorldStore();
     const graffitiSides=['east','west','billboard','skate','halfpipe','funbox'];
+    const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>`glow-${side}`)];
     const graffitiImages={};
     const graffitiStudioState={xp:sharedWorld?.x||0,sessions:0,motifs:[],lastWall:null,placements:{east:[],west:[]}};
     const isLegacyGraffitiKey=key=>key==='underpassGraffitiSkill'||key.startsWith('underpassGraffiti:');
@@ -851,7 +859,7 @@
             if(typeof value==='string'&&!isLegacyGraffitiKey(key)&&key!=='underpassGeminiKey')worldStore.setItem(key,value);
           }
           const savedArt=data.graffiti&&typeof data.graffiti==='object'?data.graffiti:{};
-          for(const side of graffitiSides){
+          for(const side of graffitiImageSides){
             const image=savedArt[side]||snapshot[`underpassGraffiti:${side}`];
             if(typeof image==='string'&&image.startsWith('data:image/'))graffitiImages[side]=image;
           }
@@ -910,6 +918,7 @@
             status.textContent=!state.connected?'LIVE SYNC · OFFLINE':state.host?'LIVE SYNC · HOST':
               state.guest?`LIVE SYNC · GUEST (${state.count} online)`:'LIVE SYNC · CONNECTING'},
           onValue:(name,value)=>applySyncValue(name,value),
+          onShopAction:action=>applySyncShopAction(action),
           onWall:(side,image)=>applySyncWall(side,image),
           onPose:pose=>{latestSyncPose=pose},
           onError:error=>{console.warn('Shared world update failed:',error);status.textContent='LIVE SYNC · ERROR'}
@@ -1586,14 +1595,18 @@
       const file=imageItem?.getAsFile();if(!file)return;
       event.preventDefault();loadCustomBillboardFile(file);
     });
-    const graffitiSurfaces={};
+    const graffitiSurfaces={},graffitiGlowNight={value:0};
     for(const side of ['east','west','billboard','skate','halfpipe','funbox']){
       const canvas=document.createElement('canvas');canvas.width=graffitiWidth;canvas.height=graffitiHeight;
       const context=canvas.getContext('2d',{willReadFrequently:side==='east'||side==='west'});
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
       if(side==='east'||side==='west'){texture.flipY=false;texture.needsUpdate=true}
       texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;
-      graffitiSurfaces[side]={canvas,context,texture,meshes:[]};
+      const glowCanvas=document.createElement('canvas');glowCanvas.width=512;glowCanvas.height=128;
+      const glowContext=glowCanvas.getContext('2d'),glowTexture=new THREE.CanvasTexture(glowCanvas);
+      glowTexture.flipY=texture.flipY;
+      glowTexture.wrapS=THREE.ClampToEdgeWrapping;glowTexture.wrapT=THREE.ClampToEdgeWrapping;
+      graffitiSurfaces[side]={canvas,context,texture,glowCanvas,glowContext,glowTexture,meshes:[]};
     }
     const graffitiMeshes=[],graffitiMeshSides=new WeakMap();
     const graffitiRaycaster=new THREE.Raycaster(),graffitiPointer=new THREE.Vector2(),graffitiHits=[];
@@ -1613,17 +1626,19 @@
       billboardUploadButton.disabled=!billboardScreenReady;
       if(!billboardScreenReady)billboardPosterStatus.textContent='NO BILLBOARD';
     }
-    function restoreGraffitiSurface(side){
+    function restoreGraffitiSurface(side,glow=false){
       return new Promise(resolve=>{
-        const savedData=graffitiImages[side];
+        const savedData=graffitiImages[glow?`glow-${side}`:side];
         if(!savedData){resolve();return}
+        const surface=graffitiSurfaces[side],canvas=glow?surface.glowCanvas:surface.canvas;
+        const context=glow?surface.glowContext:surface.context,texture=glow?surface.glowTexture:surface.texture;
         const image=new Image();
-        image.onload=()=>{graffitiSurfaces[side].context.drawImage(image,0,0,graffitiWidth,graffitiHeight);graffitiSurfaces[side].texture.needsUpdate=true;resolve()};
+        image.onload=()=>{context.drawImage(image,0,0,canvas.width,canvas.height);texture.needsUpdate=true;resolve()};
         image.onerror=()=>{console.warn(`Saved graffiti for the ${side} wall could not be decoded.`);resolve()};
         image.src=savedData;
       });
     }
-    const graffitiRestore=Promise.all(['east','west','billboard','skate','halfpipe','funbox'].map(restoreGraffitiSurface)).then(()=>{
+    const graffitiRestore=Promise.all(graffitiSides.flatMap(side=>[restoreGraffitiSurface(side),restoreGraffitiSurface(side,true)])).then(()=>{
       graffitiDataReady=true;updateSprayAvailability();
     });
     function addGraffitiOverlay(material,side){
@@ -1634,22 +1649,24 @@
       copy.onBeforeCompile=function(shader,renderer){
         originalCompile.call(this,shader,renderer);
         shader.uniforms.graffitiOverlayMap={value:graffitiSurfaces[side].texture};
+        shader.uniforms.graffitiGlowMap={value:graffitiSurfaces[side].glowTexture};
+        shader.uniforms.graffitiGlowNight=graffitiGlowNight;
         shader.vertexShader=shader.vertexShader
           .replace('#include <common>','#include <common>\nvarying vec2 vGraffitiUv;')
           .replace('#include <uv_vertex>','#include <uv_vertex>\nvGraffitiUv = uv;');
         shader.fragmentShader=shader.fragmentShader.replace(
-          '#include <common>','#include <common>\nuniform sampler2D graffitiOverlayMap;\nvarying vec2 vGraffitiUv;'
+          '#include <common>','#include <common>\nuniform sampler2D graffitiOverlayMap;\nuniform sampler2D graffitiGlowMap;\nuniform float graffitiGlowNight;\nvarying vec2 vGraffitiUv;'
         );
         shader.fragmentShader=shader.fragmentShader.replace(
           '#include <map_fragment>',
           '#include <map_fragment>\nvec4 graffitiPaint = texture2D(graffitiOverlayMap, vGraffitiUv);\ndiffuseColor.rgb = mix(diffuseColor.rgb, graffitiPaint.rgb, graffitiPaint.a);'
         );
-        if(side==='billboard')shader.fragmentShader=shader.fragmentShader.replace(
+        shader.fragmentShader=shader.fragmentShader.replace(
           '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, graffitiPaint.rgb * emissive, graffitiPaint.a);'
+          `#include <emissivemap_fragment>\n${side==='billboard'?'totalEmissiveRadiance = mix(totalEmissiveRadiance, graffitiPaint.rgb * emissive, graffitiPaint.a);':''}\ntotalEmissiveRadiance += vec3(0.20, 0.75, 0.85) * texture2D(graffitiGlowMap, vGraffitiUv).a * graffitiPaint.a * graffitiGlowNight * 0.65;`
         );
       };
-      copy.customProgramCacheKey=()=>`${originalCacheKey()}|graffiti-overlay-${side}-v2`;
+      copy.customProgramCacheKey=()=>`${originalCacheKey()}|graffiti-overlay-${side}-v3`;
       copy.needsUpdate=true;
       return copy;
     }
@@ -1909,12 +1926,17 @@
       updateBillboardPosterStatus();updateBillboardFloodlight();updateSprayAvailability();
     }
     function saveGraffitiSurface(side){
-      try{graffitiImages[side]=graffitiSurfaces[side].canvas.toDataURL('image/png')}
+      try{
+        graffitiImages[side]=graffitiSurfaces[side].canvas.toDataURL('image/png');
+        graffitiImages[`glow-${side}`]=graffitiSurfaces[side].glowCanvas.toDataURL('image/png');
+      }
       catch(error){console.warn(`Graffiti ${side} wall could not be saved:`,error);showToast('Wall paint could not be prepared for saving.');return}
       if(syncReady){
         try{
           const image=captureSharedGraffiti(graffitiSurfaces[side].canvas);
           applySyncWall(side,image);worldSync.setWall(side,image);
+          const glow=captureSharedGraffiti(graffitiSurfaces[side].glowCanvas);
+          applySyncWall(`glow-${side}`,glow);worldSync.setWall(`glow-${side}`,glow);
         }
         catch(error){console.error('Shared graffiti snapshot failed:',error);showToast('GRAFFITI SYNC FAILED')}
       }
@@ -1949,11 +1971,15 @@
         sprayStrokeBlueTunnel=true;
       }
       const distance=Math.hypot(end.x-start.x,end.y-start.y),steps=Math.max(1,Math.ceil(distance/Math.max(2,radius*.32)));
+      const surface=graffitiSurfaces[side],mask=surface.glowContext;
+      mask.save();mask.scale(surface.glowCanvas.width/graffitiWidth,surface.glowCanvas.height/graffitiHeight);
+      mask.globalCompositeOperation='destination-out';mask.fillStyle='rgba(0,0,0,.52)';
       for(let i=0;i<=steps;i++){
         const t=i/steps,x=THREE.MathUtils.lerp(start.x,end.x,t),y=THREE.MathUtils.lerp(start.y,end.y,t);
         sprayDab(side,x+(Math.random()-.5)*radius*.16,y+(Math.random()-.5)*radius*.16,color,radius,.52);
-        if(side==='billboard')recordCommissionPaint(x,y,radius);
+        mask.beginPath();mask.arc(x,y,radius,0,Math.PI*2);mask.fill();
       }
+      mask.restore();surface.glowTexture.needsUpdate=true;
       if(Math.random()<.18){
         const dripX=end.x+(Math.random()-.5)*radius,dripY=end.y+radius*.45,length=12+Math.random()*34,dripDirection=1;
         const context=graffitiSurfaces[side].context;context.strokeStyle=`rgba(${color.r},${color.g},${color.b},.62)`;
@@ -1980,7 +2006,6 @@
     function finishSprayStroke(event){
       if(!sprayDrawing)return;
       sprayDrawing=false;
-      if(shopCommission&&!shopCommission.completedAt)saveShopState();
       if(activeSpraySide){
         saveGraffitiSurface(activeSpraySide);
         const center=activeSpraySide==='billboard'?billboardScreenCenter:graffitiWallCenter(activeSpraySide);
@@ -2013,9 +2038,7 @@
       if(!graffitiWallsReady){showToast('Graffiti wall canvases are not ready yet.');return}
       if(!confirm(`Clear the saved paint from the ${side} wall?`))return;
       const surface=graffitiSurfaces[side];surface.context.clearRect(0,0,graffitiWidth,graffitiHeight);surface.texture.needsUpdate=true;
-      if(side==='billboard'&&shopCommission&&!shopCommission.completedAt){
-        shopCommission.cells=[];shopCommission.blipTag=false;saveShopState();
-      }
+      surface.glowContext.clearRect(0,0,surface.glowCanvas.width,surface.glowCanvas.height);surface.glowTexture.needsUpdate=true;
       if(side==='east'||side==='west')graffitiStudioState.placements[side]=[];
       log(`Cleared the ${side} graffiti wall for a fresh coat.`);showToast(`${side.toUpperCase()} WALL CLEARED`);
       saveGraffitiSurface(side);
@@ -3082,14 +3105,13 @@
         }
         if(!companion.boxNapState)maybeStartBoxNap(companion,time);
         if(companion.name==='Binx'&&time>=companion.nextCoinLeadAt&&!companion.target&&coins.length){
-          const coin=coins.reduce((nearest,candidate)=>{
-            if(!nearest)return candidate;
-            return Math.hypot(candidate.group.position.x-actor.position.x,candidate.group.position.z-actor.position.z)<Math.hypot(nearest.group.position.x-actor.position.x,nearest.group.position.z-actor.position.z)?candidate:nearest;
-          },null);
+          const coin=findNearbyPaintCoin(coins,actor.position,point=>isRecentRoamSpot(companion.blockedSpots,point));
           if(coin){
             setCompanionTarget(companion,coin.group.position,'coin-lead');
             companion.nextCoinLeadAt=time+THREE.MathUtils.randFloat(45,70);
-            if(!alienDecisionTarget||alienDecisionTarget.reached){
+            if((!alienDecisionTarget||alienDecisionTarget.reached)&&
+              coin.group.position.distanceToSquared(character.position)<=22*22&&
+              !(blipSpraySupply.level<=0&&bestAffordableSprayCan(pocketChangePence))){
               const coinPosition=coin.group.position.clone();
               alienDecisionTarget={
                 action:'inspect_coin',coinId:coin.id,position:coinPosition,
@@ -3542,7 +3564,7 @@
         'wander','idle_chill','inspect_entrance','shelter_from_rain','stare_at_blue_led',
         'explore_underpass','visit_council_flats','inspect_billboard'
       ].includes(alienDecisionTarget.action);
-      if(!van.blipAssigned&&time>=van.nextBlipVisit&&!isSleeping&&!isThinking&&!pendingFreeWill&&
+      if(blipSpraySupply.level>0&&!van.blipAssigned&&time>=van.nextBlipVisit&&!isSleeping&&!isThinking&&!pendingFreeWill&&
         !activeNeedsGoal&&!getNeedsGoal()&&!activeAlienGraffiti&&!skateRide&&!gravityLeak&&
         !['approaching','stopped'].includes(busStop?.phase)&&!offeringQueue.length&&time>=offeringPauseUntil&&
         !document.querySelector('#shopMenu')?.classList.contains('open')&&
@@ -3654,24 +3676,36 @@
       candidates.sort((a,b)=>a.coverage-b.coverage||a.tie-b.tie);
       return candidates[0]||null;
     }
-    let activeAlienGraffiti=null,lastAlienGraffitiAt=0;
+    let activeAlienGraffiti=null,lastAlienGraffitiAt=0,emptySprayShakeUntil=0;
+    function startEmptySprayShake(time){
+      emptySprayShakeUntil=time+1.3;
+      alienSprayCanGroup.visible=true;alienSprayMist.visible=false;alienSprayGlow.visible=false;
+      thoughtBubble.textContent="Can's empty! Need £2.50+ for Graff Shop...";
+      thoughtBubble.style.display='block';
+    }
     function beginAlienGraffitiPainting(side){
+      if(blipSpraySupply.level<=0){
+        startEmptySprayShake(clock.elapsedTime);scheduleAlienFreeWill();return;
+      }
+      emptySprayShakeUntil=0;alienSprayCanGroup.rotation.z=0;
+      alienSprayMist.visible=true;alienSprayGlow.visible=true;
       const uv=alienGraffitiCenterUv(side),pixel=graffitiPixel(side,uv);
       const tunnel=side==='east'||side==='west',width=tunnel?170:500,height=tunnel?130:300;
       const center={
         x:THREE.MathUtils.clamp(pixel.x,width/2,graffitiWidth-width/2),
         y:THREE.MathUtils.clamp(pixel.y,height/2,graffitiHeight-height/2)
       };
-      const inspiration=side==='billboard'&&shopCommission&&!shopCommission.completedAt?shopCommission.topic:
-        personality.lastResearch?.title||null;
-      const piece=generateAlienPiece({level:graffitiSkillLevel(),topic:inspiration||'',motifs:graffitiStudioState.motifs});
+      const inspiration=personality.lastResearch?.title||null;
+      const piece=generateAlienPiece({level:graffitiSkillLevel(),topic:inspiration||'',motifs:graffitiStudioState.motifs,
+        clean:blipSpraySupply.tier==='pro'||blipSpraySupply.tier==='cosmic'});
       const arm=alienModel?.getObjectByName('RightArm');
       activeAlienGraffiti={
         id:`${side}-${Date.now()}`,side,center,width,height,strokes:piece.strokes,motif:piece.learnedMotif,
         arm,armBase:arm?.quaternion.clone(),
         accent:['#6ee6e8','#f05a9d','#ffd25f','#9d83ff'][Math.floor(Math.random()*4)],
         inspiration:personality.lastResearch&&!personality.lastResearch.inspired?inspiration:null,
-        elapsed:0,nextStroke:0,duration:Math.max(9,piece.strokes.length*.09)/
+        elapsed:0,nextStroke:0,paintSavedAt:0,duration:Math.max(9,piece.strokes.length*.09)/
+          (blipSpraySupply.tier==='pro'?1.35:1)/
           (((boomboxTrack==='artifacts'||boomboxTrack==='garage')&&boomboxPlaying)?1.5:1)
       };
       alienSprayCanMaterial.color.set(activeAlienGraffiti.accent);
@@ -3690,21 +3724,54 @@
     }
     const alienSprayArmRotation=new THREE.Euler(),alienSprayArmQuaternion=new THREE.Quaternion();
     function updateAlienGraffiti(dt,time){
-      const session=activeAlienGraffiti;if(!session)return;
+      const session=activeAlienGraffiti;
+      if(!session){
+        if(emptySprayShakeUntil){
+          if(time<emptySprayShakeUntil){
+            alienSprayCanGroup.position.set(.32,.12,.28);
+            alienSprayCanGroup.rotation.z=Math.sin(time*28)*.18;
+          }else{
+            emptySprayShakeUntil=0;alienSprayCanGroup.visible=false;alienSprayCanGroup.rotation.z=0;
+            alienSprayMist.visible=true;alienSprayGlow.visible=true;
+          }
+        }
+        return;
+      }
       session.elapsed+=dt;
       const strokeCount=Math.min(session.strokes.length,Math.floor(session.elapsed/session.duration*session.strokes.length)+1);
       const context=graffitiSurfaces[session.side].context;
       const previousStroke=session.nextStroke;
       while(session.nextStroke<strokeCount){
+        if(!consumeSprayStroke(blipSpraySupply))break;
         const stroke=session.strokes[session.nextStroke++];
         context.save();
         context.translate(session.center.x-session.width/2,session.center.y-session.height/2);
         context.scale(session.width/1024,session.height/512);
         drawBlipStroke(context,stroke);
         context.restore();
+        const surface=graffitiSurfaces[session.side],mask=surface.glowContext;
+        mask.save();mask.scale(surface.glowCanvas.width/graffitiWidth,surface.glowCanvas.height/graffitiHeight);
+        mask.translate(session.center.x-session.width/2,session.center.y-session.height/2);
+        mask.scale(session.width/1024,session.height/512);
+        const accent=blipSpraySupply.tier==='cosmic'&&
+          (stroke.role==='letter-outline'||stroke.role==='highlight'||stroke.role==='sparkle'||stroke.role==='halo');
+        mask.globalCompositeOperation=accent?'source-over':'destination-out';
+        drawBlipStroke(mask,stroke);mask.restore();surface.glowTexture.needsUpdate=true;
         session.tip=stroke.tip;
       }
-      if(session.nextStroke!==previousStroke)graffitiSurfaces[session.side].texture.needsUpdate=true;
+      if(session.nextStroke!==previousStroke){
+        graffitiSurfaces[session.side].texture.needsUpdate=true;
+        if(time-session.paintSavedAt>=.5||blipSpraySupply.level<=0||session.nextStroke===session.strokes.length){
+          session.paintSavedAt=time;saveShopState();renderGraffShopSupply();
+        }
+      }
+      if(blipSpraySupply.level<=0&&session.nextStroke<session.strokes.length){
+        if(session.arm&&session.armBase)session.arm.quaternion.copy(session.armBase);
+        saveGraffitiSurface(session.side);characterMotion.rotation.x=0;
+        activeAlienGraffiti=null;atWaypoint=true;waypointPause=time+2;
+        startEmptySprayShake(time);showToast('BLIP NEEDS A NEW SPRAY CAN');
+        playAlienAnimation('look');scheduleAlienFreeWill();return;
+      }
       const tip=session.tip||{x:512,y:256};
       const sweep=THREE.MathUtils.clamp((tip.x/1024-.5),-.5,.5);
       const lift=THREE.MathUtils.clamp((.5-tip.y/512),-.5,.5);
@@ -3720,10 +3787,7 @@
         mistPositions[i*3+2]=.04+t*.42;
       }
       mistGeometry.attributes.position.needsUpdate=true;
-      if(session.elapsed<session.duration)return;
-      if(session.side==='billboard'&&shopCommission&&!shopCommission.completedAt){
-        shopCommission.blipTag=true;saveShopState();
-      }
+      if(session.elapsed<session.duration&&blipSpraySupply.level>0)return;
       if(session.arm&&session.armBase)session.arm.quaternion.copy(session.armBase);
       if(!graffitiStudioState.motifs.includes(session.motif))graffitiStudioState.motifs.push(session.motif);
       if(session.side==='east'||session.side==='west'){
@@ -3753,6 +3817,7 @@
       }
       observePersonality({id:'graffiti:painting',category:'graffiti',label:'Making graffiti',
         opinion:'Putting bright ideas on a wall makes the estate feel more like mine.',mood:'inspired',creativity:6});
+      if(blipSpraySupply.level<=0){startEmptySprayShake(time);showToast('BLIP NEEDS A NEW SPRAY CAN')}
       playAlienAnimation('look');scheduleAlienFreeWill();
     }
 
@@ -4215,28 +4280,32 @@
       {id:'ka-pineapple',name:'Ka Pineapple',price:50,detail:'Bright pineapple fizz',opinion:'Pineapple bubbles popped in my belly. It tastes like a sunny planet.',effects:{fullness:12,joy:10,wonder:8}},
       {id:'energy-drink',name:'Energy Drink',price:150,detail:'Temporary fast zoomies',opinion:'That fizz gave me proper rocket legs. I am zooming for a while.',effects:{energy:30,joy:12},zoomies:8}
     ];
-    let pocketChangePence=0,shopPurchaseHistory=[],shopCommission=null,shopSaveTimer=null;
+    let pocketChangePence=0,shopPurchaseHistory=[],shopSaveTimer=null,shopStateNeedsMigration=false,shopStateReadFailed=false;
+    let blipSpraySupply=readSpraySupply(null);
+    let currencyState=emptyCurrencyState();
     function canBuyBossmanSnack(){
       return shopCounterReady&&bossmanMenuItems.some(item=>item.price<=pocketChangePence);
     }
     try{
       const savedShop=JSON.parse(worldStore.getItem('underpassShopState')||'{}');
+      shopStateNeedsMigration=Object.keys(savedShop).some(key=>!['pence','purchases','paintLevel','canTier','currency'].includes(key));
       if(Number.isFinite(savedShop.pence))pocketChangePence=Math.max(0,Math.floor(savedShop.pence));
-      if(Array.isArray(savedShop.purchases))shopPurchaseHistory=savedShop.purchases.filter(entry=>entry&&typeof entry.id==='string').slice(-20);
-      const commission=savedShop.commission;
-      if(commission&&typeof commission.topic==='string'&&Number.isFinite(commission.createdAt)&&Array.isArray(commission.cells)){
-        shopCommission={topic:commission.topic.slice(0,80),createdAt:commission.createdAt,
-          completedAt:Number.isFinite(commission.completedAt)?commission.completedAt:0,
-          cells:[...new Set(commission.cells.filter(cell=>Number.isInteger(cell)&&cell>=0&&cell<128))],
-          blipTag:commission.blipTag===true};
+      if(Array.isArray(savedShop.purchases))shopPurchaseHistory=savedShop.purchases.filter(entry=>
+        entry&&typeof entry.id==='string'&&entry.id.length<=100&&Number.isFinite(entry.at)).slice(-20);
+      blipSpraySupply=readSpraySupply(savedShop);
+      if(savedShop.currency!==undefined){
+        if(!validCurrencyState(savedShop.currency))throw new Error('Invalid saved currency pickups');
+        currencyState=savedShop.currency;
       }
-    }catch(error){console.warn('Bossman shop state could not be read:',error)}
+    }catch(error){shopStateReadFailed=true;console.warn('Shop state could not be read:',error);showToast('SHOP SAVE COULD NOT BE READ')}
     function saveShopState(){
+      if(shopStateReadFailed){showToast('SHOP SAVE COULD NOT BE READ');return false}
       try{
-        worldStore.setItem('underpassShopState',JSON.stringify({pence:pocketChangePence,purchases:shopPurchaseHistory,commission:shopCommission}));
+        shopPurchaseHistory=shopPurchaseHistory.slice(-20);
+        worldStore.setItem('underpassShopState',JSON.stringify({pence:pocketChangePence,purchases:shopPurchaseHistory,
+          paintLevel:blipSpraySupply.level,canTier:blipSpraySupply.tier,currency:currencyState}));
       }
       catch(error){console.warn('Bossman shop state could not be saved:',error);showToast('SHOP PROGRESS COULD NOT BE SAVED');return false}
-      if(shopCommission&&document.querySelector('#shopMenu').classList.contains('open'))renderShopCommission();
       if(fileSaveSupported&&!shopSaveTimer){
         shopSaveTimer=setTimeout(async()=>{
           shopSaveTimer=null;
@@ -4246,50 +4315,7 @@
       }
       return true;
     }
-    function ensureShopCommission(){
-      if(shopCommission&&(!shopCommission.completedAt||Date.now()-shopCommission.completedAt<86400000))return;
-      const research=[...earthResearch].reverse().find(entry=>
-        typeof entry.interpretation==='string'&&!entry.interpretation.startsWith("I could not reach Earth's archive"));
-      shopCommission={topic:research?.title||'estate steel and hills',createdAt:Date.now(),completedAt:0,cells:[],blipTag:false};
-      saveShopState();
-    }
-    function recordCommissionPaint(x,y,radius){
-      if(!shopCommission||shopCommission.completedAt)return;
-      const cellWidth=graffitiWidth/16,cellHeight=graffitiHeight/8;
-      for(let row=Math.max(0,Math.floor((y-radius)/cellHeight));row<=Math.min(7,Math.floor((y+radius)/cellHeight));row++){
-        for(let col=Math.max(0,Math.floor((x-radius)/cellWidth));col<=Math.min(15,Math.floor((x+radius)/cellWidth));col++){
-          const nearestX=THREE.MathUtils.clamp(x,col*cellWidth,(col+1)*cellWidth);
-          const nearestY=THREE.MathUtils.clamp(y,row*cellHeight,(row+1)*cellHeight);
-          const cell=row*16+col;
-          if(Math.hypot(x-nearestX,y-nearestY)<=radius&&!shopCommission.cells.includes(cell))shopCommission.cells.push(cell);
-        }
-      }
-    }
-    function completeShopCommission(){
-      if(!shopCommission||shopCommission.completedAt||(!shopCommission.blipTag&&shopCommission.cells.length<8))return;
-      shopCommission.completedAt=Date.now();pocketChangePence+=200;
-      if(!saveShopState()){shopCommission.completedAt=0;pocketChangePence-=200;return}
-      const previousLevel=graffitiSkillLevel();graffitiSkillXp+=2;saveGraffitiSkill();
-      if(previousLevel==='TOY'&&graffitiSkillLevel()==='BOMBER')unlockWrongSideTrack('graffiti-bomber');
-      renderPocketChange();renderShopCommission();
-      noteBlipRequestEvent({type:'bossman-commission'});
-      log(`Bossman's review — "${shopCommission.topic}" on the billboard: proper brilliant work. £2 for the artists!`);
-      showToast("BOSSMAN'S COMMISSION COMPLETE · £2 + CAN CONTROL XP");
-      void postFileSave();
-    }
-    function renderShopCommission(){
-      const container=document.querySelector('#shopCommission');container.replaceChildren();
-      const title=document.createElement('strong'),detail=document.createElement('span');
-      title.textContent="BOSSMAN'S COMMISSION";
-      if(shopCommission.completedAt){
-        detail.textContent='Paid £2 · Another commission will be available tomorrow.';
-        container.append(title,detail);return;
-      }
-      detail.textContent=`Paint BillboardScreen inspired by ${shopCommission.topic}. Cover 8 areas or let Blip finish a billboard tag, then mark it done. ${Math.min(8,shopCommission.cells.length)}/8 areas${shopCommission.blipTag?' · BLIP TAG COMPLETE':''} · reward £2 + Can Control XP.`;
-      const button=document.createElement('button');button.type='button';button.textContent='MARK COMMISSION DONE';
-      button.disabled=!shopCommission.blipTag&&shopCommission.cells.length<8;
-      button.addEventListener('click',completeShopCommission);container.append(title,detail,button);
-    }
+    if(shopStateNeedsMigration)saveShopState();
     function formatPence(pence){
       return pence>=100?`£${(pence/100).toFixed(2)}`:`${pence}p`;
     }
@@ -4311,8 +4337,69 @@
         const disabled=!item||pocketChangePence<item.price;
         if(button.disabled!==disabled)button.disabled=disabled;
       });
+      renderGraffShopSupply();
     }
     let shopZoomUntil=0;
+    let sharedShopBusy=false;
+    function renderGraffShopSupply(){
+      const active=sprayCanItems.find(item=>item.id===blipSpraySupply.tier)?.name||'Starter Can';
+      const supplyLabel=document.querySelector('#graffShopSupply'),changeLabel=document.querySelector('#graffShopChange');
+      const supplyText=`BLIP'S PAINT · ${Math.ceil(blipSpraySupply.level)}% · ${active}`;
+      const changeText=`POCKET CHANGE · ${formatPence(pocketChangePence)}`;
+      if(supplyLabel.textContent!==supplyText)supplyLabel.textContent=supplyText;
+      if(changeLabel.textContent!==changeText)changeLabel.textContent=changeText;
+      document.querySelectorAll('#graffShopItems .shop-item').forEach(button=>{
+        const item=sprayCanItems.find(entry=>entry.id===button.dataset.item);
+        const disabled=sharedShopBusy||!item||pocketChangePence<item.price;
+        if(button.disabled!==disabled)button.disabled=disabled;
+      });
+    }
+    async function requestSharedShopAction(action,request){
+      if(sharedShopBusy){showToast('PLEASE WAIT FOR THE SHOP');return false}
+      sharedShopBusy=true;renderGraffShopSupply();
+      try{
+        const result=await worldSync.requestShopAction(action,request);
+        if(!result.ok){showToast(result.message||'SHOP TRANSACTION FAILED');return false}
+        showToast(result.message);return true;
+      }catch(error){
+        console.error('Shared shop transaction could not be confirmed:',error);showToast('SHOP STATUS UNKNOWN · CHECK YOUR BALANCE');return false;
+      }finally{sharedShopBusy=false;renderGraffShopSupply()}
+    }
+    function buyGraffShopItem(item,autonomous=false,fromGuest=false){
+      if(worldSync?.isGuest()&&!fromGuest){
+        void requestSharedShopAction({type:'spray',id:item.id});return false;
+      }
+      const result=buySprayCan(blipSpraySupply,pocketChangePence,item.id);
+      if(!result){if(!fromGuest)showToast('Not enough pocket change yet.');return false}
+      const previousSupply=blipSpraySupply,previousPence=pocketChangePence;
+      blipSpraySupply=result.supply;pocketChangePence=result.pence;
+      if(!saveShopState()){blipSpraySupply=previousSupply;pocketChangePence=previousPence;return false}
+      renderPocketChange();
+      thoughtBubble.textContent=`A fresh ${item.name}. Time for more colour!`;thoughtBubble.style.display='block';
+      log(`${autonomous?'Blip bought':'Bought'} a ${item.name} at Graff Shop.`);
+      showToast(`${item.name.toUpperCase()} · ${formatPence(item.price)}`);
+      return true;
+    }
+    function openGraffShopMenu(){
+      if(!graffShop){showToast('GRAFF SHOP IS NOT READY');return}
+      closeBossmanMenu();closeChippyMenu();
+      const container=document.querySelector('#graffShopItems');container.replaceChildren();
+      for(const item of sprayCanItems){
+        const button=document.createElement('button');button.type='button';button.className='shop-item';button.dataset.item=item.id;
+        const copy=document.createElement('span'),name=document.createElement('span'),detail=document.createElement('span'),price=document.createElement('span');
+        name.className='shop-item-name';name.textContent=item.name;detail.className='shop-item-detail';detail.textContent=item.detail;
+        copy.append(name,detail);price.className='shop-item-price';price.textContent=formatPence(item.price);button.append(copy,price);
+        button.addEventListener('click',()=>buyGraffShopItem(item));container.append(button);
+      }
+      renderGraffShopSupply();
+      const menu=document.querySelector('#graffShopMenu');menu.classList.add('open');menu.setAttribute('aria-hidden','false');
+      exitWalkPointerLock();
+    }
+    function closeGraffShopMenu(){
+      const menu=document.querySelector('#graffShopMenu');menu.classList.remove('open');menu.setAttribute('aria-hidden','true');
+    }
+    document.querySelector('#graffShopMenuClose').addEventListener('click',closeGraffShopMenu);
+    document.querySelector('#graffShopMenuDone').addEventListener('click',closeGraffShopMenu);
     function renderShopMenu(){
       const container=document.querySelector('#shopItems');container.replaceChildren();
       for(const item of bossmanMenuItems){
@@ -4338,7 +4425,7 @@
     }
     function openChippyMenu(){
       if(!chippyVan?.open){showToast('THE CHIPPY IS CLOSED UNTIL DUSK');return}
-      closeBossmanMenu();
+      closeBossmanMenu();closeGraffShopMenu();
       renderChippyMenu();
       const menu=document.querySelector('#chippyMenu');menu.classList.add('open');menu.setAttribute('aria-hidden','false');
       exitWalkPointerLock();
@@ -4347,6 +4434,7 @@
       const menu=document.querySelector('#chippyMenu');menu.classList.remove('open');menu.setAttribute('aria-hidden','true');
     }
     function buyChippyItem(item,autonomous=false){
+      if(worldSync?.isGuest()){void requestSharedShopAction({type:'chippy',id:item.id});return}
       if(!chippyVan?.open){closeChippyMenu();showToast('THE CHIPPY IS CLOSED');return}
       if(pocketChangePence<item.price){showToast('Not enough pocket change yet.');return}
       pocketChangePence-=item.price;
@@ -4364,7 +4452,7 @@
       const menu=document.querySelector('#shopMenu');
       if(!shopCounterReady){showToast('SHOP COUNTER IS NOT READY');return}
       closeChippyMenu();
-      ensureShopCommission();renderShopCommission();renderShopMenu();refreshBlipRequests();
+      closeGraffShopMenu();renderShopMenu();refreshBlipRequests();
       menu.classList.add('open');menu.setAttribute('aria-hidden','false');
       if(document.pointerLockElement===renderer.domElement&&typeof document.exitPointerLock==='function')document.exitPointerLock();
     }
@@ -4372,6 +4460,7 @@
       const menu=document.querySelector('#shopMenu');menu.classList.remove('open');menu.setAttribute('aria-hidden','true');
     }
     function buyBossmanItem(item,autonomous=false){
+      if(worldSync?.isGuest()){void requestSharedShopAction({type:'bossman',id:item.id});return}
       if(pocketChangePence<item.price){showToast('Not enough pocket change yet.');return}
       pocketChangePence-=item.price;
       for(const [key,amount] of Object.entries(item.effects||{}))changeNeed(key,amount);
@@ -4401,6 +4490,29 @@
         `${item.name.toUpperCase()} · ${formatPence(item.price)}`);
       void postFileSave();
     }
+    applySyncShopAction=action=>{
+      if(action.type==='spray'){
+        const item=sprayCanItems.find(entry=>entry.id===action.id);
+        if(!item)return{ok:false,message:'UNKNOWN SPRAY CAN'};
+        if(pocketChangePence<item.price)return{ok:false,message:'NOT ENOUGH POCKET CHANGE'};
+        if(!buyGraffShopItem(item,false,true))return{ok:false,message:'PURCHASE COULD NOT BE SAVED'};
+        return{ok:true,message:`${item.name.toUpperCase()} · ${formatPence(item.price)}`};
+      }
+      if(action.type==='bossman'||action.type==='chippy'){
+        const item=(action.type==='bossman'?bossmanMenuItems:chippyMenuItems).find(entry=>entry.id===action.id);
+        if(!item||pocketChangePence<item.price)return{ok:false,message:'NOT ENOUGH POCKET CHANGE'};
+        if(action.type==='chippy'&&!chippyVan?.open)return{ok:false,message:'THE CHIPPY IS CLOSED'};
+        if(action.type==='bossman')buyBossmanItem(item,true);else buyChippyItem(item,true);
+        return{ok:true,message:`${item.name.toUpperCase()} · ${formatPence(item.price)}`};
+      }
+      if(action.type==='coin'){
+        const coin=coins.find(entry=>entry.id===action.id);
+        if(!coin)return{ok:false,message:'PICKUP ALREADY COLLECTED'};
+        if(!collectCoin(coin,'Visitor'))return{ok:false,message:'PICKUP COULD NOT BE SAVED'};
+        return{ok:true,message:`+${formatCurrencyPickup(coin.value)} · POCKET CHANGE ${formatPence(pocketChangePence)}`};
+      }
+      return{ok:false,message:'UNKNOWN SHOP TRANSACTION'};
+    };
     function blipAutonomousPurchase(location){
       const isChippy=location==='chippy';
       if(isChippy&&!chippyVan?.open)return false;
@@ -5833,10 +5945,10 @@
     function generateLocalDecision(worldState,initial=false){
       const weights={wander:3,inspect_entrance:1,shelter_from_rain:1,stare_at_blue_led:1,idle_chill:2,explore_underpass:1,visit_council_flats:1,investigate_ufo_crash:1,inspect_billboard:billboardScreenReady ? .8 : 0,paint_graffiti:0,visit_boombox:0};
       const currentNeeds=worldState.needs||needs;
-      if(graffitiWallsReady&&Math.max(currentNeeds.wonder||0,currentNeeds.joy||0)>60){
+      if(blipSpraySupply.level>0&&graffitiWallsReady&&Math.max(currentNeeds.wonder||0,currentNeeds.joy||0)>60){
         weights.paint_graffiti=Date.now()-lastAlienGraffitiAt>55000?1.5:.18;
       }
-      if(billboardScreenReady&&billboardState.graffitiSessions>=3&&currentNeeds.wonder>68)weights.paint_graffiti+=.45;
+      if(blipSpraySupply.level>0&&billboardScreenReady&&billboardState.graffitiSessions>=3&&currentNeeds.wonder>68)weights.paint_graffiti+=.45;
       if(currentNeeds.energy<35)weights.idle_chill+=3;
       if(currentNeeds.wonder<40)weights.wander+=6;
       if(currentNeeds.joy<38||currentNeeds.calm<38)weights.idle_chill+=4;
@@ -6182,53 +6294,103 @@
     }
     const offerings=[],offeringQueue=[],coins=[],coinMeshes=[],coinMeshToCoin=new Map();
     const coinRaycaster=new THREE.Raycaster(),coinPointer=new THREE.Vector2();
-    let coinSequence=0,coinNextSpawnAt=10,coinNextChipBatAt=24;
+    const currencyTemplates=new Map();
     function createCoinProp(value){
-      const group=new THREE.Group(),groupName=value===100?'£1 coin':'50p coin';
-      group.name=groupName;
-      const metal=value===100?'#f0c75e':'#b9c8c7';
-      const edge=new THREE.MeshStandardMaterial({color:metal,metalness:.65,roughness:.48,flatShading:true});
-      const face=new THREE.MeshStandardMaterial({color:value===100?'#ffe588':'#d9e6e3',metalness:.45,roughness:.55,flatShading:true});
-      const coin=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.055,12),[edge,face,face]);
-      coin.position.y=.03;coin.castShadow=false;coin.receiveShadow=false;group.add(coin);
-      const rim=new THREE.Mesh(new THREE.TorusGeometry(.155,.018,5,12),edge);
-      rim.rotation.x=Math.PI/2;rim.position.y=.061;group.add(rim);
-      return group;
-    }
-    function spawnCoinAt(x,z,value=Math.random()<.45?50:100){
-      const groundY=findWalkableGround(x,z,5.5,2,.55);
-      if(groundY===null||!isOpenGroundSpot(x,z,groundY))return null;
-      const group=createCoinProp(value);group.position.set(x,groundY,z);world.add(group);group.updateMatrixWorld(true);
-      const coin={id:`coin-${++coinSequence}`,value,group,groundY,spawnedAt:clock.elapsedTime,phase:Math.random()*Math.PI*2};
-      group.traverse(object=>{if(object.isMesh){coinMeshes.push(object);coinMeshToCoin.set(object,coin)}});
-      coins.push(coin);return coin;
-    }
-    function spawnCoin(time){
-      const areas=[
-        ()=>({x:worldLandmarks.flats.x+THREE.MathUtils.randFloat(-7,7),z:worldLandmarks.flats.z+THREE.MathUtils.randFloat(8,16)}),
-        ()=>({x:THREE.MathUtils.randFloat(-4,4),z:THREE.MathUtils.randFloat(-16,15)}),
-        ()=>({x:worldLandmarks.ufo.x+THREE.MathUtils.randFloat(-5,5),z:worldLandmarks.ufo.z+THREE.MathUtils.randFloat(-5,5)})
-      ];
-      for(let attempt=0;attempt<12;attempt++){
-        const point=areas[Math.floor(Math.random()*areas.length)]();
-        const coin=spawnCoinAt(point.x,point.z);
-        if(coin){coin.spawnedAt=time;return coin}
+      let template=currencyTemplates.get(value);
+      if(!template){
+        template=new THREE.Group();template.name=value===500?'£5 note':`${formatCurrencyPickup(value)} coin`;
+        const material=color=>new THREE.MeshStandardMaterial({color,metalness:.68,roughness:.42,flatShading:true});
+        if(value===500){
+          const paper=new THREE.MeshStandardMaterial({color:'#3ba6ad',roughness:.68,side:THREE.DoubleSide});
+          const detail=new THREE.MeshBasicMaterial({color:'#c3f6e8'});
+          const base=new THREE.Mesh(new THREE.BoxGeometry(.48,.015,.25),paper);base.position.y=.012;template.add(base);
+          const stripe=new THREE.Mesh(new THREE.BoxGeometry(.04,.003,.22),detail);stripe.position.set(-.1,.021,0);template.add(stripe);
+          const flap=new THREE.Group();flap.name='Note flutter';flap.position.set(.01,.027,0);template.add(flap);
+          const fold=new THREE.Mesh(new THREE.BoxGeometry(.22,.009,.245),paper);fold.position.x=.11;flap.add(fold);
+          const gleam=new THREE.Mesh(new THREE.BoxGeometry(.09,.003,.03),detail);
+          gleam.name='Currency glint';gleam.position.set(.1,.006,0);flap.add(gleam);
+        }else{
+          const radius={5:.105,10:.14,20:.16,50:.205,100:.19,200:.225}[value];
+          const sides=value===20||value===50?7:16;
+          const outer=material(value===5?'#b8774b':value===200?'#d9b85f':'#bdcbcb');
+          const face=material(value===5?'#d39563':value===100?'#ffe08a':value===200?'#d8e1de':'#e0e9e7');
+          const disc=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.035,sides),outer);
+          disc.position.y=.019;template.add(disc);
+          const center=new THREE.Mesh(new THREE.CylinderGeometry(radius*(value>=100 ? .68 : .77),radius*(value>=100 ? .68 : .77),.004,sides),face);
+          center.position.y=.039;template.add(center);
+          if(value===200){
+            const shine=new THREE.Mesh(new THREE.PlaneGeometry(.055,.014),new THREE.MeshBasicMaterial({color:'#fff1b1',side:THREE.DoubleSide}));
+            shine.name='Currency glint';shine.rotation.x=-Math.PI/2;shine.position.set(.13,.043,0);template.add(shine);
+          }
+        }
+        currencyTemplates.set(value,template);
       }
-      return null;
+      return template.clone(true);
+    }
+    function removeCoinVisual(coin){
+      const index=coins.indexOf(coin);if(index>=0)coins.splice(index,1);
+      world.remove(coin.group);
+      coin.group.traverse(object=>{if(coinMeshToCoin.get(object)===coin){
+        coinMeshToCoin.delete(object);const meshIndex=coinMeshes.indexOf(object);if(meshIndex>=0)coinMeshes.splice(meshIndex,1);
+      }});
+    }
+    function reconcileCurrencyPickups(){
+      for(const coin of [...coins]){
+        const item=currencyState.items.find(entry=>entry.id===coin.id);
+        if(!item||item.value!==coin.value||item.x!==coin.group.position.x||item.y!==coin.groundY||item.z!==coin.group.position.z)removeCoinVisual(coin);
+      }
+      for(const item of currencyState.items){
+        if(coins.some(coin=>coin.id===item.id))continue;
+        const group=createCoinProp(item.value);group.position.set(item.x,item.y,item.z);world.add(group);group.updateMatrixWorld(true);
+        const coin={...item,group,groundY:item.y,phase:Math.random()*Math.PI*2,
+          flutter:group.getObjectByName('Note flutter'),glint:group.getObjectByName('Currency glint')};
+        group.traverse(object=>{if(object.isMesh){coinMeshes.push(object);coinMeshToCoin.set(object,coin)}});
+        coins.push(coin);
+      }
+    }
+    reconcileCurrencyPickups();
+    function spawnCoin(){
+      const anchors=currencyAnchors({graffShop,shop:shopCounterReady?targetAnchors.shop.position:null,
+        halfpipe,skateLedge,skateArea,chippyVan});
+      const avoid=[character.position,cameraMode==='walk'?camera.position:null];
+      const position=chooseCurrencySpawn({anchors,state:currencyState,avoid,locate:(x,z)=>{
+        if(!playerEstateBounds||x<playerEstateBounds.min.x||x>playerEstateBounds.max.x||
+          z<playerEstateBounds.min.z||z>playerEstateBounds.max.z)return null;
+        const point=playerPlacement.find(x,z,2.2,0);
+        if(!point)return null;
+        const y=findWalkableGround(x,z,point.y,2,.55);
+        return y!==null&&Math.abs(y-point.y)<.2?{x,y,z}:null;
+      }});
+      if(!position){console.warn('No clear currency hiding spot was available.');return null}
+      return {...position,id:`pickup-${Date.now()}-${Math.floor(Math.random()*1000000000)}`,value:rollCurrency()};
     }
     function collectCoin(coin,source='Blip'){
-      if(!coin)return;
-      const index=coins.indexOf(coin);if(index<0)return;
-      coins.splice(index,1);world.remove(coin.group);
-      coin.group.traverse(object=>{if(coinMeshToCoin.get(object)===coin){coinMeshToCoin.delete(object);const meshIndex=coinMeshes.indexOf(object);if(meshIndex>=0)coinMeshes.splice(meshIndex,1)}});
-      pocketChangePence+=coin.value;saveShopState();renderPocketChange();
-      const label=coin.value===100?'£1':'50p';
-      thoughtBubble.textContent=source==='Blip'?`A shiny ${label} coin. Pocket change for Bossman's.`:`I found a ${label} coin in the grass.`;
-      thoughtBubble.style.display='block';log(`${source} collected a shiny ${label} coin for the pocket-change jar.`);
+      if(!coin||!coins.includes(coin))return false;
+      if(worldSync&&!worldSync.isHost()){
+        if(!worldSync.isGuest()){showToast('POCKET CHANGE SYNC IS NOT CONNECTED');return false}
+        if(coin.pending)return;
+        coin.pending=true;
+        void requestSharedShopAction({type:'coin',id:coin.id},worldSync.createEntryId()).then(()=>{coin.pending=false});
+        return false;
+      }
+      const previous=currencyState,previousPence=pocketChangePence;
+      currencyState={...currencyState,items:currencyState.items.filter(item=>item.id!==coin.id),
+        recent:[...currencyState.recent.filter(anchor=>anchor!==coin.anchor),coin.anchor].slice(-3)};
+      pocketChangePence+=coin.value;
+      if(!saveShopState()){currencyState=previous;pocketChangePence=previousPence;return false}
+      removeCoinVisual(coin);renderPocketChange();
+      if(source==='Blip'&&alienDecisionTarget?.action==='inspect_coin'&&alienDecisionTarget.coinId===coin.id){
+        alienDecisionTarget.reached=true;nextAlienDecisionAt=clock.elapsedTime+1;
+      }
+      const label=formatCurrencyPickup(coin.value);
+      const kind=coin.value===500?'note':'coin';
+      thoughtBubble.textContent=source==='Blip'?`A shiny ${label} ${kind} for pocket change.`:`I found a ${label} ${kind} in the grass.`;
+      thoughtBubble.style.display='block';log(`${source} collected a shiny ${label} ${kind} for the pocket-change jar.`);
       if(source==='Blip')observePersonality({id:'item:coins',category:'item',label:'Shiny coins',
         opinion:'Little metal circles can turn into snacks at Bossman’s.',mood:'curious',creativity:1});
       if(coin.value===100)noteBlipRequestEvent({type:'coin',value:coin.value});
-      showToast(`${label.toUpperCase()} COLLECTED · POCKET CHANGE ${formatPence(pocketChangePence)}`);
+      showToast(`+${label} · POCKET CHANGE ${formatPence(pocketChangePence)}`);
+      return true;
     }
     function collectCoinAtEvent(event){
       if(cameraMode!=='walk'||!coins.length)return;
@@ -6242,21 +6404,22 @@
     }
     function updateCoins(time,allowCharacterActions=true){
       for(const coin of coins){
-        coin.group.rotation.y=time*.9+coin.phase;
-        coin.group.position.y=coin.groundY;
+        if(coin.flutter)coin.flutter.rotation.z=.045*Math.sin(time*2+coin.phase);
+        if(coin.glint)coin.glint.scale.x=.45+.55*Math.max(0,Math.sin(time*1.7+coin.phase));
       }
-      if(time>=coinNextSpawnAt&&coins.length<8){
-        spawnCoin(time);coinNextSpawnAt=time+THREE.MathUtils.randFloat(18,30);
-      }
-      if(allowCharacterActions&&!gravityLeak&&time>=coinNextChipBatAt&&getCompanion('Chip')?.loaded&&coins.length<8){
-        const chip=getCompanion('Chip'),angle=Math.random()*Math.PI*2;
-        const coin=spawnCoinAt(chip.actor.position.x+Math.cos(angle)*1.1,chip.actor.position.z+Math.sin(angle)*1.1);
-        if(coin){
-          setCompanionBubble(chip,'MRRP!',time,2);
-          thoughtBubble.textContent='Chip accidentally batted a shiny coin out of a bush.';thoughtBubble.style.display='block';
-          log('Chip accidentally batted a shiny coin out of a bush.');
+      if(allowCharacterActions&&navigationReady&&!shopStateReadFailed){
+        const now=Date.now();
+        if(!currencyState.nextSpawnAt){
+          const previous=currencyState;currencyState={...currencyState,nextSpawnAt:now+currencyIntervalMs()};
+          if(!saveShopState())currencyState=previous;
+        }else if(now>=currencyState.nextSpawnAt&&currencyState.items.length<MAX_CURRENCY_PICKUPS){
+          const item=spawnCoin(),previous=currencyState;
+          currencyState={...currencyState,nextSpawnAt:now+currencyIntervalMs(),
+            items:item?[...currencyState.items,item]:currencyState.items};
+          if(!saveShopState())currencyState=previous;
+          else if(item)reconcileCurrencyPickups();
+          else showToast('NO CLEAR POCKET CHANGE SPAWN FOUND');
         }
-        coinNextChipBatAt=time+THREE.MathUtils.randFloat(38,58);
       }
       for(const coin of allowCharacterActions?[...coins]:[]){
         if(Math.hypot(coin.group.position.x-character.position.x,coin.group.position.z-character.position.z)<1.15){
@@ -6806,7 +6969,8 @@
         resetAlienSteering();alienStuckAnchor.copy(character.position);alienStuckElapsed=0;
         return;
       }
-      if(alienDecisionTarget&&alienTargetActions.includes(alienDecisionTarget.action)){
+      if(alienDecisionTarget&&(alienTargetActions.includes(alienDecisionTarget.action)||
+        ['visit_graff_shop','inspect_coin','scavenge_paint'].includes(alienDecisionTarget.action))){
         const finalTarget=alienDecisionTarget.waypoints[alienDecisionTarget.waypoints.length-1];
         rememberRoamSpot(alienBlockedSpots,finalTarget?.position||alienDecisionTarget.position);
         alienDecisionTarget={
@@ -6881,6 +7045,11 @@
       thoughtBubble.textContent=decision.thought.trim();thoughtBubble.style.display='block';
       const needsGoal=getNeedsGoal();
       let selectedAction=decision.target_action;
+      if(blipSpraySupply.level<=0&&needsGoal!=='rest'&&!offeringQueue.length){
+        if(!alienDecisionTarget||alienDecisionTarget.reached||
+          !['visit_graff_shop','inspect_coin','scavenge_paint'].includes(alienDecisionTarget.action))assignPaintSupplyGoal();
+        return;
+      }
       if(needsGoal)assignNeedsGoal(needsGoal);
       else if(offeringQueue.length)assignOfferingTarget(offeringQueue[0]);
       else{
@@ -7067,7 +7236,7 @@
       character.position.z+=skateLedge.deckHeight*Math.sin(board.rotation.x);
     }
     function maybeAssignSkateVisit(time){
-      if(!skateLedge||skateRide||gravityLeak||busStop?.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||
+      if(blipSpraySupply.level<=0||!skateLedge||skateRide||gravityLeak||busStop?.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||
         needs.energy<70||needs.wonder<70||getNeedsGoal()||offeringQueue.length||
         time<nextSkateVisitAt||(alienDecisionTarget&&!alienDecisionTarget.reached))return;
       nextSkateVisitAt=time+(novelty.vibe.id==='skater'?60:100);
@@ -7153,17 +7322,16 @@
     }
     window.getWorldState=getWorldState;
     function assignAlienTarget(action){
-      if(action==='paint_graffiti'&&(!graffitiWallsReady||Math.max(needs.wonder,needs.joy)<=60))action='wander';
+      if(action==='paint_graffiti'&&(blipSpraySupply.level<=0||!graffitiWallsReady||Math.max(needs.wonder,needs.joy)<=60))action='wander';
       if(action==='inspect_billboard'&&!billboardScreenReady)action='wander';
       let graffitiSide=null;
       let position,objectName,zoneId=null,lookAt=null,animation='walk';
       if(action==='paint_graffiti'){
-        const commissionActive=shopCommission&&!shopCommission.completedAt;
-        const canControlReady=commissionActive||billboardState.graffitiSessions>=3||needs.wonder>=82;
-        graffitiSide=!commissionActive&&skateArea&&Math.random()<.18?'funbox':
-          !commissionActive&&halfpipe&&Math.random()<.18?'halfpipe':
-          !commissionActive&&skateLedge&&Math.random()<.25?'skate':
-          billboardScreenReady&&canControlReady&&Math.random()<(commissionActive ? .65 : .28)?'billboard':
+        const canControlReady=billboardState.graffitiSessions>=3||needs.wonder>=82;
+        graffitiSide=skateArea&&Math.random()<.18?'funbox':
+          halfpipe&&Math.random()<.18?'halfpipe':
+          skateLedge&&Math.random()<.25?'skate':
+          billboardScreenReady&&canControlReady&&Math.random()<.28?'billboard':
             graffitiStudioState.lastWall==='east'?'west':'east';
         const anchor=targetAnchors[graffitiSide==='east'?'graffitiEast':'graffitiWest'];
         if(graffitiSide==='billboard'){
@@ -7339,11 +7507,70 @@
         void triggerAlienFreeWill(true);
       },1500);
     }
+    const paintPatrolZones=['graff-shop','flats','underpass','skatepark','chippy'];
+    let paintPatrolIndex=Math.floor(Math.random()*paintPatrolZones.length),nextPaintSearchAt=0;
+    function assignPaintSupplyGoal(){
+      const affordable=bestAffordableSprayCan(pocketChangePence);
+      const coin=!affordable?findNearbyPaintCoin(coins,character.position,point=>isRecentRoamSpot(alienBlockedSpots,point)):null;
+      let patrol=null;
+      if(!affordable&&!coin){
+        const zones=worldZones.all();
+        for(let attempt=0;attempt<paintPatrolZones.length;attempt++){
+          const id=paintPatrolZones[paintPatrolIndex];
+          paintPatrolIndex=(paintPatrolIndex+1)%paintPatrolZones.length;
+          const zone=zones.find(entry=>entry.id===id),point=zone?.position();
+          if(!point||isRecentRoamSpot(alienBlockedSpots,point))continue;
+          const spot=playerPlacement.find(point.x,point.z,point.y+2.2,5.25);
+          if(!spot||Math.hypot(spot.x-character.position.x,spot.z-character.position.z)<4)continue;
+          const ground=findWalkableGround(spot.x,spot.z,spot.y,2,.55);
+          if(ground===null||!isOpenGroundSpot(spot.x,spot.z,ground))continue;
+          patrol={position:new THREE.Vector3(spot.x,ground,spot.z),objectName:zone.label};break;
+        }
+        if(!patrol)patrol=findRandomOpenGroundTarget({local:true,minDistance:4,maxDistance:18});
+      }
+      if((affordable&&!graffShop)||(!affordable&&!coin&&!patrol)){
+        alienDecisionTarget={action:'idle_chill',position:character.position.clone(),objectName:'Waiting for pocket change',
+          waypoints:[],lookAt:null,reached:true,pace:1};
+        nextAlienDecisionAt=clock.elapsedTime+8;
+        thoughtBubble.textContent=affordable?'Waiting for Graff Shop to open.':"Can's empty! Need £2.50+ for Graff Shop...";
+        thoughtBubble.style.display='block';return;
+      }
+      const position=(affordable?graffShop.target.position:coin?coin.group.position:patrol.position).clone();
+      const objectName=affordable?'Graff Shop':coin?'Shiny coin':patrol.objectName;
+      const hill=hillAccessWaypoints(position),tunnel=underpassAccessWaypoints(position);
+      const exit=shopAccessWaypoints(position).slice(0,-1);
+      const waypoints=(hill.length?hill:tunnel.length?tunnel:exit)
+        .concat([{position,objectName}]);
+      const first=waypoints.shift();
+      activeNeedsGoal=null;
+      alienDecisionTarget={action:affordable?'visit_graff_shop':coin?'inspect_coin':'scavenge_paint',coinId:coin?.id,
+        position:first.position.clone(),objectName:first.objectName,waypoints,reached:false,pace:1,
+        lookAt:affordable?graffShop.target.lookAt:position,arrivalAnimation:'look'};
+      atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
+      thoughtBubble.textContent=affordable?'Time for a fresh can from Graff Shop.':
+        coin?'A shiny coin could buy more paint.':`I'll look around ${objectName} for pocket change.`;
+      thoughtBubble.style.display='block';
+    }
+    function updatePaintSupplySearch(time){
+      if(time<nextPaintSearchAt||blipSpraySupply.level>0||isSleeping||activeAlienGraffiti||
+        getNeedsGoal()==='rest'||offeringQueue.length||!['scavenge_paint','inspect_coin'].includes(alienDecisionTarget?.action)||
+        alienDecisionTarget.reached)return;
+      nextPaintSearchAt=time+1;
+      if(bestAffordableSprayCan(pocketChangePence)||
+        (alienDecisionTarget.action==='inspect_coin'&&!coins.some(coin=>coin.id===alienDecisionTarget.coinId))||
+        (alienDecisionTarget.action==='scavenge_paint'&&
+          findNearbyPaintCoin(coins,character.position,point=>isRecentRoamSpot(alienBlockedSpots,point))))assignPaintSupplyGoal();
+    }
     async function triggerAlienFreeWill(force=false){
       if(!navigationReady||worldSync?.isGuest())return;
       if(isThinking||activeAlienGraffiti||skateRide||alienDecisionTarget?.action==='skate_approach')return;
       if(!force&&alienDecisionTarget&&!alienDecisionTarget.reached)return;
       if(!force&&alienDecisionTarget?.reached&&clock.elapsedTime<nextAlienDecisionAt)return;
+      if(blipSpraySupply.level<=0&&getNeedsGoal()!=='rest'&&!offeringQueue.length){
+        if(!alienDecisionTarget||alienDecisionTarget.reached||
+          !['visit_graff_shop','inspect_coin','scavenge_paint'].includes(alienDecisionTarget.action))assignPaintSupplyGoal();
+        return;
+      }
       isThinking=true;
       try{
         const apiKey=(worldStore.getItem('underpassGeminiKey')||'').trim();
@@ -7730,6 +7957,7 @@
         nearest=distance;interact=handler;
       }
       if(shopCounterReady)consider(anchorPosition(targetAnchors.shop),4.5,openBossmanMenu);
+      if(graffShop)consider(graffShop.target.position,4.5,openGraffShopMenu);
       if(chippyVan)consider(chippyVan.hatch.getWorldPosition(mobileInteractionPosition),3.5,openChippyMenu,true);
       mobileInteractionPosition.copy(boombox.position);mobileInteractionPosition.y+=.35;
       consider(mobileInteractionPosition,2.5,toggleBoomboxAudio,true,boomboxCollisionMeshes);
@@ -7757,6 +7985,13 @@
       },{capture:true});
     }
     const shopClickRaycaster=new THREE.Raycaster(),shopClickPointer=new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown',event=>{
+      if(sprayMode||event.button!==0||cameraMode!=='walk'||!graffShop)return;
+      const position=graffShop.target.position;
+      if(Math.hypot(camera.position.x-position.x,camera.position.z-position.z)<4.5){
+        event.preventDefault();event.stopImmediatePropagation();openGraffShopMenu();
+      }
+    },{capture:true});
     renderer.domElement.addEventListener('pointerdown',event=>{
       if(sprayMode||event.button!==0||!shopCounterReady)return;
       const position=anchorPosition(targetAnchors.shop);
@@ -7808,7 +8043,6 @@
         paintSpraySegment(hit.side,hit.uv,hit.uv);return;
       }
       if(hit.side!==activeSpraySide){
-        if(shopCommission&&!shopCommission.completedAt)saveShopState();
         saveGraffitiSurface(activeSpraySide);
         activeSpraySide=hit.side;previousSprayUv=hit.uv;paintSpraySegment(hit.side,hit.uv,hit.uv);return;
       }
@@ -8732,13 +8966,6 @@
         create:()=>({text:"Where does the 52 to town go? Call another bus."}),
         matches:event=>event.type==='wait-for-bus',
         memory:'Another 52 is on its way. Its destination is still a mystery.'
-      },
-      {
-        id:'bossman-commission',reward:{joy:4,wonder:4,familiarity:1},
-        available:()=>Boolean(shopCommission&&!shopCommission.completedAt),
-        create:()=>({text:`Bossman wants a billboard piece inspired by ${shopCommission.topic}. Let's paint it and mark it done at the counter.`}),
-        matches:event=>event.type==='bossman-commission',
-        memory:'Bossman liked our billboard piece.'
       }
     ];
     let blipRequests={version:1,active:[],completed:[]};
@@ -8781,8 +9008,6 @@
     function refreshBlipRequests(){
       if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
       const now=Date.now();let nextAt=Infinity,changed=false;
-      const active=blipRequests.active.filter(request=>request.id!=='bossman-commission'||shopCommission&&!shopCommission.completedAt);
-      if(active.length!==blipRequests.active.length){blipRequests.active=active;changed=true}
       for(const definition of blipRequestDefinitions){
         if(definition.available&&!definition.available())continue;
         if(blipRequests.active.some(request=>request.id===definition.id))continue;
@@ -9366,6 +9591,7 @@
       }
       applyTimeOfDay(time,dt);
       graffShop?.update(nightBlend,sceneBrightness());
+      graffitiGlowNight.value=nightBlend*sceneBrightness();
       updateSkateAreaLighting(skateArea,nightBlend,sceneBrightness);
       updateChippyVan(time,dt);
       const syncGuest=worldSync?.isGuest()===true;
@@ -9387,6 +9613,7 @@
       const groundY=alienGroundHeight(character.position.x,character.position.z,character.position.y);
       let isWalking=false,brainFreeze=false;
       if(!syncGuest){
+      updatePaintSupplySearch(time);
       if(alienMixer){
         if(snowHeadApplied&&snowHeadBone){snowHeadBone.quaternion.multiply(snowHeadTiltInverse);snowHeadApplied=false}
         alienMixer.update(dt);
@@ -9478,6 +9705,17 @@
             }
             alienDecisionTarget.action='wander';
             alienDecisionTarget.objectName='Coin lead complete';
+          }else if(alienDecisionTarget.action==='visit_graff_shop'){
+            const item=bestAffordableSprayCan(pocketChangePence);
+            if(blipSpraySupply.level>0){
+              thoughtBubble.textContent='The can is already full enough to paint.';
+              thoughtBubble.style.display='block';
+            }else if(item)buyGraffShopItem(item,true);
+            else{
+              thoughtBubble.textContent="I'll find more pocket change for Graff Shop.";
+              thoughtBubble.style.display='block';
+            }
+            nextAlienDecisionAt=time+2;
           }else if(alienDecisionTarget.action==='inspect_bus_stop'){
             if(busStop)busStop.blipVisited=true;
             recordDiscovery('bus-stop','Bus Stop','The sheltered bench and glowing timetable are a good place to watch the 52.',5);
@@ -9682,7 +9920,7 @@
             activeAlienAction===alienAnimationActions.look?'look':'idle',bubble:thoughtBubble.textContent},cats});
       }
       updateEatingTreatPiles(time);
-      updateCoins(time,!syncGuest);
+      updateCoins(time,!worldSync||worldSync.isHost());
       updateCassetteTape(time);
       if(!syncGuest&&performance.now()<identityThoughtUntil&&thoughtBubble.textContent!==blipIdentityThought){
         thoughtBubble.textContent=blipIdentityThought;
@@ -9739,15 +9977,17 @@
     if(worldSync){
       const wallVersions={};
       applySyncWall=(side,image)=>{
-        const surface=graffitiSurfaces[side];
+        const glow=side.startsWith('glow-'),surface=graffitiSurfaces[glow?side.slice(5):side];
         if(!surface)return;
+        const canvas=glow?surface.glowCanvas:surface.canvas,context=glow?surface.glowContext:surface.context;
+        const texture=glow?surface.glowTexture:surface.texture;
         const version=wallVersions[side]=(wallVersions[side]||0)+1;
         const decoded=new Image();
         decoded.onload=()=>{
           if(wallVersions[side]!==version)return;
-          surface.context.clearRect(0,0,graffitiWidth,graffitiHeight);
-          surface.context.drawImage(decoded,0,0,graffitiWidth,graffitiHeight);
-          surface.texture.needsUpdate=true;
+          context.clearRect(0,0,canvas.width,canvas.height);
+          context.drawImage(decoded,0,0,canvas.width,canvas.height);
+          texture.needsUpdate=true;
         };
         decoded.onerror=()=>{console.error('Shared graffiti could not be decoded:',side);showToast('GRAFFITI SYNC FAILED')};
         decoded.src=image;
@@ -9756,6 +9996,12 @@
         try{
           if(name==='underpassDiary')replaceLogs(value);
           else if(name==='underpassGuestbook'){guestbookEntries=parseGuestbook(value);renderGuestbook()}
+          else if(name==='underpassShopState'){
+            const incoming=JSON.parse(value);
+            pocketChangePence=incoming.pence;shopPurchaseHistory=incoming.purchases;
+            blipSpraySupply=readSpraySupply(incoming);
+            currencyState=incoming.currency||emptyCurrencyState();reconcileCurrencyPickups();renderPocketChange();
+          }
           else if(name==='underpassNeeds'){
             const incoming=JSON.parse(value);
             for(const key of Object.keys(needs))if(Number.isFinite(incoming[key]))needs[key]=THREE.MathUtils.clamp(incoming[key],0,100);
@@ -9779,6 +10025,9 @@
       };
       await graffitiRestore;
       syncReady=true;worldSync.activate();
+      if(worldSync.isHost()&&worldStore.getItem('underpassShopState')){
+        worldSync.setValue('underpassShopState',worldStore.getItem('underpassShopState'));
+      }
     }
     function handleVisibilityChange(){
       tabHidden=document.hidden;

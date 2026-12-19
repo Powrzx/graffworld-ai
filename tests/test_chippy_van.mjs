@@ -68,7 +68,7 @@ test('chippy purchases require an open van and enough pocket change',()=>{
   const context={};
   runInNewContext(`
     ${section('    const chippyMenuItems=[','    const bossmanMenuItems=[')}
-    let chippyVan={open:true},pocketChangePence=200,closed=0,saves=0;
+    let chippyVan={open:true},pocketChangePence=200,closed=0,saves=0,worldSync=null;
     const needs={},logs=[],thoughtBubble={style:{}};
     function changeNeed(key,value){needs[key]=(needs[key]||0)+value}
     function saveShopState(){saves++} function saveNeeds(){} function renderNeeds(){}
