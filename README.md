@@ -86,6 +86,11 @@ hold Spray / Use while aiming at a nearby paintable surface; with the can off,
 the button uses a nearby counter or boombox. The controls hide in photo mode,
 dialogs and mobile drawers.
 
+Each page load starts at a randomly selected safe estate viewpoint facing
+clear space. Switching to Walk Around drops you onto clear ground beneath the
+current camera while keeping your horizontal facing. If there is no safe ground
+nearby, the camera stays in its current mode.
+
 Press **P** to enter Photo Mode and use the shutter to save a high-resolution
 PNG card to the Scrapbook. **SAVE PNG** downloads the card, including its
 caption and date. Capture resolution may be reduced by the device's graphics

@@ -584,7 +584,7 @@
     import { createStylizedTrees } from './stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke } from './blip-graffiti-studio.js';
-    import { createCharacterCollision,createNoveltyEngine } from './characters-ai.js';
+    import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine } from './characters-ai.js';
     import { createScrapbook,createDiary } from './ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './world-environment.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry } from './poi-interactions.js';
@@ -950,6 +950,9 @@
 
     const controls=new OrbitControls(camera,renderer.domElement);
     controls.target.set(0,.6,-6);controls.enableDamping=true;controls.dampingFactor=.065;
+    const initialCameraPosition=camera.position.clone(),initialCameraTarget=controls.target.clone();
+    let cameraUserInteracted=false;
+    controls.addEventListener('start',()=>{cameraUserInteracted=true});
     controls.enablePan=true;controls.screenSpacePanning=true;
     controls.enableRotate=true;controls.enableZoom=true;controls.enableDamping=true;
     controls.rotateSpeed=.72;controls.zoomSpeed=.72;
@@ -1279,6 +1282,8 @@
       registerCollisionModel,registerGroundModel,radialWallCollision,findWalkableGround,walkableHeight,
       alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering}=
       createCharacterCollision(THREE,setDoubleSided,pathHeight);
+    const playerGroundSurfaces=new WeakSet();
+    let playerEstateBounds=null;
     function findSceneObject(model,...names){
       const wanted=new Set(names.map(name=>name.toLowerCase().replace(/[^a-z0-9]/g,'')));
       let found=null;
@@ -4633,6 +4638,7 @@
       const road=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:'#33373b',roughness:1,side:THREE.DoubleSide}));
       road.name='Bus stop lane';road.receiveShadow=true;world.add(road);road.updateMatrixWorld(true);
       registerGroundModel(road);
+      playerGroundSurfaces.add(road);
       const curb=new THREE.InstancedMesh(new THREE.BoxGeometry((roadEnd-roadStart)/segments,.10,.13),metal,segments);
       const curbTransform=new THREE.Object3D();
       for(let i=0;i<segments;i++){
@@ -4882,6 +4888,16 @@
       configureRainShelter(model);
       registerCollisionModel(model);
       registerGroundModel(model);
+      for(const name of ['Ground plane | grass at Z zero','Grass bank | left slope','Grass bank | right slope',
+        'Grass cap | flat over tunnel roof','Tunnel floor','UFO_Grassland','UFO | scorched dirt berm']){
+        const surface=findSceneObject(model,name);
+        if(surface)playerGroundSurfaces.add(surface);
+      }
+      const estateGround=findSceneObject(model,'Ground plane | grass at Z zero');
+      if(!estateGround)throw new Error('Estate ground is missing for player placement');
+      playerEstateBounds=new THREE.Box3().setFromObject(estateGround);
+      playerEstateBounds.min.x+=collisionRadius;playerEstateBounds.min.z+=collisionRadius;
+      playerEstateBounds.max.x-=collisionRadius;playerEstateBounds.max.z-=collisionRadius;
       try{walkLadders.install(model)}
       catch(error){console.error('Walkable ladders could not be installed:',error);showToast('LADDERS COULD NOT BE PLACED')}
       try{skateLedge=skatepark.createSkateLedge(model)}
@@ -6596,6 +6612,7 @@
       }
       routeIndex=Math.floor(Math.random()*route.length);
       navigationReady=true;
+      initializePlayerSpawn();
       const worldState=getWorldState();
       handleAlienDecision(generateLocalDecision(worldState,true),worldState);
     }
@@ -7194,6 +7211,32 @@
     const orbitFlyVelocity=new THREE.Vector3(),orbitFlyForward=new THREE.Vector3(),orbitFlyRight=new THREE.Vector3();
     const orbitFlyMove=new THREE.Vector3(),orbitFlyVertical=new THREE.Vector3(0,1,0),orbitFlyDelta=new THREE.Vector3();
     const orbitLookEuler=new THREE.Euler(0,0,0,'YXZ'),orbitLookDirection=new THREE.Vector3();
+    const playerTreeMatrix=new THREE.Matrix4(),playerTreePosition=new THREE.Vector3();
+    const playerPlacement=createPlayerPlacement({THREE,staticWalkableMeshes,collisionMeshes,
+      getBounds:()=>playerEstateBounds,
+      getViewObstacles:()=>{
+        if(!stylizedTrees)return [];
+        const meshes=[stylizedTrees.trunkMesh,stylizedTrees.foliageMesh];
+        for(const mesh of meshes)mesh.updateWorldMatrix(true,false);
+        return meshes;
+      },
+      isWalkableSurface:object=>playerGroundSurfaces.has(object)||object.parent?.name==='Billboard ladder landing and edge stops',
+      isClear:(x,z,y)=>{
+        for(let angle=0;angle<8;angle++){
+          const direction=angle*Math.PI/4;
+          if(hasSolidCollision(x,z,Math.cos(direction)*.2,Math.sin(direction)*.2,y,1.7,collisionRadius))return false;
+        }
+        if(stylizedTrees){
+          const trunks=stylizedTrees.trunkMesh;trunks.updateWorldMatrix(true,false);
+          for(let index=0;index<trunks.count;index++){
+            trunks.getMatrixAt(index,playerTreeMatrix);playerTreeMatrix.premultiply(trunks.matrixWorld);
+            playerTreePosition.setFromMatrixPosition(playerTreeMatrix);
+            if(Math.hypot(x-playerTreePosition.x,z-playerTreePosition.z)<
+              collisionRadius+.25*playerTreeMatrix.getMaxScaleOnAxis())return false;
+          }
+        }
+        return true;
+      }});
     let walkEyeHeight=1.1,walkYaw=Math.PI,walkPitch=0,draggingWalkLook=false,lastPointerX=0,lastPointerY=0;
     let walkGrounded=false,walkJumpRequested=false,walkVerticalVelocity=0,walkBobPhase=0,walkBobOffset=0;
     const walkKeyCodes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
@@ -7209,8 +7252,59 @@
         document.exitPointerLock();
       }
     }
+    function initializePlayerSpawn(){
+      if(cameraUserInteracted||cameraMode!=='orbit'||
+        camera.position.distanceToSquared(initialCameraPosition)>.0001||
+        controls.target.distanceToSquared(initialCameraTarget)>.0001)return;
+      const spots=[
+        {id:'south',position:{x:0,y:1,z:21},yaw:0},
+        {id:'north',position:{x:0,y:1,z:-21},yaw:Math.PI},
+        {id:'skate',position:skateArea?.graffitiApproach,yaw:Math.PI},
+        {id:'shop',position:shopCounterReady?targetAnchors.shop.position:null,yaw:Math.PI/2},
+        {id:'trees',position:treeShadeAnchor,yaw:-Math.PI/2},
+        {id:'chippy',position:chippyVan?.blipSpot,yaw:Math.PI},
+        {id:'mound',position:{x:0,y:5.5,z:0},yaw:Math.PI/2}
+      ].filter(spot=>spot.position);
+      let previous=null;
+      try{previous=sessionStorage.getItem('underpassPlayerSpawn')}
+      catch(error){console.warn('Previous player spawn could not be read:',error)}
+      for(let i=spots.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));[spots[i],spots[j]]=[spots[j],spots[i]];
+      }
+      const order=spots.filter(spot=>spot.id!==previous).concat(spots.filter(spot=>spot.id===previous));
+      for(const spot of order){
+        const point=spot.position,placed=playerPlacement.find(point.x,point.z,point.y+2.5,4.5);
+        if(!placed)continue;
+        const yaw=playerPlacement.findClearView(placed,walkEyeHeight,spot.yaw);
+        if(yaw===null)continue;
+        camera.position.set(placed.x,placed.y+walkEyeHeight,placed.z);
+        controls.target.set(placed.x-Math.sin(yaw)*8,camera.position.y,placed.z-Math.cos(yaw)*8);
+        controls.update();
+        try{sessionStorage.setItem('underpassPlayerSpawn',spot.id)}
+        catch(error){console.warn('Player spawn could not be remembered:',error)}
+        return;
+      }
+      console.error('No safe player spawn could be found.');
+      showToast('PLAYER SPAWN COULD NOT BE PLACED');
+    }
     function setCameraMode(mode){
       if(!['orbit','walk','follow'].includes(mode)||mode===cameraMode)return;
+      cameraUserInteracted=true;
+      let walkStart=null,initialWalkYaw=walkYaw;
+      if(mode==='walk'){
+        if(!navigationReady){
+          showToast('ESTATE STILL LOADING');return;
+        }
+        camera.getWorldDirection(orbitLookDirection);
+        initialWalkYaw=orbitLookDirection.x**2+orbitLookDirection.z**2>1e-8
+          ?Math.atan2(-orbitLookDirection.x,-orbitLookDirection.z)
+          :orbitLookEuler.setFromQuaternion(camera.quaternion,'YXZ').y;
+        walkStart=playerPlacement.find(camera.position.x,camera.position.z,camera.position.y);
+        if(!walkStart){
+          console.error('No safe walkable ground was found beneath the camera.');
+          showToast('NO SAFE WALKABLE GROUND NEARBY');return;
+        }
+      }
       exitWalkPointerLock();
       cameraMode=mode;
       walkLadders.reset();
@@ -7220,10 +7314,9 @@
       walkKeys.clear();orbitFlyKeys.clear();walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);
       walkJumpRequested=false;walkVerticalVelocity=0;walkBobOffset=0;
       if(mode==='walk'){
-        walkEyeHeight=1.1;walkYaw=Math.PI;walkPitch=0;draggingWalkLook=false;
-        const startGroundY=findWalkableGround(0,-8,0,2,.55)??pathHeight(-8);
+        walkEyeHeight=1.1;walkYaw=initialWalkYaw;walkPitch=0;draggingWalkLook=false;
         walkGrounded=true;
-        camera.position.set(0,startGroundY+walkEyeHeight,-8);camera.rotation.order='YXZ';camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+        camera.position.set(walkStart.x,walkStart.y+walkEyeHeight,walkStart.z);camera.rotation.order='YXZ';camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
         controls.enabled=false;document.body.classList.add('walk-mode');
         cameraHint.textContent=sprayMode?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT':'WASD / ARROWS WALK · SHIFT SPRINT · SPACE JUMP · DRAG TO LOOK';
         renderer.domElement.focus({preventScroll:true});

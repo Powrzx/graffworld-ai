@@ -163,6 +163,59 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
     alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering};
 }
 
+export function createPlayerPlacement({THREE,staticWalkableMeshes,collisionMeshes,getBounds,isWalkableSurface,isClear,getViewObstacles=()=>[]}){
+  const raycaster=new THREE.Raycaster(),origin=new THREE.Vector3(),down=new THREE.Vector3(0,-1,0);
+  const up=new THREE.Vector3(0,1,0),normal=new THREE.Vector3(),viewDirection=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
+  function candidate(x,z,fromY){
+    origin.set(x,fromY,z);raycaster.set(origin,down);raycaster.near=0;raycaster.far=Infinity;
+    const hit=raycaster.intersectObjects(staticWalkableMeshes,false)[0];
+    if(!hit||!hit.face||!isWalkableSurface(hit.object))return null;
+    normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+    if(normal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize().y<=.55)return null;
+    const y=hit.point.y;
+    if(!isClear(x,z,y))return null;
+    origin.set(x,y+.05,z);raycaster.set(origin,up);raycaster.far=1.65;
+    if(raycaster.intersectObjects(collisionMeshes,false).length)return null;
+    return {x,y,z};
+  }
+  function find(x,z,fromY,maxRadius=24){
+    const bounds=getBounds();
+    if(!bounds||![x,z,fromY].every(Number.isFinite))return null;
+    x=THREE.MathUtils.clamp(x,bounds.min.x,bounds.max.x);
+    z=THREE.MathUtils.clamp(z,bounds.min.z,bounds.max.z);
+    const direct=candidate(x,z,fromY);
+    if(direct)return direct;
+    for(let radius=.75;radius<=maxRadius;radius+=.75){
+      for(let i=0;i<24;i++){
+        const angle=i*Math.PI/12,nx=x+Math.cos(angle)*radius,nz=z+Math.sin(angle)*radius;
+        if(nx<bounds.min.x||nx>bounds.max.x||nz<bounds.min.z||nz>bounds.max.z)continue;
+        const found=candidate(nx,nz,fromY);
+        if(found)return found;
+      }
+    }
+    return null;
+  }
+  function findClearView(position,eyeHeight,preferredYaw){
+    const extra=getViewObstacles();
+    origin.set(position.x,position.y+eyeHeight,position.z);
+    for(let i=0;i<16;i++){
+      const step=i===0?0:(i%2?Math.ceil(i/2):-i/2);
+      const yaw=preferredYaw+step*Math.PI/8;
+      let clear=true;
+      for(const offset of [0,-.2,.2]){
+        const angle=yaw+offset;
+        viewDirection.set(-Math.sin(angle),0,-Math.cos(angle));
+        raycaster.set(origin,viewDirection);raycaster.near=.01;raycaster.far=offset===0?6:3;
+        if(raycaster.intersectObjects(collisionMeshes,false).length||
+          raycaster.intersectObjects(extra,false).length){clear=false;break}
+      }
+      if(clear)return yaw;
+    }
+    return null;
+  }
+  return {find,findClearView};
+}
+
 export function createNoveltyEngine(){
   const memories=new Map();
   const vibes=[
