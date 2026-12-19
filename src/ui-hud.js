@@ -49,6 +49,9 @@ export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAI
     ?`${brainScanGoalNames[plan.goal]||plan.goal} · ${brainScanStepNames[step]||String(step||'').replaceAll('_',' ')}`
     :'Choosing what to do next';
   query('#brainScanReason').textContent=brain.lastFiredReason||'Waiting for the next thought beat.';
+  const attention=brain.attentionFocus;
+  query('#brainScanAttention').textContent=attention&&attention.kind!=='none'&&attention.until>now
+    ?`${attention.kind==='heard'?'HEARD':'EYEING'} · ${attention.label}`:'ATTENTION · SCANNING THE ESTATE';
 
   const driveEntries=Object.entries(brain.driveScores||{});
   const leadingDrive=driveEntries.sort((a,b)=>b[1]-a[1])[0]?.[0];
@@ -282,7 +285,9 @@ export function createControlsGuide({canvas}){
   return{showWelcome};
 }
 
-export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,getAlienName}){
+export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,getAlienName,
+  onSnap=()=>{}}){
+  if(typeof onSnap!=='function')throw new TypeError('Scrapbook snap callback must be a function');
   let photoModeActive=false,photoZoom=1,photoTilt=0,pendingPhotoCaptures=0;
   let scrapbookPhotos=[];
   try{
@@ -383,6 +388,7 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
     const dataUrl=source.toDataURL('image/png');
     if(!dataUrl.startsWith('data:image/png;'))throw new Error('PNG encoding failed');
     saveScrapbook([...scrapbookPhotos,{dataUrl,caption,time,timestamp:now.getTime(),cardComposited:true}].slice(-24));
+    onSnap();
     showToast('POLAROID SAVED · SCRAPBOOK');
     renderScrapbook();
   }

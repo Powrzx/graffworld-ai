@@ -367,6 +367,41 @@ function emptyBrainScanState(now=Date.now()){
     driveScores:emptyDriveScores(),lastFiredReason:'Waiting for the next thought beat.',
     dailyBuffer:[],coreBeliefs:[]};
 }
+const ritualIds=['beatzDigger','snapper','treatGiver','nightOwl','graffPartner'];
+function emptyVisitorRitual(){
+  return {beatzDigger:{count:0,lastAt:0},snapper:{count:0,lastAt:0},treatGiver:{count:0,lastAt:0},
+    nightOwl:{count:0,lastAt:0},graffPartner:{count:0,lastAt:0},lastGreetingAt:0};
+}
+function emptyAttentionFocus(){
+  return {kind:'none',label:'Nothing in focus.',at:0,until:0,x:0,y:0,z:0};
+}
+function validAttentionFocus(focus){
+  return focus&&typeof focus==='object'&&!Array.isArray(focus)&&
+    Object.keys(focus).length===7&&['none','eyeing','heard'].includes(focus.kind)&&
+    typeof focus.label==='string'&&focus.label.length>0&&focus.label.length<=120&&
+    Number.isFinite(focus.at)&&focus.at>=0&&Number.isFinite(focus.until)&&focus.until>=0&&
+    ['x','y','z'].every(axis=>Number.isFinite(focus[axis])&&Math.abs(focus[axis])<10000);
+}
+function validVisitorRitual(ritual){
+  return ritual&&typeof ritual==='object'&&!Array.isArray(ritual)&&
+    Object.keys(ritual).length===ritualIds.length+1&&
+    ritualIds.every(id=>ritual[id]&&typeof ritual[id]==='object'&&!Array.isArray(ritual[id])&&
+      Object.keys(ritual[id]).length===2&&Number.isSafeInteger(ritual[id].count)&&ritual[id].count>=0&&
+      ritual[id].count<=1000000&&Number.isFinite(ritual[id].lastAt)&&ritual[id].lastAt>=0)&&
+    Number.isFinite(ritual.lastGreetingAt)&&ritual.lastGreetingAt>=0;
+}
+function validDaydreams(history,inspiration){
+  return Array.isArray(history)&&history.length<=8&&history.every(dream=>
+    dream&&typeof dream==='object'&&!Array.isArray(dream)&&Object.keys(dream).length===3&&
+    typeof dream.text==='string'&&dream.text.length>0&&dream.text.length<=240&&
+    Number.isFinite(dream.at)&&dream.at>=0&&Array.isArray(dream.motifs)&&dream.motifs.length>=1&&
+    dream.motifs.length<=3&&dream.motifs.every(motif=>artMotifs.includes(motif)))&&
+    (inspiration===null||inspiration&&typeof inspiration==='object'&&!Array.isArray(inspiration)&&
+      Object.keys(inspiration).length===3&&Array.isArray(inspiration.motifs)&&inspiration.motifs.length>=1&&
+      inspiration.motifs.length<=3&&inspiration.motifs.every(motif=>artMotifs.includes(motif))&&
+      Number.isFinite(inspiration.until)&&inspiration.until>=0&&
+      typeof inspiration.text==='string'&&inspiration.text.length>0&&inspiration.text.length<=240);
+}
 function validHobbies(hobbies){
   return hobbies&&typeof hobbies==='object'&&!Array.isArray(hobbies)&&
     Object.keys(hobbies).length===Object.keys(BLIP_HOBBIES).length&&
@@ -470,7 +505,7 @@ function validBrainPlan(plan){
 }
 
 export function validBlipBrain(value){
-  if(!value||![1,2,3,4,5].includes(value.version)||!value.traits||!value.drives)return false;
+  if(!value||![1,2,3,4,5,6].includes(value.version)||!value.traits||!value.drives)return false;
   const validUnit=(record,key)=>Number.isFinite(record[key])&&record[key]>=0&&record[key]<=1;
   if(!brainTraitNames.every(key=>validUnit(value.traits,key))||!brainDriveNames.every(key=>validUnit(value.drives,key)))return false;
   if(!validBrainPlan(value.activeGoalPlan))return false;
@@ -504,7 +539,11 @@ export function validBlipBrain(value){
   if(value.version<4)return true;
   if(!validHobbies(value.hobbies)||!Number.isInteger(value.blipStanding)||value.blipStanding<0||value.blipStanding>100||
     !validTreasuredMemories(value.treasuredMemories)||!validPendingOffering(value.pendingOffering))return false;
-  return value.version<5||validBrainScanState(value);
+  if(value.version<5)return true;
+  if(!validBrainScanState(value))return false;
+  return value.version<6||
+    validAttentionFocus(value.attentionFocus)&&validVisitorRitual(value.visitorRitual)&&
+    validDaydreams(value.daydreamHistory,value.daydreamInspiration);
 }
 
 export function createBlipBrain(saved=null,random=Math.random){
@@ -528,6 +567,11 @@ export function createBlipBrain(saved=null,random=Math.random){
       restored.dailyBuffer=recentDailyBuffer(restored.episodicMemories,scanState.heartbeatAt);
       if(restored.activeGoalPlan)restored.lastFiredReason=`Continuing ${restored.activeGoalPlan.goal} plan.`;
     }
+    if(restored.version===5){
+      restored.version=6;restored.attentionFocus=emptyAttentionFocus();
+      restored.visitorRitual=emptyVisitorRitual();restored.daydreamHistory=[];
+      restored.daydreamInspiration=null;
+    }
     if(!Object.hasOwn(restored.artMemory.motifCounts,'deep_orbit'))restored.artMemory.motifCounts.deep_orbit=0;
     return restored;
   }
@@ -537,14 +581,108 @@ export function createBlipBrain(saved=null,random=Math.random){
     if(!Number.isFinite(value)||value<0||value>=1)throw new TypeError('Invalid brain random value');
     traits[key]=Math.round((.42+value*.16)*1000)/1000;
   }
-  return {version:5,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null,
+  return {version:6,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null,
     spatialMemory:emptySpatialMemory(),musicMemory:{},episodicMemories:[],episodeCooldowns:{},sprayMemory:emptySprayMemory(),
     artMemory:emptyArtMemory(),activeArtConcept:null,hobbies:emptyHobbies(),blipStanding:0,
-    treasuredMemories:[],pendingOffering:null,...emptyBrainScanState()};
+    treasuredMemories:[],pendingOffering:null,attentionFocus:emptyAttentionFocus(),visitorRitual:emptyVisitorRitual(),
+    daydreamHistory:[],daydreamInspiration:null,...emptyBrainScanState()};
 }
 
 export function resetBlipMind(random=Math.random){
   return createBlipBrain(null,random);
+}
+
+export function updateBlipAttentionSpotlight(brain,{position,heading=0,visualTargets=[],soundEvents=[],
+  now=Date.now(),idleScan=false}={}){
+  if(!validAttentionFocus(brain?.attentionFocus)||!position||
+    !['x','y','z'].every(axis=>Number.isFinite(position[axis]))||!Number.isFinite(heading)||
+    !Array.isArray(visualTargets)||!Array.isArray(soundEvents)||!Number.isFinite(now)||now<0){
+    throw new TypeError('Attention spotlight input is invalid');
+  }
+  const normalizeTarget=target=>target&&target.position&&
+    ['x','y','z'].every(axis=>Number.isFinite(target.position[axis]))&&
+    typeof target.label==='string'&&target.label.trim()
+    ?{position:target.position,label:target.label.trim().slice(0,120)}:null;
+  const sounds=soundEvents.map(normalizeTarget).filter(Boolean).map(target=>({
+    ...target,distance:Math.hypot(target.position.x-position.x,target.position.z-position.z)
+  })).filter(target=>target.distance<=38).sort((a,b)=>a.distance-b.distance);
+  if(sounds.length){
+    const sound=sounds[0];
+    brain.attentionFocus={kind:'heard',label:sound.label,at:now,until:now+2200,
+      x:sound.position.x,y:sound.position.y,z:sound.position.z};
+    return brain.attentionFocus;
+  }
+  if(brain.attentionFocus.kind==='heard'&&now<brain.attentionFocus.until)return brain.attentionFocus;
+  const forwardX=Math.sin(heading),forwardZ=Math.cos(heading);
+  const targets=visualTargets.map(normalizeTarget).filter(Boolean).map(target=>{
+    const dx=target.position.x-position.x,dz=target.position.z-position.z;
+    const distance=Math.hypot(dx,dz),dot=distance>0?(dx*forwardX+dz*forwardZ)/distance:1;
+    return {...target,distance,dot};
+  }).filter(target=>target.distance<=22&&(idleScan||target.dot>=Math.cos(65*Math.PI/180)))
+    .sort((a,b)=>a.distance-b.distance);
+  if(targets.length){
+    const target=targets[0];
+    brain.attentionFocus={kind:'eyeing',label:target.label,at:now,until:now+4000,
+      x:target.position.x,y:target.position.y,z:target.position.z};
+    return brain.attentionFocus;
+  }
+  if(now>=brain.attentionFocus.until)brain.attentionFocus=emptyAttentionFocus();
+  return brain.attentionFocus;
+}
+
+export function triggerDaydream(brain,{random=Math.random,at=Date.now()}={}){
+  if(!validBlipBrain(brain)||typeof random!=='function'||!Number.isFinite(at)||at<0){
+    throw new TypeError('Daydream input is invalid');
+  }
+  const sources=[
+    ...(brain.treasuredMemories||[]).map(memory=>({text:memory.text,kind:memory.kind})),
+    ...(brain.coreBeliefs||[]).map(belief=>({text:belief.text,kind:'belief'})),
+    ...Object.values(brain.musicMemory||{}).filter(track=>track.listens>0)
+      .map(track=>({text:track.label,kind:'music'}))
+  ];
+  if(sources.length<2)return null;
+  const firstIndex=Math.floor(random()*sources.length);
+  if(!Number.isFinite(firstIndex)||firstIndex<0||firstIndex>=sources.length)throw new RangeError('Daydream random value is invalid');
+  let secondIndex=Math.floor(random()*(sources.length-1));
+  if(!Number.isFinite(secondIndex)||secondIndex<0||secondIndex>=sources.length-1)throw new RangeError('Daydream random value is invalid');
+  if(secondIndex>=firstIndex)secondIndex++;
+  const first=sources[firstIndex],second=sources[secondIndex];
+  const motifs=[];
+  const text=`${first.text} ${second.text}`.toLowerCase();
+  if(/\b(binx|chip|cat|cats|kitten)\b/.test(text))motifs.push('cats');
+  if(/\b(star|sky|orbit|space|cosmic|108\.4|signal|static|beacon)\b/.test(text))motifs.push('cosmic');
+  if(/\b(radio|music|track|beat|boombox)\b/.test(text))motifs.push('boombox');
+  if(!motifs.length)motifs.push('cosmic');
+  if(motifs.length===1&&motifs[0]==='cats')motifs.push('cosmic');
+  const dream=`${first.text.slice(0,85)} drifted into ${second.text.slice(0,85)}; in the dream, they shared one quiet little sky.`;
+  const entry={text:dream.slice(0,240),at,motifs:motifs.slice(0,3)};
+  brain.daydreamHistory.push(entry);brain.daydreamHistory=brain.daydreamHistory.slice(-8);
+  brain.daydreamInspiration={motifs:entry.motifs.slice(),until:at+30*60*1000,text:entry.text};
+  return {...entry};
+}
+
+export function recordBlipVisitorRitual(brain,ritual,at=Date.now()){
+  if(!ritualIds.includes(ritual)||!validVisitorRitual(brain?.visitorRitual)||
+    !Number.isFinite(at)||at<0)return false;
+  const entry=brain.visitorRitual[ritual];
+  if(entry.lastAt>0&&at-entry.lastAt<5000)return false;
+  entry.count=Math.min(1000000,entry.count+1);entry.lastAt=at;
+  return true;
+}
+
+export function blipVisitorGreeting(brain){
+  if(!validVisitorRitual(brain?.visitorRitual)||brain.blipStanding<50)return null;
+  const greetings={
+    beatzDigger:['Back with more beats, Beatmaker?','Those rhythms always find their way back.'],
+    snapper:['Caught another little moment together?','Save me a corner of that picture.'],
+    treatGiver:['The treat-giver is back! The cats will be delighted.','You always bring a little kindness.'],
+    nightOwl:['Night owl shift again?','The stars feel friendlier with you around.'],
+    graffPartner:['Ready to trade colours again?','I kept an idea for our next wall.']
+  };
+  const ritual=ritualIds.map(id=>[id,brain.visitorRitual[id].count])
+    .sort((a,b)=>b[1]-a[1])[0];
+  if(!ritual||ritual[1]===0)return 'It is good to see you again.';
+  return greetings[ritual[0]][0];
 }
 
 export function blipHobbyLevel(xp){
@@ -611,7 +749,8 @@ export function resolveBlipOffering(brain,{mood='curious',calm=50,fullness=50,pe
 }
 
 export function chooseGraffitiConcept(brain,{rank='Toy',mood='curious',wonder=0,joy=0,calm=50,
-  canTier='matte',zoneId=null,favoriteTrackPlaying=false,deepOrbitUnlocked=false,now=Date.now()}={}){
+  canTier='matte',zoneId=null,favoriteTrackPlaying=false,deepOrbitUnlocked=false,now=Date.now(),
+  daydreamInspiration=null}={}){
   const rankName=String(rank).toLowerCase(),rankTier=rankName==='king'?2:rankName==='bomber'?1:0;
   const traits=brain.traits,spatial=brain.spatialMemory,memories=brain.episodicMemories;
   const recent=memories.filter(entry=>entry.at<=now&&now-entry.at<=7*24*60*60*1000);
@@ -636,10 +775,15 @@ export function chooseGraffitiConcept(brain,{rank='Toy',mood='curious',wonder=0,
     cosmic:.35+curiosity*.55,deep_orbit:.05
   };
   for(const key of artMotifs)if(art.favoriteMotif===key)scores[key]+=.18;
-  const motif=deepOrbitUnlocked&&muralCount%3===2?'deep_orbit':recentCat||traits.catBondedVsLone>=.78?'cats':
+  let motif=deepOrbitUnlocked&&muralCount%3===2?'deep_orbit':recentCat||traits.catBondedVsLone>=.78?'cats':
     recentUfo?'ufo':favoriteTrackPlaying?'boombox':
       curiosity>=.75?(zoneId==='central-oval'?'ufo':'cosmic'):
         skateFondness>=.8?'skate':artMotifs.reduce((best,key)=>scores[key]>scores[best]?key:best,'cosmic');
+  const dreamMotifs=daydreamInspiration&&daydreamInspiration.until>now&&
+    Array.isArray(daydreamInspiration.motifs)
+    ?daydreamInspiration.motifs.filter(value=>artMotifs.includes(value)).slice(0,3):[];
+  const inspiredMotif=dreamMotifs[0];
+  if(inspiredMotif)motif=inspiredMotif;
   const paletteKey=flatMood==='cozy'||flatMood==='overwhelmed'?'cozy':
     Number(joy)>=75||flatMood==='playful'?'joy':Number(wonder)>=65||['inspired','nostalgic'].includes(flatMood)?'cosmic':
       art.favoritePalette||'steady';
@@ -649,7 +793,8 @@ export function chooseGraffitiConcept(brain,{rank='Toy',mood='curious',wonder=0,
     paletteKey==='joy'?'DRIFT':muralCount%2?'DRIFT':'ORBIT';
   else word=motif==='cats'?(muralCount%2?'MEOW':'NEBULA'):paletteKey==='cozy'?'STRAY':
     paletteKey==='joy'?'COSMIC':['NEBULA','COSMIC','ORBIT','DRIFT'][muralCount%4];
-  const reason=recentCat&&motif==='cats'?'A recent quiet moment with Binx and Chip':
+  const reason=inspiredMotif?`A daydream joined ${daydreamInspiration.text.slice(0,72)}`:
+    recentCat&&motif==='cats'?'A recent quiet moment with Binx and Chip':
     recentUfo&&motif==='ufo'?'A ship beacon still hums in memory':
       favoriteTrackPlaying&&motif==='boombox'?'A favourite boombox track is playing nearby':
         motif==='skate'?'The Skatepark has become a favourite place':
@@ -658,7 +803,8 @@ export function chooseGraffitiConcept(brain,{rank='Toy',mood='curious',wonder=0,
   const complexity=rankTier+1;
   const streetArtMaster=brain.hobbies?.streetArt?.xp>=75;
   return {style:streetArtMaster?'wildstyle':style,word,palette:artPalettes[paletteKey].slice(),motif,
-    ...(streetArtMaster?{motifs:[motif,art.favoriteMotif||'cosmic',motif==='cats'?'ufo':'cats'].filter((value,index,all)=>all.indexOf(value)===index).slice(0,3)}:{}),
+    ...(dreamMotifs.length>1?{motifs:dreamMotifs}:
+      streetArtMaster?{motifs:[motif,art.favoriteMotif||'cosmic',motif==='cats'?'ufo':'cats'].filter((value,index,all)=>all.indexOf(value)===index).slice(0,3)}:{}),
     complexity:streetArtMaster?3:complexity,glowAccent:canTier==='cosmic',
     inspirationNote:streetArtMaster?'A signature burner shaped by years of painting':reason};
 }

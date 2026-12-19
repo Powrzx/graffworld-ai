@@ -150,13 +150,14 @@ function fakeRoom(initial={walls:{},values:{}}){
   return{createClient,channels,messages,writes,disconnect,setTimer,clearTimer,runSaves};
 }
 
-function peer(room,id,joinedAt,onShopAction,onOfferingRequest){
+function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest){
   const values=[],walls=[],poses=[],statuses=[],errors=[];let sequence=0;
   const sync=createWorldSync({createClient:room.createClient,now:()=>typeof joinedAt==='function'?joinedAt():joinedAt,
     makeId:()=>`${id}-${++sequence}`,
     setTimer:room.setTimer,clearTimer:room.clearTimer,
     onValue:(...args)=>values.push(args),onWall:(...args)=>walls.push(args),onPose:pose=>poses.push(pose),
-    onStatus:status=>statuses.push(status),onError:error=>errors.push(error),onShopAction,onOfferingRequest});
+    onStatus:status=>statuses.push(status),onError:error=>errors.push(error),onShopAction,onOfferingRequest,
+    onVisitorRitualRequest});
   return{sync,values,walls,poses,statuses,errors};
 }
 async function settle(){for(let i=0;i<100;i++)await Promise.resolve()}
@@ -232,6 +233,7 @@ test('guest offerings are validated and accepted into host-owned brain state',as
     if(queued)host.sync.setValue('underpassBlipBrain',JSON.stringify(brain));
     return queued;
   });
+
   const guest=peer(room,'guest',200);
   for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
   const offering={id:'guest-note-1',kind:'note',label:'Guestbook note',text:'Good luck, Blip.',
@@ -246,6 +248,27 @@ test('guest offerings are validated and accepted into host-owned brain state',as
   assert.deepEqual(JSON.parse(received).pendingOffering,brain.pendingOffering);
   room.runSaves();await settle();
   assert.deepEqual(JSON.parse(room.writes.at(-1).values.underpassBlipBrain).pendingOffering,brain.pendingOffering);
+  assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
+});
+
+test('visitor ritual signals are host mediated and the resulting brain state syncs to guests',async()=>{
+  const room=fakeRoom(),brain=createBlipBrain(null,()=>.5);
+  let accepted=0,host;
+  host=peer(room,'host',100,undefined,undefined,ritual=>{
+    accepted++;
+    brain.visitorRitual[ritual].count++;
+    brain.visitorRitual[ritual].lastAt=5000;
+    host.sync.setValue('underpassBlipBrain',JSON.stringify(brain));
+  });
+  const guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  assert.equal(guest.sync.requestVisitorRitual('unknown'),false);
+  assert.equal(host.sync.requestVisitorRitual('snapper'),false);
+  assert.equal(guest.sync.requestVisitorRitual('snapper'),true);
+  await settle();
+  assert.equal(accepted,1);
+  const received=guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)?.[1];
+  assert.equal(JSON.parse(received).visitorRitual.snapper.count,1);
   assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
 });
 

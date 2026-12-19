@@ -30,7 +30,7 @@ export function isOnlineWorld(location,fileSaveSupported=false){
 }
 
 export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,onShopAction=()=>({ok:false,message:'Shop unavailable'}),
-  onOfferingRequest=()=>false,now=()=>Date.now(),makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
+  onOfferingRequest=()=>false,onVisitorRitualRequest=()=>false,now=()=>Date.now(),makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
   const id=makeId();
   let joinedAt=null;
@@ -172,6 +172,9 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       ['x','y','z'].every(axis=>Number.isFinite(offering.position[axis])&&Math.abs(offering.position[axis])<10000)&&
       Number.isFinite(offering.createdAt)&&offering.createdAt>=0;
   }
+  function validVisitorRitualRequest(ritual){
+    return ['beatzDigger','snapper','treatGiver','nightOwl','graffPartner'].includes(ritual);
+  }
   function mergeGuestbook(value){
     const entries=JSON.parse(state.values.underpassGuestbook||'[]');
     const seen=new Set(entries.map(entry=>entry.id||JSON.stringify([entry.name,entry.message])));
@@ -223,6 +226,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(!isHost())return;
       if(!validOfferingRequest(payload.offering)){report(new Error('Invalid Blip offering request'));return}
       try{onOfferingRequest(payload.offering)}
+      catch(error){report(error)}
+    }else if(event==='visitor-ritual-request'){
+      if(!isHost())return;
+      if(!validVisitorRitualRequest(payload.ritual)){report(new Error('Invalid visitor ritual request'));return}
+      try{onVisitorRitualRequest(payload.ritual)}
       catch(error){report(error)}
     }else if(event==='shop-action'){
       if(!isHost()||typeof payload.request!=='string'||payload.request.length>128||
@@ -395,6 +403,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     publish('offering-request',{sender:id,offering});
     return true;
   }
+  function requestVisitorRitual(ritual){
+    if(!isGuest()||!validVisitorRitualRequest(ritual))return false;
+    publish('visitor-ritual-request',{sender:id,ritual});
+    return true;
+  }
   function requestShopAction(action,request=makeId()){
     if(!isGuest())return Promise.reject(new Error('Shared shop host is unavailable'));
     if(typeof request!=='string'||!request||request.length>128||shopRequests.has(request)){
@@ -429,5 +442,6 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     }).catch(report);
     return activityQueue;
   }
-  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,requestOffering,createEntryId:makeId};
+  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,requestOffering,
+    requestVisitorRitual,createEntryId:makeId};
 }

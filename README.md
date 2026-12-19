@@ -151,7 +151,10 @@ file saves and hosted world sync. Five sustained hobbies progress gradually
 through repeated autonomous activities; their mastery unlocks radio visits,
 cat strolls and signature billboard burners. Blip can independently inspect
 guestbook notes, tossed treats and nearby player graffiti, treasuring aligned
-offerings and building a shared standing tier over time.
+offerings and building a shared standing tier over time. His attention spotlight
+tracks only nearby sights and sounds within his vision cone or hearing radius.
+Quiet moments can cross-link memories into daydreams that inspire a later mural,
+while shared visitor rituals unlock personalized greetings for trusted visitors.
 
 Each page load starts at a randomly selected safe estate viewpoint facing
 clear space. Switching to Walk Around drops you onto clear ground beneath the

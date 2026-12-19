@@ -7,6 +7,9 @@ const PALETTES = [
 ];
 const COSMIC_PALETTE = ['#52d9b8', '#b5ff8b', '#a88bff', '#6e65cf'];
 const COZY_PALETTE = ['#ffbd70', '#ffe1a0', '#f47f72', '#a95b80'];
+const CONCEPT_MOTIF_GLYPHS = {
+  ufo:'saucer',cats:'cat',boombox:'boombox',skate:'skateboard',cosmic:'planet',deep_orbit:'deep_orbit'
+};
 
 const LETTERS = [
   // B, L, I and P are drawn as shapes, not font glyphs.
@@ -366,8 +369,7 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
   if(artConcept?.motifs?.length){
     const positions=[[760,26,.45],[850,145,.45],[760,263,.45]];
     artConcept.motifs.forEach((value,index)=>{
-      const kind={ufo:'saucer',cats:'cat',boombox:'boombox',skate:'skateboard',cosmic:'planet',
-        deep_orbit:'deep_orbit'}[value];
+      const kind=CONCEPT_MOTIF_GLYPHS[value];
       const [x,y,scale]=positions[index];
       addMotif(kind,x,y,scale,index%2?'#f4aa6e':'#37334c');
     });

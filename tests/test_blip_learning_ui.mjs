@@ -33,7 +33,7 @@ test('familiarity learning renderer presents opinions, art identity and timestam
 test('brain scan avoids DOM work while closed and renders live telemetry while open',async()=>{
   const {updateBrainScanUI}=await import(url);
   const ids=['brainScanPulse','brainScanBpm','brainScanAuthority','brainScanRing','brainScanCountdown',
-    'brainScanGoal','brainScanReason','brainScanDailyCount','brainScanDailyPreview','brainScanBeliefCount',
+    'brainScanGoal','brainScanReason','brainScanAttention','brainScanDailyCount','brainScanDailyPreview','brainScanBeliefCount',
     'brainScanBeliefPreview','brainScanTreasureCount','brainScanTreasurePreview','brainScanFavoriteTrack','brainScanStanding',
     'brainScanStandingFill'];
   const elements=new Map(ids.map(id=>[`#${id}`,{textContent:'',style:{setProperty(name,value){this[name]=value}},
@@ -52,6 +52,7 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   const brain={currentBpmLabel:'ALERT · 96 BPM',heartbeatIntervalMs:5000,heartbeatAt:1000,
     activeGoalPlan:{goal:'explore',steps:['travel_explore','inspect'],index:0},
     lastFiredReason:'Curiosity · 82% → investigating the ship beacon.',
+    attentionFocus:{kind:'heard',label:'Distant phone ring by Flats',until:2500},
     driveScores:{creativeUrge:.2,scavenge:.4,social:.3,curiosity:.82,food:.1,rest:.05},
     dailyBuffer:[{text:'Found a £2 coin.',at:1200}],coreBeliefs:[],treasuredMemories:[],
     musicMemory:{'jazzy-boom-bap':{id:'jazzy-boom-bap',label:'Jazzy Boom-Bap · Boom-Bap',listens:5,affinity:.8}},
@@ -65,6 +66,7 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   assert.equal(elements.get('#brainScanAuthority').textContent,'GUEST SYNC');
   assert.equal(elements.get('#brainScanGoal').textContent,'Explore a curiosity · Travel to a curiosity');
   assert.equal(elements.get('#brainScanReason').textContent,brain.lastFiredReason);
+  assert.equal(elements.get('#brainScanAttention').textContent,'HEARD · Distant phone ring by Flats');
   assert.equal(elements.get('#brainScanDailyCount').textContent,'DAILY BUFFER · 1/8');
   assert.equal(elements.get('#brainScanDailyPreview').textContent,'Found a £2 coin.');
   assert.equal(elements.get('#brainScanFavoriteTrack').textContent,'Jazzy Boom-Bap · Boom-Bap · 80% fondness');

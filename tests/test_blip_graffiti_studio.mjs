@@ -147,6 +147,14 @@ test('style, motif and mood options produce distinct layered and serializable mu
   assert.throws(()=>generate({palette:['red']}),/palette/);
 });
 
+test('daydream concepts render their linked cat and cosmic motifs together',()=>{
+  const piece=generateAlienPiece({artConcept:{style:'blockbuster',word:'MEOW',
+    palette:['#52d9b8','#a88bff'],motif:'cats',motifs:['cats','cosmic'],complexity:2,
+    glowAccent:false,inspirationNote:'A daydream joined Binx and the stars.'},random:randomSeed(5)});
+  assert.ok(piece.strokes.some(stroke=>stroke.role==='motif-cat'));
+  assert.ok(piece.strokes.some(stroke=>stroke.role==='motif-planet'));
+});
+
 test('cosmic cans add an emissive-ready forcefield even at Toy rank', () => {
   const ordinary=generateAlienPiece({level:'Toy',random:randomSeed(4)});
   const cosmic=generateAlienPiece({level:'Toy',canTier:'cosmic',random:randomSeed(4)});

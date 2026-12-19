@@ -8,7 +8,8 @@ const {createBlipBrain,validBlipBrain,scoreBlipActions,planBlipGoal,advanceBlipG
   recordBlipSprayUse,summarizeBlipLearning,BLIP_MEMORY_ZONES,chooseGraffitiConcept,recordBlipArtCompletion,
   resetBlipMind,recordBlipHobbySession,blipHobbyLevel,blipStandingTier,queueBlipOffering,
   resolveBlipOffering,validPendingOffering,updateBlipBrainTelemetry,updateBlipCoreBeliefs,
-  favoriteBlipMusicTrack,recordBlipWeatherExperience}=
+  favoriteBlipMusicTrack,recordBlipWeatherExperience,updateBlipAttentionSpotlight,triggerDaydream,
+  recordBlipVisitorRitual,blipVisitorGreeting}=
   await import(`data:text/javascript;base64,${source.toString('base64')}`);
 const input=(changes={})=>({needs:{energy:80,fullness:80,wonder:70,joy:70,calm:80},
   paintLevel:100,pocketChange:0,nightBlend:0,weather:'clear',canBuyFood:false,hasCats:true,canPaint:true,...changes});
@@ -57,8 +58,13 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   const legacy=createBlipBrain(null,()=>.5);
   const versionOne=createBlipBrain({...legacy,version:1});
   const migrated=createBlipBrain({...legacy,version:2,artMemory:undefined,activeArtConcept:undefined});
-  assert.equal(versionOne.version,5);
-  assert.equal(migrated.version,5);
+  const versionFive={...legacy,version:5};
+  delete versionFive.attentionFocus;delete versionFive.visitorRitual;
+  delete versionFive.daydreamHistory;delete versionFive.daydreamInspiration;
+  const migratedFive=createBlipBrain(versionFive);
+  assert.equal(versionOne.version,6);
+  assert.equal(migrated.version,6);
+  assert.equal(migratedFive.version,6);
   assert.deepEqual(Object.keys(migrated.spatialMemory),Object.keys(BLIP_MEMORY_ZONES));
   assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,1000),.2);
   assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,1001),0);
@@ -89,6 +95,55 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   assert.equal(migrated.dailyBuffer.length,0);
   assert.deepEqual(Object.keys(migrated.driveScores),['creativeUrge','scavenge','social','curiosity','food','rest']);
   assert.equal(validBlipBrain(migrated),true);
+});
+
+test('attention spotlight respects forward vision, idle scans, and hearing distance',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  const position={x:0,y:0,z:0};
+  const focus=updateBlipAttentionSpotlight(brain,{position,heading:0,now:1000,visualTargets:[
+    {label:'Behind Blip',position:{x:0,y:0,z:-4}},
+    {label:'£5 note near Skatepark',position:{x:2,y:0,z:10}}
+  ]});
+  assert.equal(focus.kind,'eyeing');
+  assert.equal(focus.label,'£5 note near Skatepark');
+  const none=createBlipBrain(null,()=>.5);
+  assert.equal(updateBlipAttentionSpotlight(none,{position,heading:0,now:1000,
+    visualTargets:[{label:'Behind Blip',position:{x:0,y:0,z:-4}}]}).kind,'none');
+  assert.equal(updateBlipAttentionSpotlight(none,{position,heading:0,idleScan:true,now:2000,
+    visualTargets:[{label:'Behind Blip',position:{x:0,y:0,z:-4}}]}).label,'Behind Blip');
+  const heard=updateBlipAttentionSpotlight(none,{position,now:3000,
+    soundEvents:[{label:'Distant phone ring by Flats',position:{x:0,y:0,z:38}}]});
+  assert.equal(heard.kind,'heard');
+  assert.equal(heard.label,'Distant phone ring by Flats');
+  const outOfRange=createBlipBrain(null,()=>.5);
+  assert.equal(updateBlipAttentionSpotlight(outOfRange,{position,now:3000,
+    soundEvents:[{label:'Too far away',position:{x:0,y:0,z:38.1}}]}).kind,'none');
+  assert.equal(validBlipBrain(brain),true);
+});
+
+test('daydreams cross-link memories, inspire graffiti, and visitor rituals earn personalized recognition',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  brain.blipStanding=50;
+  brain.treasuredMemories=[{id:'warm-binx',kind:'note',text:'Binx napping on the warm bonnet.',at:1000}];
+  brain.musicMemory.signal={id:'signal',label:'108.4 MHz deep-orbit static',listens:1,affinity:.7,
+    lastMood:'curious',positiveMoments:0};
+  const dream=triggerDaydream(brain,{random:()=>0,at:2000});
+  assert.match(dream.text,/Binx napping.*108\.4 MHz/);
+  assert.deepEqual(dream.motifs,['cats','cosmic']);
+  assert.equal(brain.daydreamHistory.length,1);
+  const concept=chooseGraffitiConcept(brain,{daydreamInspiration:brain.daydreamInspiration,now:3000});
+  assert.equal(concept.motif,'cats');
+  assert.deepEqual(concept.motifs,['cats','cosmic']);
+  assert.equal(recordBlipVisitorRitual(brain,'beatzDigger',4000),true);
+  assert.equal(recordBlipVisitorRitual(brain,'beatzDigger',4001),false);
+  assert.equal(blipVisitorGreeting(brain),'Back with more beats, Beatmaker?');
+  assert.equal(validBlipBrain(brain),true);
+  assert.equal(validBlipBrain({...brain,visitorRitual:{}}),false);
+  const fresh=resetBlipMind(()=>.5);
+  assert.equal(fresh.attentionFocus.kind,'none');
+  assert.equal(fresh.daydreamHistory.length,0);
+  assert.equal(fresh.daydreamInspiration,null);
+  assert.equal(fresh.visitorRitual.beatzDigger.count,0);
 });
 
 test('brain telemetry records bounded drive weights, arousal and recent memories',()=>{
