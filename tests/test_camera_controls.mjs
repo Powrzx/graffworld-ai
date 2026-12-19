@@ -229,7 +229,7 @@ test('switching from follow to flight or walking preserves the viewing direction
     walkLadders:{reset(){}},syncMobileControls(){},matchMedia:()=>({matches:false}),showToast:value=>{toast=value},console,
     followTargets,orbitCameraHint:'orbit',followCameraHint:()=>'follow',cameraHint:{textContent:''}};
   runInNewContext(`
-    let cameraMode='orbit',followTarget=null,cameraUserInteracted=false,walkYaw=0,walkPitch=0,walkEyeHeight=1.1;
+    let cameraMode='orbit',followTarget=null,cameraUserInteracted=false,walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkRespawnPoint=null;
     let walkJumpRequested=false,walkVerticalVelocity=0,walkBobOffset=0,walkGrounded=false,draggingWalkLook=false,followWalkAttempted=false;
     const orbitLookDirection=new THREE.Vector3(),orbitLookEuler=new THREE.Euler(0,0,0,'YXZ');
     const walkKeys=new Set(),orbitFlyKeys=new Set(),followLookKeys=new Set();

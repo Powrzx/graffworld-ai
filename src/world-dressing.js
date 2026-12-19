@@ -24,6 +24,86 @@ function ringPoint(bounds,margin,side,fraction){
   return [left,THREE.MathUtils.lerp(far,near,fraction)];
 }
 
+function buildPerimeterBoundary(group,bounds,groundY,colliders,inset=.5){
+  const minX=bounds.min.x+inset,maxX=bounds.max.x-inset,minZ=bounds.min.z+inset,maxZ=bounds.max.z-inset;
+  const sides=[
+    {x:minX,z:minZ,length:maxX-minX,angle:0,axis:'x'},
+    {x:maxX,z:minZ,length:maxZ-minZ,angle:Math.PI/2,axis:'z'},
+    {x:maxX,z:maxZ,length:maxX-minX,angle:Math.PI,axis:'x',reverse:true},
+    {x:minX,z:maxZ,length:maxZ-minZ,angle:-Math.PI/2,axis:'z',reverse:true}
+  ];
+  const steel=new THREE.MeshStandardMaterial({color:'#3d4a4b',roughness:.82,metalness:.48,flatShading:true});
+  const brick=new THREE.MeshStandardMaterial({color:'#9b6854',roughness:1,flatShading:true});
+  const concrete=new THREE.MeshStandardMaterial({color:'#777c76',roughness:1,flatShading:true});
+  const hedgeMaterial=new THREE.MeshStandardMaterial({color:'#52765b',roughness:1,flatShading:true});
+  const dummy=new THREE.Object3D(),color=new THREE.Color();
+  function instances(name,geometry,material,entries){
+    if(!entries.length)return null;
+    const mesh=new THREE.InstancedMesh(geometry,material,entries.length);
+    mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;
+    entries.forEach((entry,index)=>{
+      dummy.position.set(entry.x,entry.y,entry.z);dummy.rotation.set(0,entry.angle||0,0);
+      dummy.scale.set(entry.sx,entry.sy,entry.sz);dummy.updateMatrix();
+      mesh.setMatrixAt(index,dummy.matrix);
+      if(entry.color)mesh.setColorAt(index,color.set(entry.color));
+    });
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    group.add(mesh);return mesh;
+  }
+  const panels=[],rails=[],pickets=[],pillars=[],hedges=[],pillarKeys=new Set();
+  for(const side of sides){
+    const panelCount=Math.ceil(side.length/2.2),panelLength=side.length/panelCount;
+    for(let i=0;i<panelCount;i++){
+      const distance=(i+.5)*panelLength,along=side.reverse?side.length-distance:distance;
+      const x=side.axis==='x'?side.x+(side.reverse?-along:along):side.x;
+      const z=side.axis==='z'?side.z+(side.reverse?-along:along):side.z;
+      const angle=side.angle;
+      panels.push({x,y:groundY+.38,z,angle,sx:panelLength+.035,sy:.76,sz:.52,
+        color:['#986b5a','#a47763','#8b6355','#aa7c69'][i%4]});
+      for(const railY of [1.02,2.58]){
+        rails.push({x,y:groundY+railY,z,angle,sx:panelLength+.035,sy:.13,sz:.15});
+      }
+      const barsPerPanel=Math.max(1,Math.round(panelLength/.82));
+      for(let bar=0;bar<=barsPerPanel;bar++){
+        const offset=(bar/barsPerPanel-.5)*panelLength;
+        const bx=side.axis==='x'?x+Math.cos(angle)*offset:x+Math.cos(angle)*offset;
+        const bz=side.axis==='z'?z+Math.sin(angle)*offset:z+Math.sin(angle)*offset;
+        pickets.push({x:bx,y:groundY+1.79,z:bz,angle,sx:.105,sy:1.42,sz:.105});
+      }
+    }
+    const pillarSteps=Math.ceil(side.length/10);
+    for(let i=0;i<=pillarSteps;i++){
+      const along=side.length*i/pillarSteps;
+      const x=side.axis==='x'?side.x+(side.reverse?-along:along):side.x;
+      const z=side.axis==='z'?side.z+(side.reverse?-along:along):side.z;
+      const key=`${x.toFixed(3)},${z.toFixed(3)}`;
+      if(pillarKeys.has(key))continue;
+      pillarKeys.add(key);
+      pillars.push({x,y:groundY+1.38,z,sx:.9,sy:2.76,sz:.9,color:i%2?'#777a74':'#82817a'});
+    }
+    const hedgeCount=Math.floor(side.length/6);
+    for(let i=1;i<hedgeCount;i++){
+      const along=side.length*i/hedgeCount+(i%2?.28:-.28);
+      const x=side.axis==='x'?side.x+(side.reverse?-along:along):side.x;
+      const z=side.axis==='z'?side.z+(side.reverse?-along:along):side.z;
+      hedges.push({x,y:groundY+.34,z,sx:.65+(i%3)*.1,sy:.54+(i%2)*.12,sz:.58});
+    }
+    const collider=new THREE.Mesh(new THREE.BoxGeometry(
+      side.axis==='x'?side.length+.4:.7,3.05,side.axis==='z'?side.length+.4:.7
+    ),new THREE.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false}));
+    collider.name=`Estate perimeter collider ${side.axis}-${side.reverse?'far':'near'}`;
+    collider.position.set((side.axis==='x'?(minX+maxX)/2:side.x),groundY+1.3,
+      (side.axis==='z'?(minZ+maxZ)/2:side.z));
+    group.add(collider);colliders.push(collider);
+  }
+  instances('Estate brick perimeter',new THREE.BoxGeometry(1,1,1),brick,panels);
+  instances('Estate steel rails',new THREE.BoxGeometry(1,1,1),steel,rails);
+  instances('Estate palisade bars',new THREE.BoxGeometry(1,1,1),steel,pickets);
+  instances('Estate brick pillars',new THREE.BoxGeometry(1,1,1),concrete,pillars);
+  instances('Estate perimeter greenery',new THREE.IcosahedronGeometry(1,1),hedgeMaterial,hedges);
+}
+
 function buildHorizonSkyline(group,bounds,groundY){
   let seed=8127;
   const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
@@ -655,6 +735,7 @@ export function createWorldDressing(scene,options={}){
   }
   const group=new THREE.Group();group.name='World dressing';
   const colliders=[],comfySpots=[],curiosityTargets=[];
+  buildPerimeterBoundary(group,bounds,bounds.max.y,colliders);
   const materials=buildHorizonSkyline(group,bounds,bounds.max.y);
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
   let phone=null,vending=null,ambient=null;

@@ -22,18 +22,49 @@ const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vect
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
   box.max.z<bounds.min.z||box.min.z>bounds.max.z;
 
-test('horizon uses bounded draw calls and leaves extension collections empty',()=>{
+test('horizon and perimeter use bounded draw calls while registering four solid boundaries',()=>{
   const scene=new THREE.Scene(),dressing=createWorldDressing(scene,{bounds});
   assert.equal(dressing.group.parent,scene);
-  assert.deepEqual(dressing.colliders,[]);
+  assert.equal(dressing.colliders.length,4);
   assert.deepEqual(dressing.comfySpots,[]);
   assert.deepEqual(dressing.curiosityTargets,[]);
   assert.notEqual(dressing.colliders,dressing.comfySpots);
   assert.equal(dressing.group.getObjectByName('Horizon towers').count,18);
   const meshes=[];dressing.group.traverse(object=>{if(object.isMesh)meshes.push(object)});
-  assert.ok(meshes.length<=9);
+  assert.ok(meshes.length<=18);
+  for(const name of ['Estate brick perimeter','Estate steel rails','Estate palisade bars',
+    'Estate brick pillars','Estate perimeter greenery']){
+    assert.ok(dressing.group.getObjectByName(name)?.isInstancedMesh,name);
+  }
+  assert.ok(dressing.group.getObjectByName('Estate brick pillars').count>=70);
+  assert.ok(dressing.group.getObjectByName('Estate palisade bars').count>900);
   assert.ok(dressing.group.getObjectByName('Warm horizon windows').count>0);
   assert.ok(dressing.group.getObjectByName('Cool horizon windows').count>0);
+});
+
+test('the perimeter seals all four ground edges and the hard clamp keeps actors inside',()=>{
+  const scene=new THREE.Scene(),dressing=createWorldDressing(scene,{bounds});
+  const collision=createCharacterCollision(THREE,()=>{},()=>0);
+  collision.setPlayableBounds(bounds,.5);
+  registerWorldDressingInteractions(dressing,collision.registerCollisionModel,createWorldZoneRegistry(THREE));
+  assert.equal(collision.collisionMeshes.length,4);
+  const edges=[
+    {x:bounds.min.x+.8,z:0,dx:-.4,dz:0},
+    {x:bounds.max.x-.8,z:0,dx:.4,dz:0},
+    {x:0,z:bounds.min.z+.8,dx:0,dz:-.4},
+    {x:0,z:bounds.max.z-.8,dx:0,dz:.4}
+  ];
+  for(const edge of edges){
+    assert.equal(collision.hasSolidCollision(edge.x,edge.z,edge.dx,edge.dz,bounds.max.y,1.7,.45),true);
+    const resolved=collision.moveWithSolidCollisions({x:edge.x,z:edge.z},edge.dx,edge.dz,
+      bounds.max.y,1.7,.45);
+    assert.ok(resolved.x>=bounds.min.x+.95&&resolved.x<=bounds.max.x-.95);
+    assert.ok(resolved.z>=bounds.min.z+.95&&resolved.z<=bounds.max.z-.95);
+  }
+  const outside={x:bounds.min.x-100,z:bounds.max.z+100};
+  assert.equal(collision.clampPlayablePosition(outside,.45),true);
+  assert.equal(outside.x,bounds.min.x+.95);
+  assert.equal(outside.z,bounds.max.z-.95);
 });
 
 test('hills and all tower geometry stay outside the playable ground',()=>{
@@ -128,7 +159,7 @@ test('street props are grounded, avoid the main pavement, and register usable co
   const zones=createWorldZoneRegistry(THREE);
   registerWorldDressingInteractions(dressing,collision.registerCollisionModel,zones);
   assert.deepEqual(zones.all().map(zone=>zone.id),['phone-box','vending-machine','roadworks-cones']);
-  assert.equal(collision.collisionMeshes.length,3);
+  assert.equal(collision.collisionMeshes.length,7);
   for(const [index,target] of dressing.curiosityTargets.slice(0,2).entries()){
     const collider=dressing.colliders[index],box=new THREE.Box3().setFromObject(collider);
     assert.ok(Math.abs(box.min.y-(.044+.08))<1e-5);

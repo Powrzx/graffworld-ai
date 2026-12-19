@@ -76,7 +76,7 @@ test('switching to walk preserves horizontal facing and does not teleport on fai
   camera.position.set(2,25,3);camera.rotation.set(.3,1.2,0,'YXZ');
   let clear=true,toast='';
   const context={THREE,camera,cameraMode:'orbit',cameraUserInteracted:false,walkYaw:0,walkPitch:0,
-    walkEyeHeight:1.1,walkGrounded:false,walkJumpRequested:false,walkVerticalVelocity:0,walkBobOffset:0,
+    walkEyeHeight:1.1,walkGrounded:false,walkJumpRequested:false,walkVerticalVelocity:0,walkBobOffset:0,walkRespawnPoint:null,
     draggingWalkLook:false,navigationReady:true,orbitLookDirection:new THREE.Vector3(),
     orbitLookEuler:new THREE.Euler(0,0,0,'YXZ'),playerPlacement:{find:(x,z,y)=>clear?{x,y:2,z}:null},
     exitWalkPointerLock(){},walkLadders:{reset(){}},walkKeys:new Set(),orbitFlyKeys:new Set(),followLookKeys:new Set(),

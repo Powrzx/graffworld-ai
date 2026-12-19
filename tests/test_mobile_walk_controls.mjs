@@ -170,6 +170,8 @@ test('analog walking uses the existing collision and ground checks',()=>{
   const context={THREE,camera,walkKeys:new Set(),mobileControls:{movement:{x:.5,y:.5}},
     walkForward:new THREE.Vector3(),walkRight:new THREE.Vector3(),walkMove:new THREE.Vector3(),
     walkVelocity:new THREE.Vector3(),clock:{elapsedTime:10},shopZoomUntil:0,gravityLeak:false,
+    collisionRadius:.45,playerEstateBounds:null,walkRespawnPoint:null,walkRespawn:null,
+    walkRespawnTarget:new THREE.Vector3(),clampPlayablePosition:()=>false,
     document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null},
     findWalkableGround:()=>{groundChecks++;return 0},
     moveWithSolidCollisions:(position,dx,dz)=>{collisions++;return {x:position.x,z:position.z+dz}}};
@@ -181,4 +183,29 @@ test('analog walking uses the existing collision and ground checks',()=>{
   assert.ok(groundChecks>=2);
   assert.equal(camera.position.x,0);
   assert.ok(camera.position.z<0);
+});
+
+test('walk-mode ground failsafe smoothly returns a fallen player to the central spawn',()=>{
+  const first=source.indexOf('    function updateWalkCamera(dt){');
+  const last=source.indexOf('    const {rain,rainSplashes',first);
+  const camera={position:new THREE.Vector3(35,-20,-42),rotation:{set(){}}};
+  const context={THREE,camera,walkKeys:new Set(),mobileControls:{movement:{x:0,y:0}},
+    walkForward:new THREE.Vector3(),walkRight:new THREE.Vector3(),walkMove:new THREE.Vector3(),
+    walkVelocity:new THREE.Vector3(2,0,3),clock:{elapsedTime:10},shopZoomUntil:0,gravityLeak:false,
+    collisionRadius:.45,playerEstateBounds:null,walkRespawnPoint:{x:0,y:0,z:21},
+    walkRespawn:null,walkRespawnTarget:new THREE.Vector3(),clampPlayablePosition:()=>false,
+    document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null}};
+  runInNewContext(`let walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkBobOffset=0,
+    walkGrounded=false,walkVerticalVelocity=-10,walkJumpRequested=false,walkBobPhase=0;
+    ${source.slice(first,last)} globalThis.update=updateWalkCamera;
+    globalThis.respawnState=()=>({active:!!walkRespawn,target:walkRespawnTarget.toArray()});`,context);
+  context.update(.016);
+  assert.ok(context.respawnState().active);
+  assert.equal(context.respawnState().target[1],1.1);
+  assert.deepEqual(Array.from(context.walkVelocity.toArray()),[0,0,0]);
+  context.update(.16);assert.ok(camera.position.y>-20&&camera.position.y<1.1);
+  context.update(.16);
+  assert.equal(context.respawnState().active,false);
+  assert.ok(Math.abs(camera.position.x)<1e-10&&Math.abs(camera.position.y-1.1)<1e-10&&
+    Math.abs(camera.position.z-21)<1e-10);
 });

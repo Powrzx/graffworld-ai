@@ -1461,7 +1461,8 @@
     const {collisionMeshes,collisionMeshSet,staticWalkableMeshes,groundMeshSet,collisionRadius,
       registerCollisionModel,unregisterCollisionModel,registerGroundModel,unregisterGroundModel,
       registerGroundHeightProvider,radialWallCollision,findWalkableGround,walkableHeight,
-      alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering}=
+      alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering,
+      setPlayableBounds,clampPlayablePosition}=
       createCharacterCollision(THREE,setDoubleSided,pathHeight);
     const playerGroundSurfaces=new WeakSet();
     let playerEstateBounds=null;
@@ -3579,6 +3580,14 @@
           actor.position.y=groundY+Math.max(0,companion.hopOffset);
         }
       }
+      for(const companion of companions){
+        if(!companion.loaded||!clampPlayablePosition(companion.actor.position,.24))continue;
+        const ground=findWalkableGround(companion.actor.position.x,companion.actor.position.z,companion.actor.position.y,2,.55);
+        if(ground!==null){
+          companion.cachedGroundY=ground;
+          companion.actor.position.y=ground+Math.max(0,companion.hopOffset);
+        }
+      }
     }
     let chipChippyVisitActive=false,blipChippyVisitUntil=0;
     function updateChippyVisitors(time){
@@ -5280,9 +5289,10 @@
       registerCollisionModel(model);
       registerGroundModel(model);
       const estateBounds=new THREE.Box3().setFromObject(estateGround);
+      setPlayableBounds(estateBounds,.5);
       playerEstateBounds=estateBounds.clone();
-      playerEstateBounds.min.x+=collisionRadius;playerEstateBounds.min.z+=collisionRadius;
-      playerEstateBounds.max.x-=collisionRadius;playerEstateBounds.max.z-=collisionRadius;
+      playerEstateBounds.min.x+=collisionRadius+.5;playerEstateBounds.min.z+=collisionRadius+.5;
+      playerEstateBounds.max.x-=collisionRadius+.5;playerEstateBounds.max.z-=collisionRadius+.5;
       try{walkLadders.install(model)}
       catch(error){console.error('Walkable ladders could not be installed:',error);showToast('LADDERS COULD NOT BE PLACED')}
       try{skateLedge=skatepark.createSkateLedge(model)}
@@ -7837,6 +7847,8 @@
     const orbitFlyMove=new THREE.Vector3(),orbitFlyVertical=new THREE.Vector3(0,1,0),orbitFlyDelta=new THREE.Vector3();
     const orbitLookEuler=new THREE.Euler(0,0,0,'YXZ'),orbitLookDirection=new THREE.Vector3();
     const playerTreeMatrix=new THREE.Matrix4(),playerTreePosition=new THREE.Vector3();
+    const walkRespawnTarget=new THREE.Vector3();
+    let walkRespawnPoint=null,walkRespawn=null;
     const playerPlacement=createPlayerPlacement({THREE,staticWalkableMeshes,collisionMeshes,
       getBounds:()=>playerEstateBounds,
       getViewObstacles:()=>{
@@ -7932,6 +7944,10 @@
         if(!walkStart){
           console.error('No safe walkable ground was found beneath the camera.');
           showToast('NO SAFE WALKABLE GROUND NEARBY');return;
+        }
+        if(!walkRespawnPoint){
+          const centerSpawn=playerPlacement.find(0,21,Math.max(camera.position.y,walkStart.y)+24,18);
+          walkRespawnPoint=centerSpawn||walkStart;
         }
       }
       if(mode==='follow'&&cameraMode==='orbit'){
@@ -8319,6 +8335,27 @@
     }
     const ladderInput={position:camera.position,feetY:0,eyeHeight:0,forward:0,facingX:0,facingZ:0,grounded:false,jump:false,dt:0};
     function updateWalkCamera(dt){
+      clampPlayablePosition(camera.position,collisionRadius);
+      const feetAtStart=camera.position.y-walkEyeHeight-walkBobOffset;
+      const respawnGround=walkRespawnPoint?.y??playerEstateBounds?.max.y??0;
+      if(walkRespawn){
+        walkRespawn.elapsed=Math.min(walkRespawn.duration,walkRespawn.elapsed+dt);
+        const progress=walkRespawn.elapsed/walkRespawn.duration,eased=progress*progress*(3-2*progress);
+        camera.position.lerpVectors(walkRespawn.from,walkRespawnTarget,eased);
+        camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+        if(progress>=1){
+          walkRespawn=null;walkVelocity.set(0,0,0);walkVerticalVelocity=0;walkGrounded=true;
+          walkBobOffset=0;walkJumpRequested=false;
+        }
+        return;
+      }
+      if(feetAtStart<respawnGround-2){
+        walkRespawnTarget.set(walkRespawnPoint?.x??0,respawnGround+walkEyeHeight,
+          walkRespawnPoint?.z??21);
+        walkRespawn={from:camera.position.clone(),elapsed:0,duration:.32};
+        walkVelocity.set(0,0,0);walkVerticalVelocity=0;walkGrounded=false;walkJumpRequested=false;
+        return;
+      }
       const forwardInput=Number(walkKeys.has('KeyW')||walkKeys.has('ArrowUp'))-Number(walkKeys.has('KeyS')||walkKeys.has('ArrowDown'))+mobileControls.movement.y;
       const sideInput=Number(walkKeys.has('KeyD')||walkKeys.has('ArrowRight'))-Number(walkKeys.has('KeyA')||walkKeys.has('ArrowLeft'))+mobileControls.movement.x;
       const feetY=camera.position.y-walkEyeHeight-walkBobOffset;
@@ -8348,6 +8385,7 @@
         camera.position,walkVelocity.x*dt,walkVelocity.z*dt,collisionGroundY,1.7
       );
       camera.position.x=resolved.x;camera.position.z=resolved.z;
+      clampPlayablePosition(camera.position,collisionRadius);
       const nextFeetY=camera.position.y-walkEyeHeight-walkBobOffset;
       const nextGroundY=findWalkableGround(camera.position.x,camera.position.z,nextFeetY,2,.55);
       if(walkGrounded&&nextGroundY===null){
@@ -10154,6 +10192,9 @@
       updateCompanions(dt,time);
       updateZoneNovelty(time,isWalking);
       }else sleepParticleSprites.forEach(particle=>{particle.visible=false});
+      if(clampPlayablePosition(character.position,.36)){
+        character.position.y=alienGroundHeight(character.position.x,character.position.z,character.position.y);
+      }
       updateEstatePigeons(dt,time,isWalking,!syncGuest);
       if(worldSync?.isHost()&&time-lastSyncBroadcast>=.15){
         lastSyncBroadcast=time;

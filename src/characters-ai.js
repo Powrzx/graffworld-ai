@@ -20,7 +20,30 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
   const radialWallNormal=new THREE.Vector3(),radialWallPush=new THREE.Vector3(),radialNearestNormal=new THREE.Vector3();
   const alienDesiredDirection=new THREE.Vector3(),alienSteeredDirection=new THREE.Vector3();
   const alienSmoothedDirection=new THREE.Vector3();
+  let playableBounds=null,playableInset=0;
   let alienSteeringInitialized=false;
+  function setPlayableBounds(bounds,inset=.5){
+    if(!bounds?.min||!bounds?.max||
+      ![bounds.min.x,bounds.max.x,bounds.min.z,bounds.max.z,inset].every(Number.isFinite)||
+      bounds.min.x>=bounds.max.x||bounds.min.z>=bounds.max.z||inset<0||
+      bounds.max.x-bounds.min.x<=2*(inset+collisionRadius)||
+      bounds.max.z-bounds.min.z<=2*(inset+collisionRadius)){
+      throw new RangeError('Playable bounds must contain a safe horizontal area');
+    }
+    playableBounds=bounds.clone();playableInset=inset;
+  }
+  function clampPlayablePosition(position,margin=collisionRadius){
+    if(!playableBounds)return false;
+    if(!position||!Number.isFinite(position.x)||!Number.isFinite(position.z)||
+      !Number.isFinite(margin)||margin<0)throw new TypeError('Playable position and margin must be finite');
+    const minX=playableBounds.min.x+playableInset+margin,maxX=playableBounds.max.x-playableInset-margin;
+    const minZ=playableBounds.min.z+playableInset+margin,maxZ=playableBounds.max.z-playableInset-margin;
+    if(minX>maxX||minZ>maxZ)throw new RangeError('Playable position margin exceeds the estate bounds');
+    const x=THREE.MathUtils.clamp(position.x,minX,maxX),z=THREE.MathUtils.clamp(position.z,minZ,maxZ);
+    const changed=x!==position.x||z!==position.z;
+    position.x=x;position.z=z;
+    return changed;
+  }
   function registerCollisionModel(model){
     model.updateMatrixWorld(true);
     setDoubleSided(model);
@@ -180,27 +203,32 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
     return alienSmoothedDirection;
   }
   function moveWithSolidCollisions(position,dx,dz,groundY,entityHeight,radius=collisionRadius,initialRadial=null){
+    clampPlayablePosition(position,radius);
     let x=position.x,z=position.z;
     let radial=initialRadial||radialWallCollision(x,z,groundY,radius);
     x+=radial.pushX;z+=radial.pushZ;
+    const bounded=(nextX,nextZ)=>{
+      const next={x:nextX,z:nextZ};clampPlayablePosition(next,radius);return next;
+    };
     if(!hasSolidCollision(x,z,dx,dz,groundY,entityHeight,radius)){
       x+=dx;z+=dz;
       radial=radialWallCollision(x,z,groundY,radius);
       x+=radial.pushX;z+=radial.pushZ;
-      return{x,z};
+      return bounded(x,z);
     }
     const moveX=()=>{if(Math.abs(dx)>1e-6&&!hasSolidCollision(x,z,dx,0,groundY,entityHeight,radius))x+=dx};
     const moveZ=()=>{if(Math.abs(dz)>1e-6&&!hasSolidCollision(x,z,0,dz,groundY,entityHeight,radius))z+=dz};
     if(Math.abs(dx)>=Math.abs(dz)){moveX();moveZ()}else{moveZ();moveX()}
     radial=radialWallCollision(x,z,groundY,radius);
     x+=radial.pushX;z+=radial.pushZ;
-    return{x,z};
+    return bounded(x,z);
   }
   function resetAlienSteering(){alienSteeringInitialized=false}
   return {collisionMeshes,collisionMeshSet,staticWalkableMeshes,groundMeshSet,collisionRadius,
     registerCollisionModel,unregisterCollisionModel,registerGroundModel,unregisterGroundModel,
     registerGroundHeightProvider,radialWallCollision,findWalkableGround,walkableHeight,
-    alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering};
+    alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering,
+    setPlayableBounds,clampPlayablePosition};
 }
 
 export function createPlayerPlacement({THREE,staticWalkableMeshes,collisionMeshes,getBounds,isWalkableSurface,isClear,getViewObstacles=()=>[]}){

@@ -10,7 +10,9 @@ shop, flats, billboard, skatepark, and chippy. A glowing phone box near the
 flats and a drinks machine outside the shop give Blip more places to inspect.
 Graff Shop is a separate storefront and destination for the whole trio.
 Roadworks cones can be kicked by the player and trio, while moths and drifting
-litter bring small movements to the estate.
+litter bring small movements to the estate. A low brick-and-steel perimeter
+fence follows the measured ground-plane edge; solid colliders and shared
+playable bounds keep the player and all three characters safely inside it.
 
 ## Static deployment
 
