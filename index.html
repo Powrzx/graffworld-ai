@@ -520,6 +520,12 @@
     <div class="shop-items" id="shopItems"></div>
     <div class="shop-menu-footer"><span id="shopMenuChange">POCKET CHANGE · 0p</span><button id="shopMenuDone" type="button">DONE</button></div>
   </section>
+  <section class="shop-menu panel" id="chippyMenu" role="dialog" aria-modal="true" aria-labelledby="chippyMenuTitle" aria-hidden="true">
+    <div class="panel-head"><span class="shop-menu-title" id="chippyMenuTitle">Late-Night Chippy</span><button id="chippyMenuClose" type="button" aria-label="Close chippy menu">CLOSE</button></div>
+    <p class="shop-menu-subtitle">A warm bite by the skate area, served late.</p>
+    <div class="shop-items" id="chippyItems"></div>
+    <div class="shop-menu-footer"><span id="chippyMenuChange">POCKET CHANGE · 0p</span><button id="chippyMenuDone" type="button">DONE</button></div>
+  </section>
   <section class="signal-tuner panel" id="signalTuner" role="dialog" aria-modal="true" aria-labelledby="signalTunerTitle" aria-hidden="true">
     <div class="panel-head"><span class="signal-tuner-title" id="signalTunerTitle">Broken Ship Radio · Signal Tuner</span><button id="signalTunerClose" type="button" aria-label="Close signal tuner">CLOSE</button></div>
     <p>Drag the frequency dial through the static. A clean rhythmic beacon reveals a buried ship part. Three antenna boosts may uncover something deeper at dusk or night.</p>
@@ -3118,7 +3124,7 @@
     const companionParentRotation=new THREE.Quaternion();
     function updateCompanionPose(companion,dt,time,moving){
       const isChip=companion.name==='Chip',gait=time*(isChip?12.4:8.6)+companion.gaitPhase;
-      const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch';
+      const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch'||companion.mode==='chippy-watch';
       const skyWatching=companion.mode==='gravity-leak';
       let hop=moving?Math.pow(Math.max(0,Math.sin(gait)),1.6)*(isChip?.075:.052):0;
       if(companion.mode==='box-hop')hop+=Math.abs(Math.sin(time*12))* .18;
@@ -3451,7 +3457,8 @@
           companion.nextFollowUpdate=time+1.25;
         }
         if(!companion.escortUfo&&companion.name==='Chip'&&!companion.shopRun&&
-          !['food-rush','food-greed','startled','peek','cuddle','shop-watch','box-hop','box-nap','snow-shelter'].includes(companion.mode)&&
+          !['food-rush','food-greed','startled','peek','cuddle','shop-watch','box-hop','box-nap','snow-shelter',
+            'chippy-approach','chippy-watch'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(6,11);
           if(!isSleeping&&Math.random()<.78){
@@ -3514,6 +3521,15 @@
               companion.boxNapState='inside';companion.mode='box-nap';companion.pauseUntil=time+THREE.MathUtils.randFloat(5,8);
               companion.actor.rotation.y=0;setCompanionBubble(companion,'...',time,2.2);
               if(companion.name==='Chip')playCompanionVocal(companion,'purr');
+            }
+            if(companion.name==='Chip'&&companion.mode==='chippy-approach'){
+              companion.mode='chippy-watch';
+              const hatchPosition=chippyVan?.hatch?.getWorldPosition(new THREE.Vector3())||
+                chippyVan?.group.position;
+              if(hatchPosition){
+                actor.rotation.y=Math.atan2(hatchPosition.x-actor.position.x,hatchPosition.z-actor.position.z);
+              }
+              companion.chippyNextMeowAt=time+THREE.MathUtils.randFloat(4.5,7.5);
             }
             if(companion.mode==='football-chase'&&time-companion.footballChaseStartedAt>.65){
               startBinxFootballBat(companion,time);
@@ -3672,6 +3688,97 @@
         }else{
           actor.position.y=groundY+Math.max(0,companion.hopOffset);
         }
+      }
+    }
+    let chipChippyVisitActive=false,blipChippyVisitUntil=0;
+    function updateChippyVisitors(time){
+      const van=chippyVan;
+      if(!van)return;
+      const chip=getCompanion('Chip');
+      const chipVisiting=chip&&['chippy-approach','chippy-watch'].includes(chip.mode);
+      if(!van.open){
+        if(alienDecisionTarget?.action==='visit_chippy_van'){
+          alienDecisionTarget=null;atWaypoint=false;waypointPause=0;
+          nextAlienDecisionAt=time+2;blipChippyVisitUntil=0;
+        }
+        van.blipAssigned=false;
+        if(chipVisiting){
+          setCompanionTarget(chip,null,'wander');chip.pauseUntil=time+THREE.MathUtils.randFloat(1,2.5);
+        }
+        if(chipChippyVisitActive)van.nextChipVisit=Math.max(van.nextChipVisit,time+12);
+        chipChippyVisitActive=false;
+        return;
+      }
+      if(van.blipAssigned&&alienDecisionTarget?.action!=='visit_chippy_van'){
+        van.blipAssigned=false;blipChippyVisitUntil=0;
+      }else if(van.blipAssigned&&alienDecisionTarget?.reached&&time>=blipChippyVisitUntil){
+        van.blipAssigned=false;
+      }
+      const ordinaryBlipAction=alienDecisionTarget?.reached&&[
+        'wander','idle_chill','inspect_entrance','shelter_from_rain','stare_at_blue_led',
+        'explore_underpass','visit_council_flats','inspect_billboard'
+      ].includes(alienDecisionTarget.action);
+      if(!van.blipAssigned&&time>=van.nextBlipVisit&&!isSleeping&&!isThinking&&!pendingFreeWill&&
+        !activeNeedsGoal&&!getNeedsGoal()&&!activeAlienGraffiti&&!skateRide&&!gravityLeak&&
+        !['approaching','stopped'].includes(busStop?.phase)&&!offeringQueue.length&&time>=offeringPauseUntil&&
+        !document.querySelector('#shopMenu')?.classList.contains('open')&&
+        (!alienDecisionTarget||alienDecisionTarget.reached)&&
+        (ordinaryBlipAction||time>=nextAlienDecisionAt)){
+        const spot=van.blipSpot;
+        const groundY=spot&&findWalkableGround(spot.x,spot.z,spot.y,2,.55);
+        if(groundY!==null&&isOpenGroundSpot(spot.x,spot.z,groundY)){
+          const position=new THREE.Vector3(spot.x,groundY,spot.z);
+          const hillWaypoints=hillAccessWaypoints(position),tunnelWaypoints=underpassAccessWaypoints(position);
+          const shopWaypoints=shopAccessWaypoints(position).slice(0,-1);
+          const waypoints=(hillWaypoints.length?hillWaypoints:shopWaypoints.length?shopWaypoints:tunnelWaypoints)
+            .concat([{position,objectName:'Chippy van hatch'}]);
+          const first=waypoints.shift();
+          const steamPosition=van.steam?.children[0]?.getWorldPosition(new THREE.Vector3())||
+            van.group.position.clone().add(new THREE.Vector3(-.72,1.9,-1.03));
+          alienDecisionTarget={
+            action:'visit_chippy_van',position:first.position.clone(),objectName:first.objectName,
+            waypoints,lookAt:steamPosition,reached:false,pace:1.35,arrivalAnimation:'look'
+          };
+          van.blipAssigned=true;van.nextBlipVisit=time+THREE.MathUtils.randFloat(85,125);
+          atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
+          thoughtBubble.textContent='That warm steam smells interesting. I should see what is cooking.';
+          thoughtBubble.style.display='block';
+        }else van.nextBlipVisit=time+10;
+      }
+      const chipCritical=chip&&(
+        isSleeping||foodComaPending||weatherMode==='snow'||chip.shopRun||chip.foodOfferingId||
+        chip.boxNapState||chip.escortUfo||['food-rush','food-greed','shop-watch','shop-escort',
+          'cuddle','snow-shelter','box-hop','box-nap'].includes(chip.mode)
+      );
+      if(chipChippyVisitActive&&(!chipVisiting||chipCritical)){
+        chipChippyVisitActive=false;
+        van.nextChipVisit=Math.min(van.nextChipVisit,time+8);
+      }
+      if(chipVisiting&&chipCritical){
+        setCompanionTarget(chip,null,'wander');
+      }else if(chipVisiting&&!chipChippyVisitActive){
+        chipChippyVisitActive=true;
+      }
+      if(chipChippyVisitActive&&chip?.mode==='chippy-watch'&&time>=chip.chippyNextMeowAt){
+        setCompanionBubble(chip,'mrrp?',time,2.2);
+        playCompanionVocal(chip,'beg',time);
+        chip.chippyNextMeowAt=time+THREE.MathUtils.randFloat(6,9);
+      }
+      if(!chipChippyVisitActive&&chip&&time>=van.nextChipVisit){
+        if(!chip.loaded||isSleeping||foodComaPending||weatherMode==='snow'||chip.shopRun||
+          chip.foodOfferingId||chip.boxNapState||chip.escortUfo||!chip.initialActivityChosen||
+          !['wander','follow'].includes(chip.mode)){
+          van.nextChipVisit=time+4;
+          return;
+        }
+        const spot=van.chipSpot;
+        const target=spot&&companionGroundTarget(chip,spot.x,spot.z,spot.y,false);
+        if(target){
+          setCompanionTarget(chip,target,'chippy-approach');
+          chipChippyVisitActive=true;
+          chip.chippyNextMeowAt=time+THREE.MathUtils.randFloat(4.5,7.5);
+          van.nextChipVisit=time+THREE.MathUtils.randFloat(95,135);
+        }else van.nextChipVisit=time+8;
       }
     }
     function graffitiWallCenter(side){
@@ -4263,6 +4370,14 @@
     }
     if(alienMemory.fragments.includes('space-companions')&&ensureCompanionLearnings())saveAlienMemory();
     renderAlienMemory();
+    const chippyMenuItems=[
+      {id:'cheesy-chips-gravy',name:'Cheesy Chips & Gravy',price:200,detail:'A warm, filling comfort',effects:{fullness:42,joy:18,calm:12},
+        opinion:'Earth has invented delicious edible meteor rubble with a gravy atmosphere.'},
+      {id:'garlic-mayo-cone',name:'Garlic Mayo Cone',price:125,detail:'Crispy chips and a garlicky boost',effects:{fullness:25,joy:14,wonder:8},
+        opinion:'The white sauce smells like a tiny moon with very confident opinions.'},
+      {id:'vimto-can',name:'Vimto Can',price:75,detail:'Fruity fizz and a little energy',effects:{energy:12,joy:10,wonder:6},
+        opinion:'Purple bubbles! Perhaps this is what a galaxy tastes like.'}
+    ];
     const bossmanMenuItems=[
       {id:'space-raiders',name:'25p Space Raiders',price:25,detail:'Spicy antennae · 2x graffiti XP for 60s',opinion:'Tiny crunchy rockets; the spicy dust has made my cheeks glow.',effects:{fullness:18,joy:8,wonder:4}},
       {id:'blue-slush',name:'Blue Slush',price:75,detail:'Brain freeze, then 2x speed for 60s',opinion:'The frozen blue sugar fizz was cold enough to make my antennae tingle.',effects:{fullness:10,joy:12,calm:8}},
@@ -4349,8 +4464,13 @@
       const label=formatPence(pocketChangePence);
       document.querySelector('#pocketChange').textContent=label;
       document.querySelector('#shopMenuChange').textContent=`POCKET CHANGE · ${label}`;
-      document.querySelectorAll('.shop-item').forEach(button=>{
+      document.querySelector('#chippyMenuChange').textContent=`POCKET CHANGE · ${label}`;
+      document.querySelectorAll('#shopItems .shop-item').forEach(button=>{
         const item=bossmanMenuItems.find(entry=>entry.id===button.dataset.item);
+        button.disabled=!item||pocketChangePence<item.price;
+      });
+      document.querySelectorAll('#chippyItems .shop-item').forEach(button=>{
+        const item=chippyMenuItems.find(entry=>entry.id===button.dataset.item);
         button.disabled=!item||pocketChangePence<item.price;
       });
     }
@@ -4367,9 +4487,44 @@
       }
       renderPocketChange();
     }
+    function renderChippyMenu(){
+      const container=document.querySelector('#chippyItems');container.replaceChildren();
+      for(const item of chippyMenuItems){
+        const button=document.createElement('button');button.type='button';button.className='shop-item';button.dataset.item=item.id;
+        const copy=document.createElement('span'),name=document.createElement('span'),detail=document.createElement('span'),price=document.createElement('span');
+        name.className='shop-item-name';name.textContent=item.name;detail.className='shop-item-detail';detail.textContent=item.detail;
+        copy.append(name,detail);price.className='shop-item-price';price.textContent=formatPence(item.price);button.append(copy,price);
+        button.addEventListener('click',()=>buyChippyItem(item));container.append(button);
+      }
+      renderPocketChange();
+    }
+    function openChippyMenu(){
+      if(!chippyVan?.open){showToast('THE CHIPPY IS CLOSED UNTIL DUSK');return}
+      closeBossmanMenu();
+      renderChippyMenu();
+      const menu=document.querySelector('#chippyMenu');menu.classList.add('open');menu.setAttribute('aria-hidden','false');
+      exitWalkPointerLock();
+    }
+    function closeChippyMenu(){
+      const menu=document.querySelector('#chippyMenu');menu.classList.remove('open');menu.setAttribute('aria-hidden','true');
+    }
+    function buyChippyItem(item){
+      if(!chippyVan?.open){closeChippyMenu();showToast('THE CHIPPY IS CLOSED');return}
+      if(pocketChangePence<item.price){showToast('Not enough pocket change yet.');return}
+      pocketChangePence-=item.price;
+      for(const [key,amount] of Object.entries(item.effects))changeNeed(key,amount);
+      saveShopState();saveNeeds();renderNeeds();renderPocketChange();
+      recordDiscovery(`chippy:${item.id}`,item.name,item.opinion,5);
+      thoughtBubble.textContent=item.opinion;thoughtBubble.style.display='block';
+      log(`Chippy review — ${item.name}: ${item.opinion}`);
+      showToast(`${item.name.toUpperCase()} · ${formatPence(item.price)}`);void postFileSave();
+    }
+    document.querySelector('#chippyMenuClose').addEventListener('click',closeChippyMenu);
+    document.querySelector('#chippyMenuDone').addEventListener('click',closeChippyMenu);
     function openBossmanMenu(){
       const menu=document.querySelector('#shopMenu');
       if(!shopCounterReady){showToast('SHOP COUNTER IS NOT READY');return}
+      closeChippyMenu();
       ensureShopCommission();renderShopCommission();renderShopMenu();refreshBlipRequests();
       menu.classList.add('open');menu.setAttribute('aria-hidden','false');
       if(document.pointerLockElement===renderer.domElement&&typeof document.exitPointerLock==='function')document.exitPointerLock();
@@ -4992,7 +5147,7 @@
       skateArea.fillLight.intensity=brightness*8;
       skateArea.glow.emissiveIntensity=nightBlend*2;
     }
-    let busStop=null;
+    let busStop=null,chippyVan=null;
     function createBusStop(){
       const groundAt=(x,z)=>findWalkableGround(x,z,3);
       const base=groundAt(30,26);
@@ -5081,6 +5236,141 @@
       busStop={shelter,bus,brake,brakeLight,signCanvas,signContext,signTexture,textContext,roadZ,phase:'waiting',nextAt:180,phaseAt:0,lastBoard:-1,blipAssigned:false,blipVisited:false};
       document.querySelector('#waitForBusButton').disabled=false;
       renderer.shadowMap.needsUpdate=true;
+    }
+    function createChippyVan(){
+      const x=-120,z=116,ground=findWalkableGround(x,z,3);
+      if(ground===null)throw new Error('No walkable ground for the chippy van');
+      for(const [dx,dz] of [[-2,-1],[2,-1],[-2,1],[2,1],[-.9,-2.2],[.9,-2.2]]){
+        const y=findWalkableGround(x+dx,z+dz,ground);
+        if(y===null||Math.abs(y-ground)>.08||!isOpenGroundSpot(x+dx,z+dz,y)){
+          throw new Error('Chippy van needs clear, level ground and an open hatch approach');
+        }
+      }
+      const van=new THREE.Group();van.name='Late-night chippy van';van.position.set(x,ground,z);
+      const white=new THREE.MeshStandardMaterial({color:'#e4dfce',roughness:.86,flatShading:true});
+      const yellow=new THREE.MeshStandardMaterial({color:'#d9a83b',roughness:.8,flatShading:true});
+      const metal=new THREE.MeshStandardMaterial({color:'#707c7c',metalness:.65,roughness:.5,flatShading:true});
+      const dark=new THREE.MeshStandardMaterial({color:'#28383e',roughness:.75,flatShading:true});
+      const rubber=new THREE.MeshStandardMaterial({color:'#242525',roughness:1,flatShading:true});
+      const warm=new THREE.MeshStandardMaterial({color:'#d99a4e',emissive:'#ff9c36',emissiveIntensity:0,roughness:.85});
+      const solids=new THREE.Group();van.add(solids);
+      const box=(parent,w,h,d,px,py,pz,material)=>{
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+        mesh.position.set(px,py,pz);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+      };
+      box(solids,4.5,.75,2.1,0,.68,0,white);
+      box(solids,4.5,.2,2.1,0,1.15,0,yellow);
+      box(solids,3,.95,.1,-.75,1.72,1,white);
+      box(solids,.25,.95,.1,-2.12,1.72,-1,white);
+      box(solids,.4,.95,.1,.55,1.72,-1,white);
+      box(solids,3.05,.14,2.1,-.73,2.27,0,white);
+      box(solids,1.35,.95,2.1,1.57,1.72,0,white);
+      box(van,1.05,.55,.03,1.58,1.75,-1.06,dark);
+      box(van,.03,.55,.03,1.58,1.75,-1.08,metal);
+      box(van,.95,.45,.03,2.26,1.72,0,dark).rotation.y=Math.PI/2;
+      for(const wheelX of [-1.48,1.48])for(const wheelZ of [-1,1]){
+        const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.22,10),rubber);
+        wheel.rotation.x=Math.PI/2;wheel.position.set(wheelX,.34,wheelZ);van.add(wheel);
+        const hub=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.225,10),metal);
+        hub.rotation.x=Math.PI/2;hub.position.copy(wheel.position);van.add(hub);
+      }
+      box(van,2.35,.09,.38,-.72,1.3,-1.13,metal);
+      const hatch=box(van,2.35,.82,.04,-.72,1.76,-1.045,warm);hatch.name='Chippy serving hatch';
+      const hatchContents=new THREE.Group();van.add(hatchContents);
+      box(hatchContents,.9,.07,.17,-1.2,1.42,-1.11,metal);
+      box(hatchContents,.82,.12,.14,-1.2,2.08,-1.09,metal);
+      for(let i=0;i<5;i++){
+        const chip=new THREE.Mesh(new THREE.BoxGeometry(.045,.15+(i%2)*.04,.04),yellow);
+        chip.position.set(-1.5+i*.11,1.53,-1.12);chip.rotation.z=(i-2)*.13;hatchContents.add(chip);
+      }
+      const sauce=new THREE.Mesh(new THREE.CylinderGeometry(.045,.065,.24,8),yellow);
+      sauce.position.set(.03,1.49,-1.12);hatchContents.add(sauce);
+      const sauceCap=new THREE.Mesh(new THREE.ConeGeometry(.035,.07,8),white);
+      sauceCap.position.set(.03,1.64,-1.12);hatchContents.add(sauceCap);
+      const shutter=box(van,2.38,.86,.06,-.72,1.76,-1.09,metal);shutter.name='Chippy shutter';
+      for(let i=0;i<5;i++)box(shutter,2.32,.018,.02,0,-.31+i*.155,-.04,dark);
+      const awning=box(van,2.5,.08,.72,-.72,2.27,-1.34,yellow);
+      awning.rotation.x=-.12;
+      const menuCanvas=document.createElement('canvas');menuCanvas.width=512;menuCanvas.height=128;
+      const ctx=menuCanvas.getContext('2d');
+      if(!ctx)throw new Error('Could not create chippy menu board');
+      ctx.fillStyle='#422b1f';ctx.fillRect(0,0,512,128);
+      ctx.fillStyle='#ffe09a';ctx.font='bold 34px monospace';ctx.fillText('LATE NIGHT CHIPPY',22,42);
+      ctx.font='bold 22px monospace';ctx.fillText('CHIPS  KEBAB  VIMTO',22,83);ctx.fillText('HOT FOOD & GOOD VIBES',22,113);
+      const menuTexture=new THREE.CanvasTexture(menuCanvas);menuTexture.colorSpace=THREE.SRGBColorSpace;
+      const menuMaterial=new THREE.MeshStandardMaterial({map:menuTexture,emissive:'#ffb45c',emissiveMap:menuTexture,emissiveIntensity:0});
+      box(van,2.55,.47,.035,-.72,2.55,-1.02,menuMaterial);
+      const light=new THREE.PointLight('#ffbb70',0,8,2);light.position.set(-.72,2,-1.2);van.add(light);
+      const steam=new THREE.Group();steam.name='Chippy steam';van.add(steam);
+      const steamGeometry=new THREE.IcosahedronGeometry(.14,1);
+      for(let i=0;i<6;i++){
+        const material=new THREE.MeshStandardMaterial({color:'#e8e2d5',transparent:true,opacity:.35,depthWrite:false,roughness:1});
+        steam.add(new THREE.Mesh(steamGeometry,material));
+      }
+      world.add(van);van.updateMatrixWorld(true);registerCollisionModel(solids);
+      const blipY=findWalkableGround(x-.9,z-2.2,ground),chipY=findWalkableGround(x+.9,z-2.2,ground);
+      chippyVan={group:van,hatch,hatchContents,shutter,awning,warm,menuMaterial,light,steam,
+        open:false,servingHours:false,shutterProgress:0,
+        blipSpot:new THREE.Vector3(x-.9,blipY,z-2.2),chipSpot:new THREE.Vector3(x+.9,chipY,z-2.2),
+        nextBlipVisit:0,nextChipVisit:0,blipAssigned:false};
+      renderer.shadowMap.needsUpdate=true;
+    }
+    function chippyOpenForTime(mode,minutes){
+      if(mode==='dusk'||mode==='night')return true;
+      if(mode==='day')return false;
+      const minute=((minutes%1440)+1440)%1440;
+      return minute>=17*60+30||minute<4*60;
+    }
+    function updateChippyVan(time,dt){
+      if(!chippyVan)return;
+      const van=chippyVan,servingHours=chippyOpenForTime(timeOfDayMode,simulationMinutes);
+      van.shutterProgress=THREE.MathUtils.clamp(van.shutterProgress+(servingHours?dt:-dt)/1.5,0,1);
+      const progress=van.shutterProgress;
+      if(van.open&&!servingHours)closeChippyMenu();
+      van.servingHours=servingHours;
+      van.open=servingHours&&progress===1;
+      van.shutter.scale.y=1-progress;
+      van.shutter.position.y=1.76+.43*progress;
+      van.shutter.visible=progress<1;
+      van.awning.visible=progress>0;
+      van.steam.visible=servingHours&&progress>0;
+      van.hatchContents.visible=progress>0;
+      van.warm.emissiveIntensity=progress*(.5+nightBlend);
+      van.menuMaterial.emissiveIntensity=progress*(.55+nightBlend);
+      van.light.intensity=progress*(2+nightBlend*5)*sceneBrightness();
+      if(van.steam.visible)van.steam.children.forEach((puff,i)=>{
+        const phase=(time*.32+i/van.steam.children.length)%1;
+        puff.position.set(-.72+Math.sin(time+i*2)*.12,1.66+phase*1.35,-1.03+Math.cos(time*.7+i)*.08);
+        puff.scale.setScalar(.65+phase*1.25);
+        puff.material.opacity=(1-phase)*.32*progress;
+      });
+      van.audioElapsed=(van.audioElapsed||0)+dt;
+      if(van.audioElapsed>=.25){van.audioElapsed=0;updateChippyAudio()}
+    }
+    function updateChippyAudio(){
+      if(!chippyVan||!audioContext||!audioNodes)return;
+      const van=chippyVan;
+      if(van.shutterProgress===0&&van.audio){
+        van.audio.noise.stop();van.audio.fan.stop();van.audio.gain.disconnect();van.audio=null;
+      }
+      if(!soundOn)return;
+      const distance=camera.position.distanceTo(van.blipSpot);
+      if(!van.audio&&van.servingHours&&van.shutterProgress>0&&distance<16){
+        const buffer=audioContext.createBuffer(1,audioContext.sampleRate*2,audioContext.sampleRate);
+        const samples=buffer.getChannelData(0);
+        for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+        const noise=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),noiseGain=audioContext.createGain();
+        noise.buffer=buffer;noise.loop=true;filter.type='highpass';filter.frequency.value=1500;noiseGain.gain.value=.35;
+        const fan=audioContext.createOscillator(),fanGain=audioContext.createGain();
+        fan.type='sine';fan.frequency.value=68;fanGain.gain.value=.18;
+        const gain=audioContext.createGain();gain.gain.value=0;gain.connect(audioNodes.masterAmbientGain);
+        noise.connect(filter).connect(noiseGain).connect(gain);fan.connect(fanGain).connect(gain);
+        noise.start();fan.start();van.audio={noise,fan,gain};
+      }
+      if(van.audio){
+        const proximity=Math.max(0,1-distance/16);
+        van.audio.gain.gain.setTargetAtTime(van.shutterProgress*proximity*proximity*.12,audioContext.currentTime,.25);
+      }
     }
     function drawBusBoard(time){
       const stop=busStop,seconds=stop.phase==='waiting'?Math.max(0,stop.nextAt-time):0;
@@ -5224,6 +5514,8 @@
       }
       try{createBusStop()}
       catch(error){console.error('Bus stop could not be created:',error);showToast('BUS STOP COULD NOT BE PLACED')}
+      try{createChippyVan()}
+      catch(error){console.error('Chippy van could not be created:',error);showToast('CHIPPY VAN COULD NOT BE PLACED')}
       const grassland=findSceneObject(model,'UFO_Grassland');
       if(grassland?.isMesh){
         const bounds=new THREE.Box3().setFromObject(grassland);
@@ -7646,6 +7938,19 @@
         event.preventDefault();event.stopImmediatePropagation();openBossmanMenu();
       }
     },{capture:true});
+    const chippyClickRaycaster=new THREE.Raycaster(),chippyClickPointer=new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown',event=>{
+      if(sprayMode||event.button!==0||!chippyVan)return;
+      const rect=renderer.domElement.getBoundingClientRect(),locked=document.pointerLockElement===renderer.domElement;
+      chippyClickPointer.set(locked?0:(event.clientX-rect.left)/rect.width*2-1,locked?0:-(event.clientY-rect.top)/rect.height*2+1);
+      chippyClickRaycaster.setFromCamera(chippyClickPointer,camera);
+      const targets=chippyVan.shutter.visible?[chippyVan.hatch,chippyVan.shutter]:[chippyVan.hatch];
+      const hit=chippyClickRaycaster.intersectObjects(targets,false)[0];
+      if(!hit)return;
+      const obstacle=chippyClickRaycaster.intersectObjects(collisionMeshes,false)[0];
+      if(obstacle&&obstacle.distance<hit.distance-.01)return;
+      event.preventDefault();event.stopImmediatePropagation();openChippyMenu();
+    },{capture:true});
     renderer.domElement.addEventListener('pointerdown',event=>{
       if(sprayMode||event.button!==0)return;
       const hit=graffitiHitAt(event);
@@ -9209,6 +9514,8 @@
       }
       applyTimeOfDay(time,dt);
       updateSkateAreaLighting();
+      updateChippyVan(time,dt);
+      updateChippyVisitors(time);
       updateGravityLeak(time);
       updateBusStop(time);
       updateSnowReaction(time);
@@ -9295,6 +9602,18 @@
             if(!startSkateRide(time,alienDecisionTarget.rideKind)){
               thoughtBubble.textContent='The plaza is too crowded to skate just now.';thoughtBubble.style.display='block';
               alienDecisionTarget.action='idle_chill';
+            }
+          }else if(alienDecisionTarget.action==='visit_chippy_van'){
+            if(chippyVan?.open){
+              openChippyMenu();
+              thoughtBubble.textContent='Warm steam, hot chips... Earth food is wonderful.';
+              thoughtBubble.style.display='block';
+              playAlienAnimation('look');
+              blipChippyVisitUntil=time+THREE.MathUtils.randFloat(8,12);
+              nextAlienDecisionAt=blipChippyVisitUntil;
+            }else{
+              if(chippyVan)chippyVan.blipAssigned=false;
+              blipChippyVisitUntil=0;nextAlienDecisionAt=time+2;
             }
           }else if(alienDecisionTarget.action==='inspect_coin'){
             const coin=coins.find(entry=>entry.id===alienDecisionTarget.coinId);
@@ -9456,6 +9775,7 @@
       updateAlienGraffiti(dt,time);
       updateNeeds(dt,isWalking,time);
       researchAtComfySpot(time);
+      updateChippyVisitors(time);
       maybeAssignSkateVisit(time);
       if(!isSleeping&&!isThinking&&offeringQueue.length&&time>=offeringPauseUntil&&getNeedsGoal()===null&&
         (!alienDecisionTarget||alienDecisionTarget.reached))assignOfferingTarget(offeringQueue[0]);
