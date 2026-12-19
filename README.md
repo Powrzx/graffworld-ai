@@ -226,6 +226,12 @@ paintings and Blip's drawing XP and learned motifs are stored in
 `saves/blip_save.json`. Old browser graffiti keys are removed, not migrated;
 legacy graffiti already in the server save can still be loaded. Blip
 alternates between the inner tunnel walls and chooses less-painted sections.
+His murals grow from bubble tags to layered blockbuster and wildstyle pieces
+as his rank rises. Mood and Wonder influence their colours; Cosmic Glow cans
+add accents that light up after dark. The procedural generator also accepts
+`style` (`bubble`, `blockbuster`, or `wildstyle`), `motif` (`ufo`, `cats`,
+`boombox`, `skate`, or `cosmic`), and a two-to-four-colour hex `palette` for
+future AI choices.
 
 The mini halfpipe sits in the back corner of the plaza, with the plaza floor
 as its flat bottom. Its plywood sides can also be painted and saved locally.

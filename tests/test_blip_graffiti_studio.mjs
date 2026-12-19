@@ -18,14 +18,14 @@ function randomSeed(seed) {
 function context() {
   const calls = [];
   let depth = 0;
-  const ctx = new Proxy({}, {
+  const ctx = new Proxy({globalAlpha: 1}, {
     get(target, property) {
       if (property === 'calls') return calls;
       if (property === 'depth') return depth;
       if (property === 'fillText' || property === 'strokeText' || property === 'setTransform' || property === 'resetTransform') {
         return () => { throw new Error(`Unexpected ${property}`); };
       }
-      if (property === 'createLinearGradient') return (...args) => {
+      if (property === 'createLinearGradient' || property === 'createRadialGradient') return (...args) => {
         calls.push([property, ...args]);
         return { addColorStop: (...stop) => calls.push(['addColorStop', ...stop]) };
       };
@@ -79,13 +79,15 @@ test('Toy, Bomber and King have progressively richer, distinct marks', () => {
   assert.ok(pieces[0].strokes.length < pieces[1].strokes.length);
   assert.ok(pieces[1].strokes.length < pieces[2].strokes.length);
   assert.ok(!roles(pieces[0]).has('shadow'));
-  assert.ok(!roles(pieces[0]).has('letter-fill'));
+  assert.equal(pieces[0].strokes.filter(s => s.role === 'letter-fill').length, 4);
+  assert.equal(new Set(pieces[0].strokes.filter(s => s.role === 'letter-fill').map(s => s.fill)).size, 1);
   const toyOutlines = pieces[0].strokes.filter(s => s.role === 'letter-outline');
   assert.equal(new Set(toyOutlines.map(s => s.stroke)).size, 1);
   assert.ok(roles(pieces[0]).has('drip'));
   assert.notDeepEqual(toyOutlines, generateAlienPiece({ level: 'Toy', random: randomSeed(10) }).strokes.filter(s => s.role === 'letter-outline'));
-  for (const role of ['shadow', 'highlight', 'drip', 'arrow']) assert.ok(roles(pieces[1]).has(role));
+  for (const role of ['cloud', 'splatter', 'nozzle', 'forcefield', 'shadow', 'highlight', 'drip', 'arrow']) assert.ok(roles(pieces[1]).has(role));
   for (const role of ['crown', 'sparkle', 'king-accent']) assert.ok(roles(pieces[2]).has(role));
+  assert.ok(pieces[0].strokes.filter(s => s.role === 'drip').length > pieces[2].strokes.filter(s => s.role === 'drip').length);
   const gradients = piece => piece.strokes.filter(s => s.role === 'letter-fill').map(s => s.fill);
   assert.equal(gradients(pieces[1]).length, 4);
   assert.ok(gradients(pieces[1]).every(g => g.type === 'linear' && g.stops.length === 2 && g.stops[0][1] !== g.stops[1][1]));
@@ -95,7 +97,7 @@ test('Toy, Bomber and King have progressively richer, distinct marks', () => {
   const ctx = context();
   for (const stroke of JSON.parse(JSON.stringify(pieces[2].strokes))) drawBlipStroke(ctx, stroke);
   assert.equal(ctx.calls.filter(([name]) => name === 'createLinearGradient').length, 4);
-  assert.equal(ctx.calls.filter(([name]) => name === 'addColorStop').length, 12);
+  assert.ok(ctx.calls.filter(([name]) => name === 'createRadialGradient').length > 0);
   for (const piece of pieces) {
     assert.ok(roles(piece).has('signature'));
     assert.ok(roles(piece).has('radar-underline'));
@@ -108,7 +110,7 @@ test('each letter outline advances one connected curve or line at a time', () =>
     for (let i = 0; i < 4; i++) {
       const segments = piece.strokes.filter(s => s.role === 'letter-outline' && s.letterIndex === i);
       assert.ok(segments.length >= 4);
-      assert.ok(segments.some(s => s.commands[1][0] === 'C'));
+      assert.ok(segments.some(s => ['L', 'C'].includes(s.commands[1][0])));
       for (let j = 0; j < segments.length; j++) {
         const segment = segments[j];
         assert.equal(segment.commands.length, 2);
@@ -118,6 +120,41 @@ test('each letter outline advances one connected curve or line at a time', () =>
         if (j) assert.deepEqual(segment.commands[0].slice(1), [segments[j - 1].tip.x, segments[j - 1].tip.y]);
       }
     }
+  }
+});
+
+test('style, motif and mood options produce distinct layered and serializable murals', () => {
+  const generate = options => generateAlienPiece({level:'King',random:randomSeed(12),...options});
+  const bubble=generate({style:'bubble',motif:'boombox',mood:'cozy'});
+  const block=generate({style:'blockbuster',motif:'ufo',wonder:90});
+  const wild=generate({style:'wildstyle',motif:'cats',palette:['#123456','#abcdef']});
+  assert.equal(bubble.style,'bubble');
+  assert.equal(bubble.learnedMotif,'boombox');
+  assert.equal(bubble.palette[0],'#ffbd70');
+  assert.ok(bubble.strokes.some(s=>s.role==='motif-boombox'));
+  assert.equal(block.learnedMotif,'saucer');
+  assert.equal(block.palette[0],'#52d9b8');
+  assert.notDeepEqual(bubble.strokes.find(s=>s.role==='letter-fill').commands,
+    block.strokes.find(s=>s.role==='letter-fill').commands);
+  assert.ok(wild.strokes.some(s=>s.role==='wildstyle-arrow'));
+  assert.deepEqual(wild.palette,['#123456','#abcdef','#123456','#abcdef']);
+  for(const role of ['motif-alien','motif-cat','motif-saucer'])
+    assert.ok(wild.strokes.some(s=>s.role===role),role);
+  assert.ok(wild.strokes.filter(s=>s.role==='motif-cat').length>=6);
+  assert.deepEqual(JSON.parse(JSON.stringify(wild)),wild);
+  assert.throws(()=>generate({style:'unknown'}),/Unknown graffiti style/);
+  assert.throws(()=>generate({motif:'unknown'}),/Unknown graffiti motif/);
+  assert.throws(()=>generate({palette:['red']}),/palette/);
+});
+
+test('cosmic cans add an emissive-ready forcefield even at Toy rank', () => {
+  const ordinary=generateAlienPiece({level:'Toy',random:randomSeed(4)});
+  const cosmic=generateAlienPiece({level:'Toy',canTier:'cosmic',random:randomSeed(4)});
+  assert.ok(!ordinary.strokes.some(s=>s.role==='forcefield'));
+  assert.ok(cosmic.strokes.some(s=>s.role==='forcefield'));
+  for(const level of ['Toy','Bomber','King']) {
+    const piece=generateAlienPiece({level,motif:'boombox',random:randomSeed(4)});
+    assert.ok(piece.strokes.length<=200,`${level} cannot finish with a full can`);
   }
 });
 

@@ -5,6 +5,8 @@ const PALETTES = [
   ['#75cfff', '#a8ffcb', '#ffbc68', '#7668d8'],
   ['#c19aff', '#92f4d0', '#ff8b9b', '#5289c9']
 ];
+const COSMIC_PALETTE = ['#52d9b8', '#b5ff8b', '#a88bff', '#6e65cf'];
+const COZY_PALETTE = ['#ffbd70', '#ffe1a0', '#f47f72', '#a95b80'];
 
 const LETTERS = [
   // B, L, I and P are drawn as shapes, not font glyphs.
@@ -14,9 +16,17 @@ const LETTERS = [
   [['M', 492, 126], ['C', 491, 105, 514, 98, 536, 102], ['L', 591, 108], ['C', 672, 114, 681, 220, 608, 237], ['L', 559, 239], ['L', 557, 279], ['C', 555, 310, 505, 310, 493, 285], ['Z']]
 ];
 
+const BLOCK_LETTERS = [
+  [['M', 125, 108], ['L', 208, 108], ['C', 270, 108, 281, 158, 250, 188], ['C', 289, 207, 284, 292, 217, 292], ['L', 125, 292], ['Z']],
+  [['M', 265, 108], ['L', 329, 108], ['L', 329, 237], ['L', 401, 237], ['L', 401, 292], ['L', 265, 292], ['Z']],
+  [['M', 414, 108], ['L', 475, 108], ['L', 475, 292], ['L', 414, 292], ['Z']],
+  [['M', 492, 108], ['L', 574, 108], ['C', 651, 108, 660, 231, 579, 231], ['L', 554, 231], ['L', 554, 292], ['L', 492, 292], ['Z']]
+];
+
 function motifFor(value) {
   const text = String(value || '').toLowerCase();
-  if (/\b(cat|kitten|kitty|feline)\b/.test(text)) return 'cat';
+  if (/\b(cats?|binx|chip|kitten|kitty|feline)\b/.test(text)) return 'cat';
+  if (/\b(boombox|radio|music|speaker)\b/.test(text)) return 'boombox';
   if (/\b(radar|signal|beacon|sonar)\b/.test(text)) return 'radar';
   if (/\b(saucer|ufo|spaceship)\b/.test(text)) return 'saucer';
   if (/\b(lightning|thunder|bolt)\b/.test(text)) return 'lightning';
@@ -25,7 +35,7 @@ function motifFor(value) {
   if (/\b(crown|royal|king)\b/.test(text)) return 'crown';
   if (/\b(eye|eyes|eyeball)\b/.test(text)) return 'eye';
   if (/\b(skateboard|skateboarding|skater|skate)\b/.test(text)) return 'skateboard';
-  if (/\b(planet|space|orbit|saturn)\b/.test(text)) return 'planet';
+  if (/\b(planet|space|orbit|saturn|cosmic)\b/.test(text)) return 'planet';
   if (/\b(research|science|scientist|lab|flask|experiment|biology)\b/.test(text)) return 'research';
   if (/\b(alien|blip|extraterrestrial|martian)\b/.test(text)) return 'alien';
   return null;
@@ -46,8 +56,17 @@ function translated(commands, x, y, scale = 1) {
  * Topic takes precedence over learned motifs. learnedMotif is the canonical
  * motif actually used (alien is the fallback).
  */
-export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], clean = false, random = Math.random } = {}) {
+export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], style, motif,
+  palette: requestedPalette, mood = '', vibe = '', wonder = 0, canTier = 'starter',
+  clean = false, random = Math.random } = {}) {
   const tier = tierFor(level);
+  const selectedStyle = style ?? ['bubble', 'blockbuster', 'wildstyle'][tier];
+  if (!['bubble', 'blockbuster', 'wildstyle'].includes(selectedStyle)) throw new TypeError('Unknown graffiti style');
+  if (motif !== undefined && !motifFor(motif)) throw new TypeError('Unknown graffiti motif');
+  if (requestedPalette !== undefined && (!Array.isArray(requestedPalette) || requestedPalette.length < 2 ||
+    requestedPalette.length > 4 || requestedPalette.some(color => typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)))) {
+    throw new TypeError('Graffiti palette must contain two to four hex colors');
+  }
   const rand = () => {
     const n = Number(random());
     return Number.isFinite(n) ? Math.min(0.999999, Math.max(0, n)) : 0;
@@ -56,8 +75,13 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], cle
   const discoveries = tier === 0 ? ['alien', 'radar', 'planet'] :
     ['alien', 'radar', 'planet', 'saucer', 'cat', 'star', 'skateboard'];
   const choices = [...new Set([...available, ...discoveries])];
-  const learnedMotif = motifFor(topic) || choices[Math.floor(rand() * choices.length)];
-  const palette = PALETTES[Math.floor(rand() * PALETTES.length)];
+  const learnedMotif = motifFor(motif) || motifFor(topic) || choices[Math.floor(rand() * choices.length)];
+  const moodText = `${mood} ${vibe}`.toLowerCase();
+  const chosenPalette = requestedPalette || (/\b(cozy|cosy|warm)\b/.test(moodText) ? COZY_PALETTE :
+    wonder >= 70 || /\b(cosmic|wonder)\b/.test(moodText) ? COSMIC_PALETTE :
+      PALETTES[Math.floor(rand() * PALETTES.length)]);
+  const palette = Array.from({length: 4}, (_, i) => chosenPalette[i % chosenPalette.length]);
+  clean = clean || canTier === 'pro' || canTier === 'cosmic';
   const strokes = [];
   const path = (role, commands, options = {}) => {
     let tip = { x: 0, y: 0 }, start = tip;
@@ -70,14 +94,14 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], cle
     }
     strokes.push({ type: 'path', role, commands, tip, ...options });
   };
-  const dot = (role, x, y, radius, fill) => {
-    strokes.push({ type: 'dot', role, x, y, radius, fill: tier === 0 ? '#18243d' : fill, tip: { x, y } });
+  const dot = (role, x, y, radius, fill, options = {}) => {
+    strokes.push({ type: 'dot', role, x, y, radius, fill: tier === 0 ? '#18243d' : fill, tip: { x, y }, ...options });
   };
   const ink = '#18243d';
   const line = (role, commands, color = ink, width = 5) =>
     path(role, commands, { stroke: tier === 0 ? ink : color, width });
   const shape = (role, commands, fill, width = 5) =>
-    path(role, commands, { fill, stroke: ink, width });
+    path(role, commands, { fill: tier === 0 ? palette[0] : fill, stroke: ink, width });
   const gradient = (top, bottom, fade = false) => ({
     type: 'linear', x0: 0, y0: 105, x1: 0, y1: 305,
     stops: fade ? [[0, '#fff7c9'], [0.45, top], [1, bottom]] : [[0, top], [1, bottom]]
@@ -93,21 +117,52 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], cle
   };
   const wobble = commands => commands.map(([op, ...values]) =>
     [op, ...values.map(value => value + (rand() - 0.5) * 9)]);
+  const letters = (selectedStyle === 'bubble' ? LETTERS : BLOCK_LETTERS).map(commands =>
+    selectedStyle === 'wildstyle'
+      ? commands.map(([op, ...values]) => [op, ...values.map((value, i) =>
+        i % 2 === 0 ? value + (305 - values[i + 1]) * .18 : value)])
+      : commands);
 
-  // Mist is laid down as small independent droplets, never one opaque layer.
-  const sprayCount = Math.round([18, 38, 70][tier] * (clean ? .5 : 1));
+  const cloudCount = [2, 4, 5][tier];
+  for (let i = 0; i < cloudCount; i++) {
+    const x = 170 + i * (470 / Math.max(1, cloudCount - 1)), y = 185 + (rand() - .5) * 80;
+    const radius = 120 + rand() * 45, color = palette[tier ? i % 3 : 0];
+    strokes.push({type: 'dot', role: 'cloud', x, y, radius, tip: {x, y}, opacity: .3,
+      fill: {type: 'radial', x0: x, y0: y, r0: 0, x1: x, y1: y, r1: radius,
+        stops: [[0, color], [1, 'transparent']]}});
+  }
+  for (let i = 0; i < [1, 3, 5][tier]; i++) {
+    const x = 95 + i * 145 + rand() * 35, y = i % 2 ? 80 + rand() * 20 : 320 + rand() * 20;
+    const r = 8 + rand() * 8;
+    path('splatter', [['M', x - r, y], ['Q', x - r * 1.4, y - r, x, y - r * .55],
+      ['Q', x + r * .8, y - r * 1.5, x + r, y], ['Q', x + r * 1.4, y + r, x, y + r * .6],
+      ['Q', x - r * .8, y + r * 1.4, x - r, y], ['Z']], {fill: tier ? palette[i % 3] : ink});
+  }
+  const sprayCount = Math.round([18, 34, 54][tier] * (clean ? .5 : 1));
   for (let i = 0; i < sprayCount; i++) {
     dot('spray', 75 + rand() * 685, 78 + rand() * 270, 1 + rand() * (tier + 2), tier ? palette[i % 3] : ink);
+  }
+  for (let i = 0; i < [4, 8, 12][tier]; i++) {
+    const x = 95 + rand() * 600, y = 95 + rand() * 230, radius = 5 + rand() * 12;
+    const color = tier ? palette[i % 3] : ink;
+    strokes.push({type: 'dot', role: 'nozzle', x, y, radius, tip: {x, y}, opacity: .35,
+      fill: {type: 'radial', x0: x, y0: y, r0: 0, x1: x, y1: y, r1: radius,
+        stops: [[0, color], [1, 'transparent']]}});
+  }
+  if (tier || canTier === 'cosmic') {
+    for (const letter of letters) path('forcefield', letter, {
+      stroke: tier ? palette[1] : palette[0], width: tier === 2 ? 30 : tier === 1 ? 22 : 14
+    });
   }
   if (tier > 0) {
     const layers = tier === 2 ? [[24, 24, '#211c49'], [16, 16, '#42346d'], [8, 8, '#72558e']] : [[12, 14, '#372b63']];
     for (const [x, y, color] of layers) {
-      for (const letter of LETTERS) path('shadow', translated(letter, x, y), { fill: color });
+      for (const letter of letters) path('shadow', translated(letter, x, y), { fill: color });
     }
   }
-  LETTERS.forEach((letter, i) => {
+  letters.forEach((letter, i) => {
     const drawn = tier === 0 ? wobble(letter) : letter;
-    if (tier) path('letter-fill', drawn, { fill: gradient(palette[i], palette[(i + 1) % palette.length], tier === 2), letterIndex: i });
+    path('letter-fill', drawn, { fill: tier ? gradient(palette[i], palette[(i + 1) % palette.length], tier === 2) : palette[0], letterIndex: i });
     outline(drawn, ink, tier === 0 ? 5 : 8, i);
   });
 
@@ -122,14 +177,17 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], cle
   }
 
   if (tier === 0) {
-    const x = 186 + Math.round(rand() * 25);
-    line('drip', [['M', x, 294], ['C', x - 3, 305, x + 3, 316, x, 326]], ink, 4);
-    dot('drip', x, 326, 2.5, ink);
+    for (const [x, length] of [[169, 57], [222, 42], [322, 63], [446, 48], [529, 54]]) {
+      line('drip', [['M', x, 289], ['C', x - 3, 306, x + 3, 289 + length, x, 289 + length]], ink, 6);
+      dot('drip', x, 289 + length, 4, ink);
+    }
   } else {
     for (const x of [173, 327, 440, 523, 596]) {
       line('highlight', [['M', x, 131], ['C', x - 12, 142, x - 12, 156, x - 10, 168]], '#faffeb', 5);
     }
-    for (const [x, y, length] of [[190, 294, 35], [359, 294, 28], [515, 300, 41], [608, 237, 25]]) {
+    const drips = tier === 2 ? [[359, 294, 20], [515, 292, 23]] :
+      [[190, 294, 35], [359, 294, 28], [515, 292, 41], [608, 237, 25]];
+    for (const [x, y, length] of drips) {
       line('drip', [['M', x, y], ['C', x - 3, y + 12, x + 5, y + length, x, y + length]], palette[0], 9);
       dot('drip', x, y + length, 5, palette[0]);
     }
@@ -144,74 +202,96 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], cle
     line('crown', [['M', 357, 91], ['L', 344, 54], ['L', 378, 71], ['L', 393, 40], ['L', 410, 69], ['L', 444, 51], ['L', 432, 91], ['Z']], '#ffdb72', 7);
     line('king-accent', [['M', 127, 322], ['C', 280, 346, 482, 340, 660, 315]], '#fff4af', 4);
   }
+  if (selectedStyle === 'wildstyle') {
+    shape('wildstyle-bar', [['M', 285, 200], ['L', 359, 178], ['L', 341, 204], ['L', 270, 226], ['Z']], palette[2], 4);
+    shape('wildstyle-arrow', [['M', 581, 114], ['L', 649, 75], ['L', 635, 102], ['L', 674, 100], ['L', 622, 148], ['Z']], palette[1], 4);
+  }
 
-  // Doodles share a small area at the right edge, so they remain recognizable.
-  const doodle = (commands, fill = null, width = 5) => {
-    const options = { stroke: ink, width };
-    if (fill && tier > 0) options.fill = fill;
-    path('motif-' + learnedMotif, translated(commands, 750, 123), options);
-  };
-  if (learnedMotif === 'alien') {
-    doodle([['M', 22, 38], ['C', 7, -7, 126, -7, 112, 38], ['C', 103, 70, 81, 92, 67, 94], ['C', 49, 91, 29, 68, 22, 38], ['Z']], '#a8ffcb');
-    doodle([['M', 35, 38], ['Q', 50, 29, 58, 52], ['Q', 43, 58, 35, 38], ['Z']], ink);
-    doodle([['M', 99, 38], ['Q', 84, 29, 76, 52], ['Q', 91, 58, 99, 38], ['Z']], ink);
-    doodle([['M', 54, 72], ['Q', 67, 79, 80, 72]]);
-    doodle([['M', 44, 8], ['L', 35, -11], ['M', 91, 8], ['L', 100, -11]]);
-  } else if (learnedMotif === 'radar') {
-    doodle([['M', 68, 0], ['C', 30, 0, 0, 30, 0, 68], ['C', 0, 106, 30, 136, 68, 136], ['C', 106, 136, 136, 106, 136, 68], ['C', 136, 30, 106, 0, 68, 0], ['Z']], '#a8ffcb');
-    doodle([['M', 68, 12], ['L', 68, 124], ['M', 12, 68], ['L', 124, 68], ['M', 68, 68], ['L', 112, 24]]);
-    doodle([['M', 40, 68], ['C', 40, 31, 96, 31, 96, 68], ['C', 96, 105, 40, 105, 40, 68], ['Z']], null, 3);
-    dot('motif-radar', 847, 168, 5, '#fc77b6');
-  } else if (learnedMotif === 'planet') {
-    doodle([['M', 28, 63], ['C', 28, 9, 110, 9, 110, 63], ['C', 110, 117, 28, 117, 28, 63], ['Z']], '#ffbc68');
-    doodle([['M', 13, 81], ['C', -5, 95, 12, 102, 43, 94], ['C', 88, 82, 131, 56, 125, 45], ['C', 123, 41, 118, 41, 109, 43]]);
-    doodle([['M', 39, 38], ['Q', 54, 30, 67, 36]], null, 3);
-    doodle([['M', 61, 72], ['Q', 75, 66, 88, 68]], null, 3);
-  } else if (learnedMotif === 'saucer') {
-    doodle([['M', 34, 52], ['C', 36, 8, 100, 8, 102, 52], ['Z']], '#a8ffcb');
-    doodle([['M', 2, 60], ['C', 2, 36, 134, 36, 134, 60], ['C', 134, 89, 2, 89, 2, 60], ['Z']], '#bba5ff');
-    doodle([['M', 21, 64], ['Q', 68, 78, 115, 64]], null, 3);
-    for (const x of [36, 68, 100]) dot('motif-saucer', 750 + x, 184, 4, '#fff4af');
-    doodle([['M', 48, 86], ['L', 28, 118], ['M', 88, 86], ['L', 108, 118]], null, 3);
-  } else if (learnedMotif === 'lightning') {
-    doodle([['M', 74, 0], ['L', 25, 68], ['L', 61, 64], ['L', 48, 125], ['L', 112, 47], ['L', 76, 51], ['Z']], '#ffdb72');
-    doodle([['M', 15, 15], ['L', 3, 5], ['M', 108, 5], ['L', 120, -5]], null, 3);
-    doodle([['M', 13, 97], ['L', 2, 104], ['M', 115, 97], ['L', 129, 106]], null, 3);
-  } else if (learnedMotif === 'crystal') {
-    doodle([['M', 22, 38], ['L', 48, 0], ['L', 90, 0], ['L', 116, 38], ['L', 69, 119], ['Z']], '#a8e8ff');
-    doodle([['M', 22, 38], ['L', 116, 38], ['M', 48, 0], ['L', 53, 38], ['L', 69, 119], ['L', 85, 38], ['L', 90, 0]]);
-    doodle([['M', 4, 17], ['L', 4, 1], ['M', -4, 9], ['L', 12, 9]], null, 3);
-  } else if (learnedMotif === 'star') {
-    doodle([['M', 68, 0], ['L', 83, 39], ['L', 125, 42], ['L', 93, 69], ['L', 104, 110], ['L', 68, 87], ['L', 32, 110], ['L', 43, 69], ['L', 11, 42], ['L', 53, 39], ['Z']], '#ffdb72');
-    doodle([['M', 58, 52], ['L', 60, 53], ['M', 77, 52], ['L', 79, 53]]);
-    doodle([['M', 58, 68], ['Q', 68, 77, 78, 68]], null, 3);
-  } else if (learnedMotif === 'crown') {
-    doodle([['M', 12, 27], ['L', 42, 48], ['L', 68, 7], ['L', 94, 48], ['L', 124, 27], ['L', 113, 96], ['L', 23, 96], ['Z']], '#ffdb72');
-    doodle([['M', 25, 78], ['L', 111, 78]], null, 3);
-    for (const x of [44, 68, 92]) dot('motif-crown', 750 + x, 190, 4, '#fc77b6');
-  } else if (learnedMotif === 'eye') {
-    doodle([['M', 4, 62], ['C', 32, 8, 104, 8, 132, 62], ['C', 104, 116, 32, 116, 4, 62], ['Z']], '#f8fff2');
-    doodle([['M', 68, 30], ['C', 26, 30, 26, 94, 68, 94], ['C', 110, 94, 110, 30, 68, 30], ['Z']], '#75cfff');
-    dot('motif-eye', 818, 185, 13, ink);
-    dot('motif-eye', 823, 180, 4, '#ffffff');
-    doodle([['M', 26, 28], ['L', 17, 15], ['M', 68, 19], ['L', 68, 4], ['M', 110, 28], ['L', 119, 15]], null, 3);
-  } else if (learnedMotif === 'skateboard') {
-    doodle([['M', 4, 39], ['Q', 8, 57, 28, 58], ['L', 108, 58], ['Q', 128, 57, 132, 39], ['Q', 119, 46, 108, 46], ['L', 28, 46], ['Q', 17, 46, 4, 39], ['Z']], '#fc77b6');
-    doodle([['M', 35, 59], ['L', 35, 72], ['L', 49, 72], ['M', 87, 59], ['L', 87, 72], ['L', 101, 72]]);
-    for (const x of [42, 94]) dot('motif-skateboard', 750 + x, 201, 7, ink);
-    doodle([['M', 45, 37], ['L', 72, 22], ['L', 63, 38], ['L', 91, 24]], null, 3);
-  } else if (learnedMotif === 'cat') {
-    doodle([['M', 17, 35], ['L', 14, 0], ['L', 43, 16], ['Q', 68, 8, 92, 16], ['L', 121, 0], ['L', 118, 36], ['C', 128, 99, 8, 99, 17, 35], ['Z']], '#fcafcf');
-    doodle([['M', 32, 45], ['C', 32, 28, 57, 28, 57, 45], ['C', 57, 62, 32, 62, 32, 45], ['Z'],
-      ['M', 79, 45], ['C', 79, 28, 104, 28, 104, 45], ['C', 104, 62, 79, 62, 79, 45], ['Z'],
-      ['M', 62, 62], ['L', 68, 67], ['L', 74, 62], ['M', 68, 67], ['Q', 68, 79, 56, 73],
-      ['M', 68, 67], ['Q', 68, 79, 80, 73]]);
-    doodle([['M', 27, 60], ['L', 3, 55], ['M', 27, 69], ['L', 2, 72], ['M', 108, 60], ['L', 132, 55], ['M', 108, 69], ['L', 133, 72]], null, 3);
+  function addMotif(kind, x, y, scale = 1, catColor = '#fcafcf') {
+    const doodle = (commands, fill = null, width = 5) => {
+      const options = { stroke: ink, width: width * scale };
+      if (fill && tier > 0) options.fill = fill;
+      path('motif-' + kind, translated(commands, x, y, scale), options);
+    };
+    const motifDot = (dx, dy, radius, fill) => dot('motif-' + kind, x + dx * scale, y + dy * scale, radius * scale, fill);
+    if (kind === 'alien') {
+      doodle([['M', 22, 38], ['C', 7, -7, 126, -7, 112, 38], ['C', 103, 70, 81, 92, 67, 94], ['C', 49, 91, 29, 68, 22, 38], ['Z']], '#a8ffcb');
+      doodle([['M', 35, 38], ['Q', 50, 29, 58, 52], ['Q', 43, 58, 35, 38], ['Z']], ink);
+      doodle([['M', 99, 38], ['Q', 84, 29, 76, 52], ['Q', 91, 58, 99, 38], ['Z']], ink);
+      doodle([['M', 54, 72], ['Q', 67, 79, 80, 72]]);
+      doodle([['M', 44, 8], ['L', 35, -11], ['M', 91, 8], ['L', 100, -11]]);
+    } else if (kind === 'radar') {
+      doodle([['M', 68, 0], ['C', 30, 0, 0, 30, 0, 68], ['C', 0, 106, 30, 136, 68, 136], ['C', 106, 136, 136, 106, 136, 68], ['C', 136, 30, 106, 0, 68, 0], ['Z']], '#a8ffcb');
+      doodle([['M', 68, 12], ['L', 68, 124], ['M', 12, 68], ['L', 124, 68], ['M', 68, 68], ['L', 112, 24]]);
+      doodle([['M', 40, 68], ['C', 40, 31, 96, 31, 96, 68], ['C', 96, 105, 40, 105, 40, 68], ['Z']], null, 3);
+      motifDot(97, 45, 5, '#fc77b6');
+    } else if (kind === 'planet') {
+      doodle([['M', 28, 63], ['C', 28, 9, 110, 9, 110, 63], ['C', 110, 117, 28, 117, 28, 63], ['Z']], '#ffbc68');
+      doodle([['M', 13, 81], ['C', -5, 95, 12, 102, 43, 94], ['C', 88, 82, 131, 56, 125, 45], ['C', 123, 41, 118, 41, 109, 43]]);
+      doodle([['M', 39, 38], ['Q', 54, 30, 67, 36]], null, 3);
+      doodle([['M', 61, 72], ['Q', 75, 66, 88, 68]], null, 3);
+    } else if (kind === 'saucer') {
+      doodle([['M', 48, 77], ['L', 28, 132], ['L', 108, 132], ['L', 88, 77], ['Z']], '#b5ff8b', 2);
+      doodle([['M', 34, 52], ['C', 36, 8, 100, 8, 102, 52], ['Z']], '#a8ffcb');
+      doodle([['M', 2, 60], ['C', 2, 36, 134, 36, 134, 60], ['C', 134, 89, 2, 89, 2, 60], ['Z']], '#bba5ff');
+      doodle([['M', 21, 64], ['Q', 68, 78, 115, 64]], null, 3);
+      for (const px of [36, 68, 100]) motifDot(px, 61, 4, '#fff4af');
+      doodle([['M', 48, 86], ['L', 28, 118], ['M', 88, 86], ['L', 108, 118]], null, 3);
+    } else if (kind === 'lightning') {
+      doodle([['M', 74, 0], ['L', 25, 68], ['L', 61, 64], ['L', 48, 125], ['L', 112, 47], ['L', 76, 51], ['Z']], '#ffdb72');
+      doodle([['M', 15, 15], ['L', 3, 5], ['M', 108, 5], ['L', 120, -5]], null, 3);
+      doodle([['M', 13, 97], ['L', 2, 104], ['M', 115, 97], ['L', 129, 106]], null, 3);
+    } else if (kind === 'crystal') {
+      doodle([['M', 22, 38], ['L', 48, 0], ['L', 90, 0], ['L', 116, 38], ['L', 69, 119], ['Z']], '#a8e8ff');
+      doodle([['M', 22, 38], ['L', 116, 38], ['M', 48, 0], ['L', 53, 38], ['L', 69, 119], ['L', 85, 38], ['L', 90, 0]]);
+      doodle([['M', 4, 17], ['L', 4, 1], ['M', -4, 9], ['L', 12, 9]], null, 3);
+    } else if (kind === 'star') {
+      doodle([['M', 68, 0], ['L', 83, 39], ['L', 125, 42], ['L', 93, 69], ['L', 104, 110], ['L', 68, 87], ['L', 32, 110], ['L', 43, 69], ['L', 11, 42], ['L', 53, 39], ['Z']], '#ffdb72');
+      doodle([['M', 58, 52], ['L', 60, 53], ['M', 77, 52], ['L', 79, 53]]);
+      doodle([['M', 58, 68], ['Q', 68, 77, 78, 68]], null, 3);
+    } else if (kind === 'crown') {
+      doodle([['M', 12, 27], ['L', 42, 48], ['L', 68, 7], ['L', 94, 48], ['L', 124, 27], ['L', 113, 96], ['L', 23, 96], ['Z']], '#ffdb72');
+      doodle([['M', 25, 78], ['L', 111, 78]], null, 3);
+      for (const px of [44, 68, 92]) motifDot(px, 67, 4, '#fc77b6');
+    } else if (kind === 'eye') {
+      doodle([['M', 4, 62], ['C', 32, 8, 104, 8, 132, 62], ['C', 104, 116, 32, 116, 4, 62], ['Z']], '#f8fff2');
+      doodle([['M', 68, 30], ['C', 26, 30, 26, 94, 68, 94], ['C', 110, 94, 110, 30, 68, 30], ['Z']], '#75cfff');
+      motifDot(68, 62, 13, ink);
+      motifDot(73, 57, 4, '#ffffff');
+      doodle([['M', 26, 28], ['L', 17, 15], ['M', 68, 19], ['L', 68, 4], ['M', 110, 28], ['L', 119, 15]], null, 3);
+    } else if (kind === 'skateboard') {
+      doodle([['M', 4, 39], ['Q', 8, 57, 28, 58], ['L', 108, 58], ['Q', 128, 57, 132, 39], ['Q', 119, 46, 108, 46], ['L', 28, 46], ['Q', 17, 46, 4, 39], ['Z']], '#fc77b6');
+      doodle([['M', 35, 59], ['L', 35, 72], ['L', 49, 72], ['M', 87, 59], ['L', 87, 72], ['L', 101, 72]]);
+      for (const px of [42, 94]) motifDot(px, 78, 7, ink);
+      doodle([['M', 45, 37], ['L', 72, 22], ['L', 63, 38], ['L', 91, 24]], null, 3);
+    } else if (kind === 'cat') {
+      doodle([['M', 17, 35], ['L', 14, 0], ['L', 43, 16], ['Q', 68, 8, 92, 16], ['L', 121, 0], ['L', 118, 36], ['C', 128, 99, 8, 99, 17, 35], ['Z']], catColor);
+      doodle([['M', 32, 45], ['C', 32, 28, 57, 28, 57, 45], ['C', 57, 62, 32, 62, 32, 45], ['Z'],
+        ['M', 79, 45], ['C', 79, 28, 104, 28, 104, 45], ['C', 104, 62, 79, 62, 79, 45], ['Z'],
+        ['M', 62, 62], ['L', 68, 67], ['L', 74, 62], ['M', 68, 67], ['Q', 68, 79, 56, 73],
+        ['M', 68, 67], ['Q', 68, 79, 80, 73]], catColor === '#37334c' ? '#fff1aa' : null);
+      doodle([['M', 27, 60], ['L', 3, 55], ['M', 27, 69], ['L', 2, 72], ['M', 108, 60], ['L', 132, 55], ['M', 108, 69], ['L', 133, 72]], null, 3);
+    } else if (kind === 'boombox') {
+      doodle([['M', 10, 28], ['L', 126, 28], ['L', 126, 100], ['L', 10, 100], ['Z']], '#75cfff');
+      doodle([['M', 30, 45], ['C', 6, 45, 6, 84, 30, 84], ['C', 54, 84, 54, 45, 30, 45], ['Z'],
+        ['M', 106, 45], ['C', 82, 45, 82, 84, 106, 84], ['C', 130, 84, 130, 45, 106, 45], ['Z']], '#42346d');
+      doodle([['M', 54, 50], ['L', 82, 50], ['L', 82, 78], ['L', 54, 78], ['Z'],
+        ['M', 31, 28], ['L', 39, 12], ['L', 97, 12], ['L', 105, 28]], '#ffbc68');
+    } else {
+      doodle([['M', 49, 0], ['L', 87, 0], ['M', 57, 0], ['L', 57, 38], ['L', 25, 100], ['Q', 20, 112, 35, 112], ['L', 101, 112], ['Q', 116, 112, 111, 100], ['L', 79, 38], ['L', 79, 0]], '#a8ffcb');
+      doodle([['M', 39, 76], ['Q', 54, 67, 68, 76], ['Q', 82, 85, 97, 76]]);
+      motifDot(64, 56, 4, '#fc77b6');
+      motifDot(78, 43, 3, '#fc77b6');
+    }
+  }
+  if (tier === 2) {
+    addMotif('alien', 740, 112, .63);
+    addMotif('cat', 850, 112, .63, '#37334c');
+    addMotif('cat', 740, 235, .63, '#f4aa6e');
+    addMotif('saucer', 850, 235, .63);
+    if (!['alien', 'cat', 'saucer'].includes(learnedMotif)) addMotif(learnedMotif, 795, 24, .52);
   } else {
-    doodle([['M', 49, 0], ['L', 87, 0], ['M', 57, 0], ['L', 57, 38], ['L', 25, 100], ['Q', 20, 112, 35, 112], ['L', 101, 112], ['Q', 116, 112, 111, 100], ['L', 79, 38], ['L', 79, 0]], '#a8ffcb');
-    doodle([['M', 39, 76], ['Q', 54, 67, 68, 76], ['Q', 82, 85, 97, 76]]);
-    dot('motif-research', 814, 179, 4, '#fc77b6');
-    dot('motif-research', 828, 166, 3, '#fc77b6');
+    addMotif(learnedMotif, 750, 123);
   }
 
   // A small handwritten BLIP tag and radar sweep underline.
@@ -223,7 +303,7 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], cle
   ];
   tag.forEach(commands => line('signature', commands, '#fdf8e7', 5));
   line('radar-underline', [['M', 739, 423], ['C', 777, 437, 845, 438, 897, 418], ['M', 883, 420], ['L', 899, 417], ['L', 891, 430]], '#fdf8e7', 4);
-  return { strokes, learnedMotif };
+  return { strokes, learnedMotif, style: selectedStyle, palette: tier === 0 ? [palette[0], ink] : palette };
 }
 
 export function captureSharedGraffiti(canvas) {
@@ -236,6 +316,7 @@ export function captureSharedGraffiti(canvas) {
 export function drawBlipStroke(ctx, stroke) {
   ctx.save();
   try {
+    if (stroke.opacity !== undefined) ctx.globalAlpha *= stroke.opacity;
     ctx.beginPath();
     if (stroke.type === 'dot') {
       ctx.arc(stroke.x, stroke.y, stroke.radius, 0, Math.PI * 2);
@@ -251,9 +332,11 @@ export function drawBlipStroke(ctx, stroke) {
       throw new TypeError('Unknown BLIP stroke type');
     }
     if (stroke.fill) {
-      if (typeof stroke.fill === 'object' && stroke.fill.type === 'linear') {
-        const { x0, y0, x1, y1, stops } = stroke.fill;
-        const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
+      if (typeof stroke.fill === 'object') {
+        const { type, x0, y0, x1, y1, stops } = stroke.fill;
+        const gradient = type === 'linear' ? ctx.createLinearGradient(x0, y0, x1, y1) :
+          type === 'radial' ? ctx.createRadialGradient(x0, y0, stroke.fill.r0, x1, y1, stroke.fill.r1) : null;
+        if (!gradient) throw new TypeError('Unknown BLIP gradient type');
         for (const [offset, color] of stops) gradient.addColorStop(offset, color);
         ctx.fillStyle = gradient;
       } else {

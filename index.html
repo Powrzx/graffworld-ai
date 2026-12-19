@@ -504,7 +504,7 @@
     <div class="settings-actions"><span class="tiny" id="keyStatus">USING LOCAL THOUGHTS</span><button id="saveKey" type="button">SAVE</button><button class="clear-key" id="clearKey" type="button">CLEAR</button></div>
     <div class="file-save-setting"><span id="fileSaveStatus">CHECKING SAVE OPTIONS</span><button id="saveNowButton" type="button">SAVE NOW</button></div>
     <div class="visual-setting">
-      <div class="visual-setting-head"><label for="realSheffieldWeather">REAL UK WEATHER</label><button id="realSheffieldWeather" type="button" aria-pressed="false">OFF</button></div>
+      <div class="visual-setting-head"><label for="realOrbitWeather">REAL UK WEATHER</label><button id="realOrbitWeather" type="button" aria-pressed="false">OFF</button></div>
     </div>
     <div class="visual-setting">
       <div class="visual-setting-head"><label for="visualPreference">BRIGHTNESS / PIXEL CRISPNESS</label><output id="visualPreferenceReadout" for="visualPreference">100% · 75%</output></div>
@@ -695,9 +695,10 @@
     import { MAX_CURRENCY_PICKUPS,rollCurrency,currencyIntervalMs,formatCurrencyPickup,
       emptyCurrencyState,validCurrencyState,currencyAnchors,chooseCurrencySpawn } from './src/pocket-change.js';
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,
-      registerWorldDressingInteractions,findNearbyPaintCoin } from './src/characters-ai.js';
+      registerWorldDressingInteractions,findNearbyPaintCoin,createBlipBrain,scoreBlipActions,
+      planBlipGoal,advanceBlipGoal,blipGoalDescription } from './src/characters-ai.js';
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal } from './src/ui-hud.js';
-    import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
+    import { createPrecipitation,createSkySystem,setupOrbitWeather } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,createGraffShop,parseGuestbook } from './src/poi-interactions.js';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
@@ -3587,7 +3588,7 @@
         'wander','idle_chill','inspect_entrance','shelter_from_rain','stare_at_blue_led',
         'explore_underpass','visit_council_flats','inspect_billboard'
       ].includes(alienDecisionTarget.action);
-      if(blipSpraySupply.level>0&&!van.blipAssigned&&time>=van.nextBlipVisit&&!isSleeping&&!isThinking&&!pendingFreeWill&&
+      if(blipSpraySupply.level>0&&!blipBrain.activeGoalPlan&&!van.blipAssigned&&time>=van.nextBlipVisit&&!isSleeping&&!isThinking&&!pendingFreeWill&&
         !activeNeedsGoal&&!getNeedsGoal()&&!activeAlienGraffiti&&!skateRide&&!gravityLeak&&
         !['approaching','stopped'].includes(busStop?.phase)&&!offeringQueue.length&&time>=offeringPauseUntil&&
         !document.querySelector('#shopMenu')?.classList.contains('open')&&
@@ -3706,28 +3707,32 @@
       thoughtBubble.textContent="Can's empty! Need £2.50+ for Graff Shop...";
       thoughtBubble.style.display='block';
     }
-    function beginAlienGraffitiPainting(side){
+    function beginAlienGraffitiPainting(side,{style,motif,palette}={}){
       if(blipSpraySupply.level<=0){
         startEmptySprayShake(clock.elapsedTime);scheduleAlienFreeWill();return;
       }
       emptySprayShakeUntil=0;alienSprayCanGroup.rotation.z=0;
-      alienSprayMist.visible=true;alienSprayGlow.visible=true;
+      alienSprayMist.visible=false;alienSprayGlow.visible=false;
       const uv=alienGraffitiCenterUv(side),pixel=graffitiPixel(side,uv);
-      const tunnel=side==='east'||side==='west',width=tunnel?170:500,height=tunnel?130:300;
+      const tunnel=side==='east'||side==='west',level=graffitiSkillLevel();
+      const rank=level==='KING'?2:level==='BOMBER'?1:0;
+      const width=(tunnel?[170,300,540]:[500,760,1100])[rank];
+      const height=(tunnel?[130,180,260]:[300,360,440])[rank];
       const center={
         x:THREE.MathUtils.clamp(pixel.x,width/2,graffitiWidth-width/2),
         y:THREE.MathUtils.clamp(pixel.y,height/2,graffitiHeight-height/2)
       };
       const inspiration=personality.lastResearch?.title||null;
-      const piece=generateAlienPiece({level:graffitiSkillLevel(),topic:inspiration||'',motifs:graffitiStudioState.motifs,
-        clean:blipSpraySupply.tier==='pro'||blipSpraySupply.tier==='cosmic'});
+      const piece=generateAlienPiece({level,topic:inspiration||'',motifs:graffitiStudioState.motifs,
+        mood:personality.mood,vibe:novelty.vibe.label,wonder:needs.wonder,canTier:blipSpraySupply.tier,
+        style,motif,palette});
       const arm=alienModel?.getObjectByName('RightArm');
       activeAlienGraffiti={
         id:`${side}-${Date.now()}`,side,center,width,height,strokes:piece.strokes,motif:piece.learnedMotif,
         arm,armBase:arm?.quaternion.clone(),
-        accent:['#6ee6e8','#f05a9d','#ffd25f','#9d83ff'][Math.floor(Math.random()*4)],
+        accent:piece.palette[0],
         inspiration:personality.lastResearch&&!personality.lastResearch.inspired?inspiration:null,
-        elapsed:0,nextStroke:0,paintSavedAt:0,duration:Math.max(9,piece.strokes.length*.09)/
+        elapsed:0,shakeRemaining:.8,nextStroke:0,paintSavedAt:0,duration:Math.max(9,piece.strokes.length*.09)/
           (blipSpraySupply.tier==='pro'?1.35:1)/
           ((boomboxTrack==='garage'&&boomboxPlaying)?1.5:1)
       };
@@ -3742,6 +3747,7 @@
         :side==='halfpipe'?'This ramp needs some proper alien artwork.'
         :side==='skate'?'This little concrete ledge could use a splash of colour.'
           :'Easy does it... a little colour for this grey old tunnel.';
+      if(blipBrain.activeGoalPlan)thoughtBubble.textContent=`${blipGoalDescription(blipBrain)} — ${thoughtBubble.textContent}`;
       const location=side==='billboard'?'estate billboard':side==='funbox'?'funbox':side==='halfpipe'?'halfpipe':side==='skate'?'skate ledge':`${side} tunnel wall`;
       thoughtBubble.style.display='block';log(`Started spraying a new piece on the ${location}.`);
     }
@@ -3760,6 +3766,14 @@
         }
         return;
       }
+      if(session.shakeRemaining>0){
+        session.shakeRemaining-=dt;
+        alienSprayCanGroup.position.set(.32,.12,.28);
+        alienSprayCanGroup.rotation.z=Math.sin(time*28)*.18;
+        if(session.shakeRemaining>0)return;
+        dt=-session.shakeRemaining;session.shakeRemaining=0;
+        alienSprayCanGroup.rotation.z=0;alienSprayMist.visible=true;alienSprayGlow.visible=true;
+      }
       session.elapsed+=dt;
       const strokeCount=Math.min(session.strokes.length,Math.floor(session.elapsed/session.duration*session.strokes.length)+1);
       const context=graffitiSurfaces[session.side].context;
@@ -3777,7 +3791,7 @@
         mask.translate(session.center.x-session.width/2,session.center.y-session.height/2);
         mask.scale(session.width/1024,session.height/512);
         const accent=blipSpraySupply.tier==='cosmic'&&
-          (stroke.role==='letter-outline'||stroke.role==='highlight'||stroke.role==='sparkle'||stroke.role==='halo');
+          (stroke.role==='forcefield'||stroke.role==='highlight'||stroke.role==='sparkle'||stroke.role==='halo');
         mask.globalCompositeOperation=accent?'source-over':'destination-out';
         drawBlipStroke(mask,stroke);mask.restore();surface.glowTexture.needsUpdate=true;
         session.tip=stroke.tip;
@@ -3792,6 +3806,9 @@
         if(session.arm&&session.armBase)session.arm.quaternion.copy(session.armBase);
         saveGraffitiSurface(session.side);characterMotion.rotation.x=0;
         activeAlienGraffiti=null;atWaypoint=true;waypointPause=time+2;
+        if(ownsBlipBrain()&&blipBrain.activeGoalPlan){
+          blipBrain.activeGoalPlan=null;saveBlipBrain();renderBlipIntent();
+        }
         startEmptySprayShake(time);showToast('BLIP NEEDS A NEW SPRAY CAN');
         playAlienAnimation('look');scheduleAlienFreeWill();return;
       }
@@ -3833,6 +3850,7 @@
         :session.side==='skate'?'A little colour for the skate ledge.':'There. That wall needed a bit of me on it.';
       thoughtBubble.style.display='block';
       lastAlienGraffitiAt=Date.now();activeAlienGraffiti=null;atWaypoint=true;waypointPause=time+2.2;
+      advanceBrainStep('paint',{boldPaint:session.side==='billboard'});
       if(session.inspiration&&personality.lastResearch?.title===session.inspiration){
         personality.lastResearch.inspired=true;
         log(`I painted while imagining ${session.inspiration} on my homeworld.`);
@@ -3847,6 +3865,29 @@
     const thoughtBubble=document.querySelector('#thought'),diaryList=document.querySelector('#diaryList'),diaryCount=document.querySelector('#diaryCount'),diaryTitle=document.querySelector('#diaryTitle'),toast=document.querySelector('#toast');
     const alienNeedsTitle=document.querySelector('#alienNeedsTitle'),identityEditButton=document.querySelector('#identityEdit');
     const needs={energy:75,fullness:75,wonder:55,joy:60,calm:70};
+    let blipBrain,brainReadFailed=false;
+    try{
+      const savedBrain=worldStore.getItem('underpassBlipBrain');
+      blipBrain=createBlipBrain(savedBrain===null?null:JSON.parse(savedBrain));
+    }catch(error){
+      brainReadFailed=true;blipBrain=createBlipBrain();
+      console.error('Blip brain save could not be read:',error);showToast('BLIP BRAIN SAVE COULD NOT BE READ');
+    }
+    const ownsBlipBrain=()=>!brainReadFailed&&(!worldSync||worldSync.isHost());
+    function saveBlipBrain(){
+      if(!ownsBlipBrain())return;
+      try{worldStore.setItem('underpassBlipBrain',JSON.stringify(blipBrain))}
+      catch(error){console.error('Blip brain could not be saved:',error);showToast('BLIP BRAIN COULD NOT BE SAVED')}
+    }
+    function renderBlipIntent(){
+      document.querySelector('#currentVibe').textContent=blipGoalDescription(blipBrain).toUpperCase();
+      if(personality)renderPersonality();
+    }
+    function advanceBrainStep(step,details={}){
+      if(!ownsBlipBrain()||!advanceBlipGoal(blipBrain,step,{nightBlend,...details}))return false;
+      saveBlipBrain();renderBlipIntent();
+      return true;
+    }
     try{
       const savedNeeds=JSON.parse(worldStore.getItem('underpassNeeds')||'{}');
       if(savedNeeds&&typeof savedNeeds==='object')for(const key of Object.keys(needs)){
@@ -3919,6 +3960,7 @@
       log('[SYSTEM DEFRAG] Purged old static buffers during nap—head feels lighter and memory banks are crisp.');
       showToast('DREAM-INSPIRED · CREATIVITY & GRAFFITI XP BOOSTED');
       playAlienAnimation('idle');
+      advanceBrainStep('sleep');nextAlienDecisionAt=time+1;
     }
     function disposeSleepBuffers(){
       renderer.renderLists?.dispose();
@@ -4653,11 +4695,14 @@
         }
       };
       const summary=[`${personality.mood.toUpperCase()} · WONDER ${Math.round(needs.wonder)}% · CREATIVITY ${Math.round(personality.creativity)}%`];
+      const traits=blipBrain.traits;
+      summary.push(`Intent: ${blipGoalDescription(blipBrain)}`,
+        `${traits.curiousVsCautious>=.5?'Curious':'Cautious'} · ${traits.nocturnalVsDay>=.5?'Night owl':'Daytime explorer'} · ${traits.catBondedVsLone>=.5?'Cat bonded':'Independent'} · ${traits.boldVsMethodicalPainter>=.5?'Bold':'Methodical'} painter`);
       if(personality.thought)summary.push(`Thinking: ${personality.thought}`);
       if(personality.lastResearch?.fact)summary.push(`Earth research: ${personality.lastResearch.fact}`);
       if(personality.daydream)summary.push(`Last daydream: ${personality.daydream}`);
       fill('#personalitySummary',summary,'Still settling in.');
-      fill('#personalityWants',personality.wants.map(want=>want.text),'Wondering what to explore next.');
+      fill('#personalityWants',[`Current plan: ${blipGoalDescription(blipBrain)}`,...personality.wants.map(want=>want.text)],'Wondering what to explore next.');
       fill('#personalityOpinions',personality.opinions.filter(entry=>Math.abs(entry.score)>=2).slice(-5).reverse()
         .map(entry=>`${entry.score>0?'LIKES':'DISLIKES'} · ${entry.label} — ${entry.opinion}`),'Still forming opinions.');
       renderNeeds();
@@ -6900,8 +6945,7 @@
       routeIndex=Math.floor(Math.random()*route.length);
       navigationReady=true;
       initializePlayerSpawn();
-      const worldState=getWorldState();
-      if(!worldSync?.isGuest())handleAlienDecision(generateLocalDecision(worldState,true),worldState);
+      if(ownsBlipBrain())void triggerAlienFreeWill(true);
     }
     function recoverAlienFromStuck(){
       if(alienDecisionTarget?.action==='skate_approach'){
@@ -6910,7 +6954,7 @@
         return;
       }
       if(alienDecisionTarget&&(alienTargetActions.includes(alienDecisionTarget.action)||
-        ['visit_graff_shop','inspect_coin','scavenge_paint'].includes(alienDecisionTarget.action))){
+        ['visit_graff_shop','inspect_coin','scavenge_paint','brain_cat','brain_explore'].includes(alienDecisionTarget.action))){
         const finalTarget=alienDecisionTarget.waypoints[alienDecisionTarget.waypoints.length-1];
         rememberRoamSpot(alienBlockedSpots,finalTarget?.position||alienDecisionTarget.position);
         alienDecisionTarget={
@@ -6918,6 +6962,7 @@
           waypoints:[],lookAt:null,reached:true,pace:1
         };
         nextAlienDecisionAt=clock.elapsedTime+THREE.MathUtils.randFloat(1.5,3.5);
+        if(ownsBlipBrain()&&blipBrain.activeGoalPlan){blipBrain.activeGoalPlan=null;saveBlipBrain();renderBlipIntent()}
         resetAlienSteering();alienStuckAnchor.copy(character.position);alienStuckElapsed=0;
         return;
       }
@@ -7176,7 +7221,7 @@
       character.position.z+=skateLedge.deckHeight*Math.sin(board.rotation.x);
     }
     function maybeAssignSkateVisit(time){
-      if(blipSpraySupply.level<=0||!skateLedge||skateRide||gravityLeak||busStop?.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||
+      if(blipBrain.activeGoalPlan||blipSpraySupply.level<=0||!skateLedge||skateRide||gravityLeak||busStop?.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||
         needs.energy<70||needs.wonder<70||getNeedsGoal()||offeringQueue.length||
         time<nextSkateVisitAt||(alienDecisionTarget&&!alienDecisionTarget.reached))return;
       nextSkateVisitAt=time+(novelty.vibe.id==='skater'?60:100);
@@ -7262,7 +7307,7 @@
     }
     window.getWorldState=getWorldState;
     function assignAlienTarget(action){
-      if(action==='paint_graffiti'&&(blipSpraySupply.level<=0||!graffitiWallsReady||Math.max(needs.wonder,needs.joy)<=60))action='wander';
+      if(action==='paint_graffiti'&&(blipSpraySupply.level<=0||!graffitiWallsReady))action='wander';
       if(action==='inspect_billboard'&&!billboardScreenReady)action='wander';
       let graffitiSide=null;
       let position,objectName,zoneId=null,lookAt=null,animation='walk';
@@ -7271,7 +7316,7 @@
         graffitiSide=skateArea&&Math.random()<.18?'funbox':
           halfpipe&&Math.random()<.18?'halfpipe':
           skateLedge&&Math.random()<.25?'skate':
-          billboardScreenReady&&canControlReady&&Math.random()<.28?'billboard':
+          billboardScreenReady&&canControlReady&&Math.random()<.12+blipBrain.traits.boldVsMethodicalPainter*.45?'billboard':
             graffitiStudioState.lastWall==='east'?'west':'east';
         const anchor=targetAnchors[graffitiSide==='east'?'graffitiEast':'graffitiWest'];
         if(graffitiSide==='billboard'){
@@ -7450,7 +7495,9 @@
     const paintPatrolZones=['graff-shop','flats','underpass','skatepark','chippy'];
     let paintPatrolIndex=Math.floor(Math.random()*paintPatrolZones.length),nextPaintSearchAt=0;
     function assignPaintSupplyGoal(){
-      const affordable=bestAffordableSprayCan(pocketChangePence);
+      const plan=blipBrain.activeGoalPlan,step=plan?.steps[plan.index];
+      const threshold=step==='scavenge_food'?25:plan?.targetPence||250;
+      const affordable=step==='restock'&&pocketChangePence>=threshold?bestAffordableSprayCan(pocketChangePence):null;
       const coin=!affordable?findNearbyPaintCoin(coins,character.position,point=>isRecentRoamSpot(alienBlockedSpots,point)):null;
       let patrol=null;
       if(!affordable&&!coin){
@@ -7492,25 +7539,123 @@
       thoughtBubble.style.display='block';
     }
     function updatePaintSupplySearch(time){
-      if(time<nextPaintSearchAt||blipSpraySupply.level>0||isSleeping||activeAlienGraffiti||
-        getNeedsGoal()==='rest'||offeringQueue.length||!['scavenge_paint','inspect_coin'].includes(alienDecisionTarget?.action)||
+      const plan=blipBrain.activeGoalPlan,step=plan?.steps[plan.index];
+      if(!ownsBlipBrain()||!['scavenge','scavenge_food'].includes(step)||time<nextPaintSearchAt||isSleeping||activeAlienGraffiti||
+        offeringQueue.length||!['scavenge_paint','inspect_coin'].includes(alienDecisionTarget?.action)||
         alienDecisionTarget.reached)return;
       nextPaintSearchAt=time+1;
-      if(bestAffordableSprayCan(pocketChangePence)||
-        (alienDecisionTarget.action==='inspect_coin'&&!coins.some(coin=>coin.id===alienDecisionTarget.coinId))||
+      if(pocketChangePence>=(step==='scavenge_food'?25:plan.targetPence)||(step==='scavenge'&&blipSpraySupply.level>0)){
+        advanceBrainStep(step);alienDecisionTarget.reached=true;nextAlienDecisionAt=time;return;
+      }
+      if((alienDecisionTarget.action==='inspect_coin'&&!coins.some(coin=>coin.id===alienDecisionTarget.coinId))||
         (alienDecisionTarget.action==='scavenge_paint'&&
           findNearbyPaintCoin(coins,character.position,point=>isRecentRoamSpot(alienBlockedSpots,point))))assignPaintSupplyGoal();
     }
+    function assignBrainDestination(position,action,label,lookAt=position){
+      const spot=playerPlacement.find(position.x,position.z,position.y+2.2,5.25);
+      if(!spot)return false;
+      const ground=findWalkableGround(spot.x,spot.z,spot.y,2,.55);
+      if(ground===null||!isOpenGroundSpot(spot.x,spot.z,ground))return false;
+      const target=new THREE.Vector3(spot.x,ground,spot.z);
+      const hill=hillAccessWaypoints(target),tunnel=underpassAccessWaypoints(target);
+      const waypoints=(hill.length?hill:tunnel.length?tunnel:shopAccessWaypoints(target).slice(0,-1))
+        .concat([{position:target,objectName:label}]);
+      const first=waypoints.shift();
+      activeNeedsGoal=null;
+      alienDecisionTarget={action,position:first.position.clone(),objectName:first.objectName,waypoints,
+        lookAt:lookAt.clone(),reached:false,pace:1,arrivalAnimation:'look',brainLabel:label};
+      atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
+      return true;
+    }
+    function cancelBlipPlan(){
+      if(!ownsBlipBrain())return;
+      blipBrain.activeGoalPlan=null;saveBlipBrain();renderBlipIntent();
+      nextAlienDecisionAt=clock.elapsedTime+2;
+    }
+    function dispatchBlipPlan(){
+      const plan=blipBrain.activeGoalPlan;
+      if(!plan)return;
+      const step=plan.steps[plan.index];
+      if(step==='scavenge'||step==='scavenge_food'){
+        if(pocketChangePence>=(step==='scavenge_food'?25:plan.targetPence)||(step==='scavenge'&&blipSpraySupply.level>0)){
+          advanceBrainStep(step);dispatchBlipPlan();return;
+        }
+        assignPaintSupplyGoal();return;
+      }
+      if(step==='restock'){
+        if(blipSpraySupply.level>0){advanceBrainStep(step);dispatchBlipPlan();return}
+        if(pocketChangePence<plan.targetPence){plan.index=0;saveBlipBrain();dispatchBlipPlan();return}
+        assignPaintSupplyGoal();return;
+      }
+      if(step==='travel_paint'){
+        if(blipSpraySupply.level<=0){cancelBlipPlan();return}
+        if(assignAlienTarget('paint_graffiti')!=='paint_graffiti')cancelBlipPlan();
+        return;
+      }
+      if(step==='paint'){
+        plan.index=plan.steps.indexOf('travel_paint');saveBlipBrain();dispatchBlipPlan();return;
+      }
+      if(step==='buy_food'){
+        if(!canBuyBossmanSnack()){cancelBlipPlan();return}
+        if(chippyVan?.open&&chippyVan.blipSpot&&chippyMenuItems.some(item=>item.price<=pocketChangePence)&&
+          Math.random()<.4&&assignBrainDestination(chippyVan.blipSpot,'brain_food_chippy','Late-Night Chippy'))return;
+        assignNeedsGoal('snack');return;
+      }
+      if(step==='find_cat'||step==='hang_out'){
+        const cat=companions.filter(entry=>entry.loaded)
+          .sort((a,b)=>a.actor.position.distanceToSquared(character.position)-b.actor.position.distanceToSquared(character.position))[0];
+        if(!cat||!assignBrainDestination(cat.actor.position,'brain_cat',cat.name)){cancelBlipPlan();return}
+        return;
+      }
+      if(step==='travel_explore'||step==='inspect'){
+        const curiosities=worldDressing?.curiosityTargets||[];
+        const zones=worldZones.all().filter(entry=>['ufo','skatepark','flats','underpass'].includes(entry.id));
+        const choices=[...curiosities,...zones].filter(entry=>entry.position);
+        const target=choices.length?choices[Math.floor(Math.random()*choices.length)]:null;
+        const point=target?.position instanceof THREE.Vector3?target.position:typeof target?.position==='function'?target.position():null;
+        if(!point||!assignBrainDestination(point,'brain_explore',target.label,target.lookAt||point)){cancelBlipPlan();return}
+        return;
+      }
+      if(step==='travel_rest'||step==='sleep'){assignNeedsGoal('rest');return}
+    }
+    let nextBrainEvaluation=0,brainSaveElapsed=0,nextBrainThoughtAt=0,hadBrainAuthority=false;
+    function updateBlipBrain(dt,time){
+      if(!ownsBlipBrain()){hadBrainAuthority=false;return}
+      if(!hadBrainAuthority){
+        hadBrainAuthority=true;alienDecisionTarget=null;nextAlienDecisionAt=time;nextBrainEvaluation=0;
+        saveBlipBrain();renderBlipIntent();
+      }
+      blipBrain.drives.creativeUrge=Math.min(1,blipBrain.drives.creativeUrge+dt/480);
+      blipBrain.drives.socialBattery=Math.min(1,blipBrain.drives.socialBattery+dt/600);
+      brainSaveElapsed+=dt;
+      if(brainSaveElapsed>=10){brainSaveElapsed=0;saveBlipBrain()}
+      if(time<nextBrainEvaluation)return;
+      nextBrainEvaluation=time+5;
+      const input={needs,paintLevel:blipSpraySupply.level,pocketChange:pocketChangePence,nightBlend,weather:weather.value,
+        canBuyFood:canBuyBossmanSnack(),hasCats:companions.some(cat=>cat.loaded),canPaint:graffitiWallsReady,forceRest:foodComaPending};
+      scoreBlipActions(blipBrain,input);
+      if((needs.energy<18||foodComaPending)&&blipBrain.activeGoalPlan?.goal!=='rest'&&!activeAlienGraffiti&&!isSleeping){
+        blipBrain.activeGoalPlan=null;alienDecisionTarget=null;nextAlienDecisionAt=time;
+      }
+      if(!blipBrain.activeGoalPlan&&!isSleeping&&!activeAlienGraffiti&&!offeringQueue.length){
+        planBlipGoal(blipBrain,input);saveBlipBrain();renderBlipIntent();
+        alienDecisionTarget=null;nextAlienDecisionAt=time;
+      }
+    }
     async function triggerAlienFreeWill(force=false){
-      if(!navigationReady||worldSync?.isGuest())return;
+      if(!navigationReady||!ownsBlipBrain())return;
       if(isThinking||activeAlienGraffiti||skateRide||alienDecisionTarget?.action==='skate_approach')return;
       if(!force&&alienDecisionTarget&&!alienDecisionTarget.reached)return;
       if(!force&&alienDecisionTarget?.reached&&clock.elapsedTime<nextAlienDecisionAt)return;
-      if(blipSpraySupply.level<=0&&getNeedsGoal()!=='rest'&&!offeringQueue.length){
-        if(!alienDecisionTarget||alienDecisionTarget.reached||
-          !['visit_graff_shop','inspect_coin','scavenge_paint'].includes(alienDecisionTarget.action))assignPaintSupplyGoal();
-        return;
-      }
+      if(isSleeping)return;
+      if(offeringQueue.length&&needs.energy>=18&&!foodComaPending){assignOfferingTarget(offeringQueue[0]);return}
+      updateBlipBrain(0,clock.elapsedTime);
+      if(!blipBrain.activeGoalPlan)return;
+      dispatchBlipPlan();
+      const activePlan=blipBrain.activeGoalPlan;
+      if(activePlan){thoughtBubble.textContent=blipGoalDescription(blipBrain);thoughtBubble.style.display='block'}
+      if(!activePlan||clock.elapsedTime<nextBrainThoughtAt||!(worldStore.getItem('underpassGeminiKey')||'').trim())return;
+      nextBrainThoughtAt=clock.elapsedTime+25;
       isThinking=true;
       try{
         const apiKey=(worldStore.getItem('underpassGeminiKey')||'').trim();
@@ -7551,7 +7696,10 @@
             showToast('Gemini is unavailable; using local thoughts.');
           }
         }
-        if(!worldSync?.isGuest())handleAlienDecision(decision,worldState);
+        if(ownsBlipBrain()&&blipBrain.activeGoalPlan===activePlan&&decision?.thought){
+          thoughtBubble.textContent=`${blipGoalDescription(blipBrain)} — ${decision.thought}`;
+          thoughtBubble.style.display='block';
+        }
       }finally{
         isThinking=false;
         if(pendingFreeWill){pendingFreeWill=false;void triggerAlienFreeWill(true)}
@@ -8257,7 +8405,7 @@
       applyTimeOfDay(0);
       if(audioNodes)updateAmbientSoundscape(true);
     }
-    setupSheffieldWeather({worldStore,weather,setWeather,log,thoughtBubble,showToast});
+    setupOrbitWeather({worldStore,weather,setWeather,log,thoughtBubble,showToast});
     weather.addEventListener('change',()=>{setWeather(weather.value);scheduleAlienFreeWill()});setWeather('clear');
     setInterval(()=>{void triggerAlienFreeWill()},25000);
     function playableCrateTracks(){
@@ -9440,18 +9588,7 @@
       }
     }
     function updateZoneNovelty(time,isWalking){
-      const vibe=novelty.update(time);
-      if(vibe){
-        document.querySelector('#currentVibe').textContent=vibe.label.toUpperCase();
-        const thoughts={
-          skater:'The little wheeled plank is back on my mind.',
-          art:'The estate could use another splash of colour.',
-          birds:'Today I am curious about the grey pavement birds.',
-          snacks:'A warm Earth snack sounds like a fine expedition.',
-          signal:'I keep listening for a signal from somewhere beyond the rooftops.'
-        };
-        log(`Current vibe — ${vibe.label}: ${thoughts[vibe.id]}`);
-      }
+      novelty.update(time);
       if(time>=nextZoneScan){
         nextZoneScan=time+30;
         try{worldZones.discover(world)}
@@ -9554,6 +9691,7 @@
       }
       const groundY=alienGroundHeight(character.position.x,character.position.z,character.position.y);
       let isWalking=false,brainFreeze=false;
+      updateBlipBrain(dt,time);
       if(!syncGuest){
       updatePaintSupplySearch(time);
       if(alienMixer){
@@ -9652,12 +9790,34 @@
             if(blipSpraySupply.level>0){
               thoughtBubble.textContent='The can is already full enough to paint.';
               thoughtBubble.style.display='block';
-            }else if(item)buyGraffShopItem(item,true);
+              advanceBrainStep('restock');
+            }else if(item&&buyGraffShopItem(item,true))advanceBrainStep('restock');
             else{
               thoughtBubble.textContent="I'll find more pocket change for Graff Shop.";
               thoughtBubble.style.display='block';
+              cancelBlipPlan();
             }
             nextAlienDecisionAt=time+2;
+          }else if(alienDecisionTarget.action==='brain_food_chippy'){
+            if(blipAutonomousPurchase('chippy'))advanceBrainStep('buy_food');
+            else cancelBlipPlan();
+            nextAlienDecisionAt=time+3;
+          }else if(alienDecisionTarget.action==='brain_cat'){
+            const cat=getCompanion(alienDecisionTarget.brainLabel);
+            if(cat?.loaded&&cat.actor.position.distanceTo(character.position)<3.5){
+              advanceBrainStep('find_cat');
+              changeNeed('joy',8);changeNeed('calm',6);saveNeeds();renderNeeds();
+              thoughtBubble.textContent=`A quiet moment with ${cat.name} feels just right.`;
+              thoughtBubble.style.display='block';playAlienAnimation('look');
+              advanceBrainStep('hang_out');
+            }
+            nextAlienDecisionAt=time+4;
+          }else if(alienDecisionTarget.action==='brain_explore'){
+            advanceBrainStep('travel_explore');
+            changeNeed('wonder',10);saveNeeds();renderNeeds();
+            thoughtBubble.textContent=`There's something curious about ${alienDecisionTarget.brainLabel}.`;
+            thoughtBubble.style.display='block';playAlienAnimation('look');
+            advanceBrainStep('inspect');nextAlienDecisionAt=time+4;
           }else if(alienDecisionTarget.action==='inspect_bus_stop'){
             if(busStop)busStop.blipVisited=true;
             recordDiscovery('bus-stop','Bus Stop','The sheltered bench and glowing timetable are a good place to watch the 52.',5);
@@ -9690,7 +9850,10 @@
               playAlienAnimation('look');
             }
           }else if(alienDecisionTarget.action==='paint_graffiti'){
-            beginAlienGraffitiPainting(alienDecisionTarget.graffitiSide||'east');
+            advanceBrainStep('travel_paint');
+            const rank=graffitiSkillLevel(),bold=blipBrain.traits.boldVsMethodicalPainter;
+            const style=rank==='KING'&&bold>=.6?'wildstyle':rank!=='TOY'&&bold>=.5?'blockbuster':'bubble';
+            beginAlienGraffitiPainting(alienDecisionTarget.graffitiSide||'east',{style});
           }else if(alienDecisionTarget.action==='inspect_billboard'||
             (alienDecisionTarget.action==='wander'&&/Estate Billboard/i.test(alienDecisionTarget.objectName))){
             const firstVisit=!billboardState.noticed;
@@ -9754,11 +9917,13 @@
           if(alienDecisionTarget.needsGoal==='snack'){
             recordDiscovery('bossman_shop',"Bossman's 24/7 Shop",'The bright counter and warm lights make this little shop feel welcoming.',8);
             activeNeedsGoal=null;lowFullnessTriggerQueued=false;atWaypoint=true;waypointPause=time+3.5;
-            blipAutonomousPurchase('bossman');
+            if(blipAutonomousPurchase('bossman'))advanceBrainStep('buy_food');
+            else cancelBlipPlan();
             playAlienAnimation('look');
             if(!foodComaPending)scheduleAlienFreeWill();
           }else if(alienDecisionTarget.needsGoal==='rest'){
             character.position.y=alienGroundHeight(character.position.x,character.position.z,character.position.y);
+            advanceBrainStep('travel_rest');
             startSleeping(time);
           }else if(alienDecisionTarget.needsGoal==='wonder'){
             changeNeed('wonder',16);renderNeeds();
@@ -9935,6 +10100,9 @@
         try{
           if(name==='underpassDiary')replaceLogs(value);
           else if(name==='underpassGuestbook'){guestbookEntries=parseGuestbook(value);renderGuestbook()}
+          else if(name==='underpassBlipBrain'){
+            blipBrain=createBlipBrain(JSON.parse(value));brainReadFailed=false;renderBlipIntent();
+          }
           else if(name==='underpassShopState'){
             const incoming=JSON.parse(value);
             pocketChangePence=incoming.pence;shopPurchaseHistory=incoming.purchases;
@@ -9967,6 +10135,7 @@
       if(worldSync.isHost()&&worldStore.getItem('underpassShopState')){
         worldSync.setValue('underpassShopState',worldStore.getItem('underpassShopState'));
       }
+      if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
     }
     function handleVisibilityChange(){
       tabHidden=document.hidden;

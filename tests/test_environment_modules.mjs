@@ -5,7 +5,7 @@ import test from 'node:test';
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
 const environmentSource=readFileSync(new URL('../src/world-environment.js',import.meta.url));
-const {createPrecipitation,createSkySystem,setupSheffieldWeather}=await import(`data:text/javascript;base64,${environmentSource.toString('base64')}`);
+const {createPrecipitation,createSkySystem,setupOrbitWeather}=await import(`data:text/javascript;base64,${environmentSource.toString('base64')}`);
 
 test('sky presets and clock transitions retain their lighting and phase',()=>{
   const scene=new THREE.Scene();
@@ -57,7 +57,7 @@ test('precipitation switches between drizzle, snow and clear without losing shel
   assert.equal(particles.rainSplashes.visible,false);
 });
 
-test('Sheffield weather sync maps a valid response and stops its timer when disabled',async()=>{
+test('Orbit weather sync maps a valid response and stops its timer when disabled',async()=>{
   const original={document:globalThis.document,fetch:globalThis.fetch,
     setInterval:globalThis.setInterval,clearInterval:globalThis.clearInterval};
   let click,cleared=false;
@@ -69,7 +69,7 @@ test('Sheffield weather sync maps a valid response and stops its timer when disa
     globalThis.setInterval=()=>17;
     globalThis.clearInterval=id=>{cleared=id===17};
     const worldStore={getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)};
-    setupSheffieldWeather({worldStore,weather,setWeather:value=>values.push(value),
+    setupOrbitWeather({worldStore,weather,setWeather:value=>values.push(value),
       log:value=>logs.push(value),thoughtBubble,showToast:()=>assert.fail('unexpected weather error')});
     click();await new Promise(resolve=>setImmediate(resolve));
     assert.equal(weather.value,'rain');
@@ -77,7 +77,7 @@ test('Sheffield weather sync maps a valid response and stops its timer when disa
     assert.match(logs[0],/heavy rain/);
     click();
     assert.equal(cleared,true);
-    assert.equal(saved.get('underpassRealSheffieldWeather'),'false');
+    assert.equal(saved.get('underpassRealOrbitWeather'),'false');
   }finally{
     Object.assign(globalThis,original);
   }

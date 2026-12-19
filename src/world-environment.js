@@ -366,10 +366,10 @@ export function createSkySystem({THREE,scene,camera,state,timeModeDescriptions,s
   return {applyTimeOfDay,cloudGroups,winterWarmLight};
 }
 
-export function setupSheffieldWeather({worldStore,weather,setWeather,log,thoughtBubble,showToast}){
-  let realSheffieldWeather=false,realWeatherTimer=null;
-  async function syncSheffieldWeather(){
-    if(!realSheffieldWeather)return;
+export function setupOrbitWeather({worldStore,weather,setWeather,log,thoughtBubble,showToast}){
+  let realOrbitWeather=false,realWeatherTimer=null;
+  async function syncOrbitWeather(){
+    if(!realOrbitWeather)return;
     try{
       const url='https://api.open-meteo.com/v1/forecast?latitude=53.34&longitude=-1.47&current=temperature_2m,precipitation,rain,snowfall,weather_code';
       const response=await fetch(url,{mode:'cors'});
@@ -399,19 +399,19 @@ export function setupSheffieldWeather({worldStore,weather,setWeather,log,thought
       showToast('REAL WEATHER UNAVAILABLE · USING ESTATE WEATHER');
     }
   }
-  function setRealSheffieldWeather(enabled){
-    realSheffieldWeather=enabled;
-    try{worldStore.setItem('underpassRealSheffieldWeather',String(enabled))}
+  function setRealOrbitWeather(enabled){
+    realOrbitWeather=enabled;
+    try{worldStore.setItem('underpassRealOrbitWeather',String(enabled))}
     catch(error){console.warn('Real weather preference could not be saved:',error)}
-    const button=document.querySelector('#realSheffieldWeather');
+    const button=document.querySelector('#realOrbitWeather');
     if(button){button.classList.toggle('active',enabled);button.setAttribute('aria-pressed',String(enabled));button.textContent=enabled?'ON':'OFF'}
     if(realWeatherTimer){clearInterval(realWeatherTimer);realWeatherTimer=null}
-    if(enabled){void syncSheffieldWeather();realWeatherTimer=setInterval(()=>void syncSheffieldWeather(),900000)}
+    if(enabled){void syncOrbitWeather();realWeatherTimer=setInterval(()=>void syncOrbitWeather(),900000)}
   }
-  try{realSheffieldWeather=worldStore.getItem('underpassRealSheffieldWeather')==='true'}
+  try{realOrbitWeather=worldStore.getItem('underpassRealOrbitWeather')==='true'}
   catch(error){console.warn('Real weather preference could not be read:',error)}
-  document.querySelector('#realSheffieldWeather')?.addEventListener('click',()=>{
-    setRealSheffieldWeather(!realSheffieldWeather);
+  document.querySelector('#realOrbitWeather')?.addEventListener('click',()=>{
+    setRealOrbitWeather(!realOrbitWeather);
   });
-  setRealSheffieldWeather(realSheffieldWeather);
+  setRealOrbitWeather(realOrbitWeather);
 }

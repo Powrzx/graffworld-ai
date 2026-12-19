@@ -278,6 +278,108 @@ export function findNearbyPaintCoin(coins,position,isBlocked,radius=22){
   return nearest;
 }
 
+const brainTraitNames=['curiousVsCautious','nocturnalVsDay','catBondedVsLone','boldVsMethodicalPainter'];
+const brainDriveNames=['creativeUrge','socialBattery'];
+const brainPlanSteps={
+  paint:['travel_paint','paint'],
+  restock:['scavenge','restock','travel_paint','paint'],
+  forage_food:['scavenge_food','buy_food','find_cat','hang_out'],
+  food:['buy_food','find_cat','hang_out'],
+  social:['find_cat','hang_out'],
+  explore:['travel_explore','inspect'],
+  rest:['travel_rest','sleep']
+};
+const brainPlanLabels={
+  paint:'Paint street art',restock:'Find paint and make a mural',forage_food:'Find a snack and chill',food:'Grab a snack and chill',
+  social:'Hang out with the cats',explore:'Explore a curiosity',rest:'Rest and recharge'
+};
+
+export function validBlipBrain(value){
+  if(!value||value.version!==1||!value.traits||!value.drives)return false;
+  const validUnit=(record,key)=>Number.isFinite(record[key])&&record[key]>=0&&record[key]<=1;
+  if(!brainTraitNames.every(key=>validUnit(value.traits,key))||!brainDriveNames.every(key=>validUnit(value.drives,key)))return false;
+  const plan=value.activeGoalPlan;
+  if(plan===null)return true;
+  if(!plan||!Object.hasOwn(brainPlanSteps,plan.goal)||!Array.isArray(plan.steps)||
+    !Number.isInteger(plan.index)||plan.index<0||plan.index>=plan.steps.length)return false;
+  const expected=brainPlanSteps[plan.goal];
+  return plan.steps.length===expected.length&&plan.steps.every((step,index)=>step===expected[index])&&
+    (plan.goal!=='restock'||(plan.targetPence===250||plan.targetPence===450));
+}
+
+export function createBlipBrain(saved=null,random=Math.random){
+  if(saved!==null){
+    if(!validBlipBrain(saved))throw new TypeError('Invalid Blip brain state');
+    return JSON.parse(JSON.stringify(saved));
+  }
+  const traits={};
+  for(const key of brainTraitNames){
+    const value=random();
+    if(!Number.isFinite(value)||value<0||value>=1)throw new TypeError('Invalid brain random value');
+    traits[key]=Math.round((.45+value*.1)*1000)/1000;
+  }
+  return {version:1,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null};
+}
+
+export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend,weather,canBuyFood,hasCats,canPaint,forceRest=false}){
+  const unit=value=>Math.max(0,Math.min(1,value/100));
+  const {creativeUrge,socialBattery}=brain.drives,traits=brain.traits;
+  const energy=unit(needs.energy),fullness=unit(needs.fullness),wonder=unit(needs.wonder);
+  const joy=unit(needs.joy),calm=unit(needs.calm),night=Math.max(0,Math.min(1,nightBlend));
+  const nightAffinity=(traits.nocturnalVsDay-.5)*(night*2-1);
+  const rain=weather==='rain'?.12:weather==='drizzle'?.04:0;
+  return {
+    paint:paintLevel>0&&canPaint ? .28+creativeUrge*.42+wonder*.2+traits.boldVsMethodicalPainter*.08+nightAffinity*.18 : -Infinity,
+    restock:paintLevel<=0 ? (pocketChange>=250?1.55:1.45) : -Infinity,
+    forage_food:fullness<.3&&pocketChange<25 ? (fullness<.15?1.65:1.35) : -Infinity,
+    food:canBuyFood ? .25+(1-fullness)*.95 : -Infinity,
+    social:hasCats ? .12+socialBattery*.45+(1-joy)*.2+traits.catBondedVsLone*.18 : -Infinity,
+    explore:.16+wonder*.3+traits.curiousVsCautious*.24+nightAffinity*.12-rain,
+    rest:.08+(1-energy)*.9+(1-calm)*.24-nightAffinity*.14+(energy<.22||forceRest?2:0)
+  };
+}
+
+export function planBlipGoal(brain,input){
+  const scores=scoreBlipActions(brain,input);
+  const goal=Object.keys(scores).reduce((best,key)=>scores[key]>scores[best]?key:best);
+  const plan={goal,steps:brainPlanSteps[goal].slice(),index:0};
+  if(goal==='restock'){
+    plan.targetPence=input.pocketChange<250&&brain.traits.boldVsMethodicalPainter>=.65&&brain.drives.creativeUrge>=.7?450:250;
+    if(input.pocketChange>=plan.targetPence)plan.index=1;
+  }
+  brain.activeGoalPlan=plan;
+  return plan;
+}
+
+export function advanceBlipGoal(brain,step,{nightBlend=0,boldPaint=false}={}){
+  const plan=brain.activeGoalPlan;
+  if(!plan||plan.steps[plan.index]!==step)return false;
+  if(step==='paint'){
+    brain.drives.creativeUrge=Math.max(0,brain.drives.creativeUrge-.45);
+    brain.traits.boldVsMethodicalPainter=Math.max(0,Math.min(1,brain.traits.boldVsMethodicalPainter+(boldPaint?.015:-.01)));
+  }else if(step==='hang_out'){
+    brain.drives.socialBattery=Math.max(0,brain.drives.socialBattery-.45);
+    brain.traits.catBondedVsLone=Math.min(1,brain.traits.catBondedVsLone+.015);
+  }else if(step==='inspect'){
+    brain.traits.curiousVsCautious=Math.min(1,brain.traits.curiousVsCautious+.01);
+  }else if(step==='sleep'){
+    brain.traits.nocturnalVsDay=Math.max(0,Math.min(1,brain.traits.nocturnalVsDay+(nightBlend>=.5?.01:-.01)));
+  }
+  plan.index++;
+  if(plan.index>=plan.steps.length)brain.activeGoalPlan=null;
+  return true;
+}
+
+export function blipGoalDescription(brain){
+  const plan=brain.activeGoalPlan;
+  if(!plan)return 'Choosing what to do next';
+  const action={scavenge:`Find ${plan.targetPence===450?'£4.50':'£2.50'} for paint`,scavenge_food:'Find change for a snack',restock:'Restock at Graff Shop',
+    travel_paint:'Find a wall',paint:'Paint a mural',buy_food:'Buy a snack',find_cat:'Find Binx or Chip',
+    hang_out:'Chill with a cat',travel_explore:'Visit a curiosity',inspect:'Inspect a curiosity',
+    travel_rest:'Find a Comfy Spot',sleep:'Recharge at a Comfy Spot'}[plan.steps[plan.index]];
+  return `${brainPlanLabels[plan.goal]} · ${action}`;
+}
+
 export function createNoveltyEngine(){
   const memories=new Map();
   const vibes=[

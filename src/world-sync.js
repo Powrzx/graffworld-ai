@@ -1,11 +1,12 @@
 import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
+import { validBlipBrain } from './characters-ai.js';
 
 const url='https://wuwttkylumdnzghejnps.supabase.co';
 const key='sb_publishable_TmBdedkb_5UA-7Nz4kgc6Q_mMN7waHC';
 const channelName='last-stop-somewhere';
 const chunkSize=64000,maxImageLength=4000000;
-const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds','underpassAlienMemory','underpassShopState']);
+const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain']);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox',
   'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox']);
 
@@ -73,6 +74,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     if(name==='underpassBoomboxTrack')return value.length>0&&value.length<=256;
     try{
       const parsed=JSON.parse(value);
+      if(name==='underpassBlipBrain')return validBlipBrain(parsed);
       if(name==='underpassDiary')return Array.isArray(parsed)&&parsed.length<=80&&
         parsed.every(entry=>entry&&typeof entry.time==='string'&&entry.time.length<=50&&
           typeof entry.text==='string'&&entry.text.length<=2048);
@@ -166,8 +168,8 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       clearTimer(request.timer);shopRequests.delete(payload.request);request.resolve(payload.result);
     }else if(event==='value'){
       if(!isHost()&&payload.sender!==hostId)return;
-      if(isHost()&&payload.sender!==id&&payload.name==='underpassShopState'){
-        report(new Error('Only the host can update shared shop state'));return;
+      if(isHost()&&payload.sender!==id&&['underpassShopState','underpassBlipBrain'].includes(payload.name)){
+        report(new Error('Only the host can update shared shop or brain state'));return;
       }
       if(!allowedValues.has(payload.name)||!validValue(payload.name,payload.value)){
         report(new Error('Invalid shared value'));return;
@@ -291,7 +293,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   }
   function setValue(name,value){
     if(!connected||!allowedValues.has(name))return;
-    if((name==='underpassNeeds'||name==='underpassAlienMemory'||name==='underpassShopState')&&!isHost())return;
+    if(['underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain'].includes(name)&&!isHost())return;
     if(!validValue(name,value)){report(new Error(`Invalid shared value: ${name}`));return}
     value=migrateRetiredMusicValue(name,value);
     if(name==='underpassGuestbook'&&isGuest()){

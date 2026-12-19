@@ -6,12 +6,15 @@ const currencySource=readFileSync(new URL('../src/pocket-change.js',import.meta.
 const currencyUrl=`data:text/javascript;base64,${currencySource.toString('base64')}`;
 const legacySource=readFileSync(new URL('../src/legacy-music.js',import.meta.url));
 const legacyUrl=`data:text/javascript;base64,${legacySource.toString('base64')}`;
+const actorSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
+const actorUrl=`data:text/javascript;base64,${actorSource.toString('base64')}`;
 const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8')
   .replace("'./pocket-change.js'",`'${currencyUrl}'`)
-  .replace("'./legacy-music.js'",`'${legacyUrl}'`);
+  .replace("'./legacy-music.js'",`'${legacyUrl}'`)
+  .replace("'./characters-ai.js'",`'${actorUrl}'`);
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const actorSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
+const {createBlipBrain}=await import(actorUrl);
 const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
 const {captureSharedGraffiti}=await import(`data:text/javascript;base64,${artSource.toString('base64')}`);
 
@@ -77,6 +80,27 @@ function peer(room,id,joinedAt,onShopAction){
   return{sync,values,walls,poses,statuses,errors};
 }
 const settle=async()=>{for(let i=0;i<100;i++)await Promise.resolve()};
+
+test('brain state is host authoritative, validated, and survives host handoff',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const brain=createBlipBrain(null,()=>.5),value=JSON.stringify(brain);
+  host.sync.setValue('underpassBlipBrain',value);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)[1],value);
+  brain.traits.catBondedVsLone=.8;
+  guest.sync.setValue('underpassBlipBrain',JSON.stringify(brain));
+  assert.equal(host.values.filter(([name])=>name==='underpassBlipBrain').length,0);
+  const hostChannel=[...room.channels].find(channel=>channel.presence?.id==='host-1');
+  hostChannel.handlers.get('broadcast:value')({payload:{sender:'guest-1',name:'underpassBlipBrain',value:JSON.stringify(brain)}});
+  assert.match(host.errors.at(-1).message,/Only the host/);
+  host.sync.setValue('underpassBlipBrain','{"version":1}');
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+  await host.sync.setActive(false);await settle();
+  assert.equal(guest.sync.isHost(),true);
+  guest.sync.setValue('underpassBlipBrain',JSON.stringify(brain));await settle();
+  room.runSaves();await settle();
+  assert.equal(JSON.parse(room.writes.at(-1).values.underpassBlipBrain).traits.catBondedVsLone,.8);
+});
 
 test('only public HTTP pages without a local save API enter online mode',()=>{
   assert.equal(isOnlineWorld({protocol:'https:',hostname:'powrzx.github.io'}),true);

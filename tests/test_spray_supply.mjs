@@ -33,6 +33,76 @@ test('paint consumption stops exactly at zero',()=>{
   assert.equal(consumeSprayStroke(supply),false);
 });
 
+test('live painting passes rank, mood, can tier and deliberate art choices to the generator',async()=>{
+  const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=source.indexOf('    function beginAlienGraffitiPainting('),end=source.indexOf('    const alienSprayArmRotation=',start);
+  const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
+  const {generateAlienPiece}=await import(`data:text/javascript;base64,${artSource.toString('base64')}`);
+  const context={generateAlienPiece};
+  runInNewContext(`
+    let activeAlienGraffiti=null,emptySprayShakeUntil=0;
+    const graffitiWidth=2048,graffitiHeight=512,blipSpraySupply={level:100,tier:'cosmic'};
+    const THREE={MathUtils:{clamp:(n,min,max)=>Math.max(min,Math.min(max,n))}};
+    const clock={elapsedTime:1},personality={mood:'cozy',lastResearch:null};
+    const novelty={vibe:{label:'Art Grind'}},needs={wonder:90},graffitiStudioState={motifs:[]};
+    const alienSprayCanGroup={rotation:{z:0}},alienSprayMist={},alienSprayGlow={color:{set(){}}};
+    const color={set(){}},alienSprayCanMaterial={color,emissive:color},alienSprayNozzle={material:{emissive:color}},mistMaterial={color};
+    const thoughtBubble={style:{}},alienModel=null,boomboxTrack='',boomboxPlaying=false;
+    const blipBrain={activeGoalPlan:null};
+    function graffitiSkillLevel(){return 'KING'}
+    function alienGraffitiCenterUv(){return {}} function graffitiPixel(){return {x:1024,y:256}}
+    function log(){} function scheduleAlienFreeWill(){} function startEmptySprayShake(){}
+    ${source.slice(start,end)}
+    beginAlienGraffitiPainting('east',{style:'bubble',motif:'boombox',palette:['#123456','#abcdef']});
+    globalThis.result=activeAlienGraffiti;
+  `,context);
+  assert.equal(context.result.width,540);
+  assert.equal(context.result.shakeRemaining,.8);
+  assert.equal(context.result.accent,'#123456');
+  assert.ok(context.result.strokes.some(stroke=>stroke.role==='motif-boombox'));
+  assert.ok(context.result.strokes.some(stroke=>stroke.role==='forcefield'&&stroke.stroke==='#abcdef'));
+});
+
+test('Blip shakes before painting and only cosmic accents enter the glow mask',async()=>{
+  const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const start=source.indexOf('    const alienSprayArmRotation='),end=source.indexOf('    const thoughtBubble=',start);
+  const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
+  const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
+  const run=tier=>{
+    const context={THREE,consumeSprayStroke,tier};
+    runInNewContext(`
+      let activeAlienGraffiti={side:'east',elapsed:0,duration:10,shakeRemaining:.8,nextStroke:0,paintSavedAt:0,
+        strokes:['cloud','forcefield','highlight'].map(role=>({role,tip:{x:200,y:200}})),
+        center:{x:512,y:256},width:1024,height:512};
+      const blipSpraySupply={level:100,tier},graffitiWidth=2048,graffitiHeight=512,masks=[];
+      const paint={save(){},restore(){},translate(){},scale(){}};
+      const mask={...paint,globalCompositeOperation:''};
+      const graffitiSurfaces={east:{context:paint,texture:{},glowContext:mask,glowCanvas:{width:512,height:128},glowTexture:{}}};
+      const alienSprayCanGroup={position:new THREE.Vector3(),rotation:{z:0}},characterMotion={rotation:{x:0}};
+      const alienSprayMist={visible:false},alienSprayGlow={visible:false},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
+      function drawBlipStroke(ctx,stroke){if(ctx===mask)masks.push([stroke.role,ctx.globalCompositeOperation])}
+      function saveShopState(){} function renderGraffShopSupply(){}
+      ${source.slice(start,end)}
+      updateAlienGraffiti(.4,1);
+      const duringShake={level:blipSpraySupply.level,next:activeAlienGraffiti.nextStroke,mist:alienSprayMist.visible};
+      updateAlienGraffiti(.5,1.5);updateAlienGraffiti(3.5,5);updateAlienGraffiti(3.5,8.5);
+      globalThis.result={duringShake,level:blipSpraySupply.level,mist:alienSprayMist.visible,
+        angle:alienSprayCanGroup.rotation.z,masks};
+    `,context);
+    return context.result;
+  };
+  const cosmic=run('cosmic');
+  assert.equal(cosmic.duringShake.level,100);
+  assert.equal(cosmic.duringShake.next,0);
+  assert.equal(cosmic.duringShake.mist,false);
+  assert.equal(cosmic.level,98.5);
+  assert.equal(cosmic.mist,true);
+  assert.equal(cosmic.angle,0);
+  assert.deepEqual(Array.from(cosmic.masks,pair=>Array.from(pair)),[
+    ['cloud','destination-out'],['forcefield','source-over'],['highlight','source-over']]);
+  assert.ok(run('budget').masks.every(pair=>pair[1]==='destination-out'));
+});
+
 test('empty can stops a piece mid-session, saves partial paint, and restores the pose',()=>{
   const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const start=source.indexOf('    function startEmptySprayShake('),end=source.indexOf('    const thoughtBubble=',start);
@@ -50,6 +120,8 @@ test('empty can stops a piece mid-session, saves partial paint, and restores the
       const alienSprayCanGroup={visible:true,position:new THREE.Vector3(),rotation:{z:0}},characterMotion={rotation:{x:1}};
       const alienSprayMist={visible:true},alienSprayGlow={visible:true};
       const thoughtBubble={style:{}},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
+      const blipBrain={activeGoalPlan:null};
+      function ownsBlipBrain(){return true}
       function drawBlipStroke(){painted++} function saveShopState(){} function renderGraffShopSupply(){}
       function saveGraffitiSurface(){saved++} function showToast(){} function playAlienAnimation(){}
       function scheduleAlienFreeWill(){scheduled++}
@@ -87,6 +159,7 @@ test('the last stroke can finish the artwork and empty the can at the same time'
     const alienSprayCanGroup={visible:true,position:new THREE.Vector3(),rotation:{z:0}};
     const alienSprayMist={visible:true},alienSprayGlow={visible:true},characterMotion={rotation:{x:0}};
     const thoughtBubble={style:{}},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
+    function advanceBrainStep(){}
     function drawBlipStroke(){} function saveShopState(){} function renderGraffShopSupply(){}
     function saveGraffitiSurface(){} function showToast(){} function playAlienAnimation(){} function scheduleAlienFreeWill(){}
     function recordDiscovery(){} function recordWallGraffitiXp(){xp++} function postFileSave(){}
@@ -118,7 +191,10 @@ test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affo
         .map((id,i)=>({id,label:id,position:()=>new THREE.Vector3((i+1)*20,0,0)}))};
       const playerPlacement={find:(x,z)=>({x,y:0,z})};
       let isSleeping=false,activeAlienGraffiti=null;
+      const blipBrain={activeGoalPlan:{steps:['scavenge','restock'],index:0,targetPence:250}};
       const thoughtBubble={style:{}};
+      function ownsBlipBrain(){return true}
+      function advanceBrainStep(){blipBrain.activeGoalPlan.index++}
       function isRecentRoamSpot(){return false}
       function hillAccessWaypoints(){return []} function shopAccessWaypoints(){return []}
       function underpassAccessWaypoints(){return []} function playAlienAnimation(){}
@@ -127,6 +203,7 @@ test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affo
       ${source.slice(start,end)}
       globalThis.plan=(cash,coinPositions)=>{
         character.position.set(0,0,0);pocketChangePence=cash;
+        blipBrain.activeGoalPlan.index=cash>=250?1:0;
         coins=coinPositions.map((x,i)=>({id:String(i),group:{position:new THREE.Vector3(x,0,0)}}));
         assignPaintSupplyGoal();return {target:alienDecisionTarget,until:nextAlienDecisionAt};
       };
@@ -151,7 +228,7 @@ test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affo
   context.plan(20,[]);
   assert.equal(context.scan(20,[23],1).action,'scavenge_paint');
   assert.equal(context.scan(20,[22],2).action,'inspect_coin');
-  assert.equal(context.scan(250,[22],3).action,'visit_graff_shop');
+  assert.equal(context.scan(250,[22],3).reached,true);
 });
 
 test('coin detection uses a 22-unit radius and ignores blocked or more distant pickups',()=>{
