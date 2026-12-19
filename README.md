@@ -80,6 +80,12 @@ mouse; press Tab or Escape to release the cursor. WASD or arrow keys fly, Q/E
 move vertically, and the mouse wheel zooms. Click interactive objects directly
 to use them, or turn on the spray can to paint.
 
+On a touch device, Walk Around shows a left thumbstick, right-side drag-to-look,
+and Jump and Spray / Use buttons. Turn on the spray can in the top bar, then
+hold Spray / Use while aiming at a nearby paintable surface; with the can off,
+the button uses a nearby counter or boombox. The controls hide in photo mode,
+dialogs and mobile drawers.
+
 Bossman's counter is on the textured shopfront: click the shop in orbit mode,
 or click while standing near its entrance in Walk Around. Opening the counter
 offers a billboard commission based on the latest successful Earth research

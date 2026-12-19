@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import test from 'node:test';
+
+const moduleSource=readFileSync(new URL('../mobile-walk-controls.js',import.meta.url));
+const {createMobileWalkControls}=await import(`data:text/javascript;base64,${moduleSource.toString('base64')}`);
+const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
+const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
+
+class Target {
+  constructor(rect={left:0,top:0,width:110,height:110}){
+    this.handlers={};this.rect=rect;this.style={};this.offsetWidth=42;
+    this.classList={add(){},remove(){}};
+  }
+  addEventListener(type,handler){(this.handlers[type]??=[]).push(handler)}
+  getBoundingClientRect(){return this.rect}
+  dispatch(type,touches=[]){
+    const event={changedTouches:touches,defaultPrevented:false,preventDefault(){this.defaultPrevented=true}};
+    for(const handler of this.handlers[type]||[])handler(event);
+    return event;
+  }
+}
+const touch=(identifier,clientX,clientY)=>({identifier,clientX,clientY});
+function setup(){
+  const previousWindow=globalThis.window;
+  const windowTarget=new Target();globalThis.window=windowTarget;
+  const canvas=new Target({left:0,top:0,width:400,height:800});
+  const joystick=new Target(),nub=new Target(),jump=new Target(),action=new Target();
+  const looks=[];let jumps=0,starts=0,ends=0;
+  const controls=createMobileWalkControls({canvas,joystick,nub,jump,action,
+    onLook:(x,y)=>looks.push([x,y]),onJump:()=>jumps++,
+    onActionStart:()=>starts++,onActionEnd:()=>ends++});
+  globalThis.window=previousWindow;
+  return {windowTarget,canvas,joystick,nub,jump,action,controls,looks,
+    counts:()=>({jumps,starts,ends})};
+}
+
+test('joystick and look track separate touches and release independently',()=>{
+  const s=setup();s.controls.setEnabled(true);
+  s.joystick.dispatch('touchstart',[touch(1,55,55)]);
+  s.canvas.dispatch('touchstart',[touch(2,300,200)]);
+  s.windowTarget.dispatch('touchmove',[touch(1,89,55),touch(2,320,190)]);
+  assert.equal(s.controls.movement.x,1);
+  assert.ok(Math.abs(s.controls.movement.y)<1e-10);
+  assert.deepEqual(s.looks,[[20,-10]]);
+  s.windowTarget.dispatch('touchend',[touch(2,320,190)]);
+  assert.equal(s.controls.movement.x,1);
+  s.windowTarget.dispatch('touchcancel',[touch(1,89,55)]);
+  assert.equal(s.controls.movement.x,0);
+  assert.equal(s.nub.style.transform,'translate(0px,0px)');
+});
+
+test('controls clamp analog input and clear held actions when disabled',()=>{
+  const s=setup();s.controls.setEnabled(true);
+  s.joystick.dispatch('touchstart',[touch(1,55,-200)]);
+  assert.equal(s.controls.movement.y,1);
+  s.action.dispatch('touchstart',[touch(3,350,700)]);
+  s.jump.dispatch('touchstart',[touch(4,280,700)]);
+  s.controls.setEnabled(false);
+  s.windowTarget.dispatch('touchend',[touch(3,350,700)]);
+  assert.equal(s.controls.movement.y,0);
+  assert.deepEqual(s.counts(),{jumps:1,starts:1,ends:1});
+  s.canvas.dispatch('touchstart',[touch(5,300,200)]);
+  s.windowTarget.dispatch('touchmove',[touch(5,330,200)]);
+  assert.deepEqual(s.looks,[]);
+});
+
+test('mobile spray paints only nearby hits and finishes its saved stroke',()=>{
+  const first=source.indexOf('    function endMobileSpray(){');
+  const last=source.indexOf("    for(const type of ['pointerdown'",first);
+  assert.ok(first>=0&&last>first);
+  const hits=[{side:'east',distance:4.5},{side:'east',distance:4.51},null],painted=[];
+  let time=0,finished=0;
+  const context={performance:{now:()=>time},camera:{updateMatrixWorld(){}},
+    renderer:{domElement:{getBoundingClientRect:()=>({left:0,top:0,width:400,height:800})}},
+    graffitiHitAt:()=>hits.shift(),applySprayHit:hit=>painted.push(hit),finishSprayStroke:()=>finished++};
+  runInNewContext(`let mobileSpraying=true,nextMobileSprayAt=0,sprayMode=true;
+    ${source.slice(first,last)}
+    globalThis.update=updateMobileSpray;globalThis.end=endMobileSpray;`,context);
+  context.update();time=80;context.update();time=160;context.update();context.end();
+  assert.equal(painted[0].distance,4.5);
+  assert.equal(painted[1],null);
+  assert.equal(painted[2],null);
+  assert.equal(finished,1);
+});
+
+test('nearby use ignores the boombox itself but not an intervening wall',()=>{
+  const first=source.indexOf('    function useNearbyMobileInteraction(){');
+  const last=source.indexOf('    function endMobileSpray(){',first);
+  assert.ok(first>=0&&last>first);
+  const box={},wall={};let hits=[{object:box,distance:1}],used=0,toast='';
+  const context={camera:{position:new THREE.Vector3(0,1.1,0)},shopCounterReady:false,chippyVan:null,
+    boombox:{position:new THREE.Vector3(1,0,0)},boomboxCollisionMeshes:[box],collisionMeshes:[],
+    mobileInteractionPosition:new THREE.Vector3(),mobileInteractionDirection:new THREE.Vector3(),
+    mobileInteractionRaycaster:{set(){},intersectObjects:()=>hits},
+    toggleBoomboxAudio:()=>used++,showToast:message=>{toast=message}};
+  runInNewContext(`${source.slice(first,last)} globalThis.use=useNearbyMobileInteraction;`,context);
+  context.use();assert.equal(used,1);
+  hits=[{object:wall,distance:.1},{object:box,distance:1}];
+  context.use();assert.equal(used,1);
+  assert.equal(toast,'NO NEARBY COUNTER OR BOOMBOX');
+});
+
+test('analog walking uses the existing collision and ground checks',()=>{
+  const first=source.indexOf('    function updateWalkCamera(dt){');
+  const last=source.indexOf('    const {rain,rainSplashes',first);
+  assert.ok(first>=0&&last>first);
+  const camera={position:new THREE.Vector3(0,1.1,0),rotation:{set(){}}};
+  let collisions=0,groundChecks=0;
+  const context={THREE,camera,walkKeys:new Set(),mobileControls:{movement:{x:.5,y:.5}},
+    walkForward:new THREE.Vector3(),walkRight:new THREE.Vector3(),walkMove:new THREE.Vector3(),
+    walkVelocity:new THREE.Vector3(),clock:{elapsedTime:10},shopZoomUntil:0,gravityLeak:false,
+    findWalkableGround:()=>{groundChecks++;return 0},
+    moveWithSolidCollisions:(position,dx,dz)=>{collisions++;return {x:position.x,z:position.z+dz}}};
+  runInNewContext(`let walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkBobOffset=0,
+    walkGrounded=true,walkVerticalVelocity=0,walkJumpRequested=false,walkBobPhase=0;
+    ${source.slice(first,last)} globalThis.update=updateWalkCamera;`,context);
+  context.update(.1);
+  assert.equal(collisions,1);
+  assert.ok(groundChecks>=2);
+  assert.equal(camera.position.x,0);
+  assert.ok(camera.position.z<0);
+});

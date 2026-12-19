@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#11181d">
   <title>Last Stop, Somewhere — Low Poly Cut-Through</title>
   <style>
@@ -31,6 +31,7 @@
     #scene{position:fixed;inset:0;transform:translateZ(0)}
     .top-controls,.top-right-stack,.left-panel-stack,.bottom-right-stack,.diary{transform:translateZ(0)}
     canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+    #scene canvas{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
     .topbar{position:fixed;z-index:3;top:20px;left:23px;display:flex;align-items:center;gap:10px;pointer-events:none;text-shadow:0 2px 6px #000}
     .mark{width:32px;height:32px;border:1px solid #fff6;border-radius:50%;display:grid;place-items:center;color:var(--blue);font:14px ui-monospace,monospace}
     .brand{font-size:15px;font-weight:700;letter-spacing:.13em;text-transform:uppercase}
@@ -95,19 +96,16 @@
     .bottom-right-stack .offering,.bottom-right-stack .cat-controls,.bottom-right-stack .billboard-tools{position:relative;right:auto;bottom:auto;width:min(330px,100%);padding:10px}
     .cat-controls{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;width:100%;padding:9px}
     .cat-controls button{padding:8px 10px;font-size:13px}
-    .mobile-controls{position:fixed;z-index:5;inset:auto 0 18px 0;display:none;align-items:flex-end;justify-content:space-between;padding:0 18px;pointer-events:none}
+    .mobile-controls{position:fixed;z-index:5;inset:auto 0 calc(18px + env(safe-area-inset-bottom)) 0;display:none;align-items:flex-end;justify-content:space-between;padding:0 18px;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
     .mobile-controls.active{display:flex}
-    .mobile-dpad,.mobile-actions{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:5px;pointer-events:auto}
-    .mobile-actions{display:flex;gap:8px;align-items:flex-end}
-    .mobile-controls button{width:52px;height:52px;padding:0;border-radius:50%;background:#151b20b8;color:var(--hud-text);font:12px ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none}
-    .mobile-controls button[data-mobile-key="KeyW"]{grid-column:2;grid-row:1}
-    .mobile-controls button[data-mobile-key="KeyA"]{grid-column:1;grid-row:2}
-    .mobile-controls button[data-mobile-key="KeyS"]{grid-column:2;grid-row:3}
-    .mobile-controls button[data-mobile-key="KeyD"]{grid-column:3;grid-row:2}
-    .mobile-actions button{width:62px;height:62px;font-size:11px}
-    .mobile-actions button[data-mobile-action="jump"]{background:#172b31d9;border-color:var(--hud-accent)}
-    .mobile-actions button[data-mobile-action="spray"]{background:#3a2530d9;border-color:#f05a9d}
-    .mobile-dock{position:fixed;z-index:16;left:50%;bottom:10px;display:none;gap:5px;transform:translateX(-50%);padding:6px;border:1px solid var(--hud-border);border-radius:18px;background:var(--hud-bg)}
+    .mobile-joystick{position:relative;width:110px;height:110px;flex:none;border:1px solid #ffffff50;border-radius:50%;background:#151b20a8;pointer-events:auto;touch-action:none}
+    .mobile-joystick-nub{position:absolute;left:33px;top:33px;width:42px;height:42px;border:1px solid #ffffff80;border-radius:50%;background:#dcecf266;transition:transform .16s ease-out;pointer-events:none}
+    .mobile-joystick.dragging .mobile-joystick-nub{transition:none}
+    .mobile-actions{display:flex;gap:8px;align-items:flex-end;pointer-events:auto}
+    .mobile-actions button{width:68px;height:68px;padding:0;border-radius:20px;background:#151b20c7;color:var(--hud-text);font:10px ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none}
+    .mobile-actions button[data-mobile-action="jump"]{border-color:var(--hud-accent)}
+    .mobile-actions button[data-mobile-action="use"]{border-color:#f05a9d}
+    .mobile-dock{position:fixed;z-index:16;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));display:none;gap:5px;transform:translateX(-50%);padding:6px;border:1px solid var(--hud-border);border-radius:18px;background:var(--hud-bg)}
     .mobile-dock button{flex:0 0 auto;padding:8px 10px;border-radius:14px;font-size:11px}
     .mobile-drawer-host{position:fixed;z-index:14;left:8px;right:8px;bottom:70px;display:none;max-height:38vh;overflow-y:auto;padding:10px;border:1px solid var(--hud-border);border-radius:10px;background:var(--hud-bg)}
     body.mobile-ui-hidden .top-controls,body.mobile-ui-hidden .modes,body.mobile-ui-hidden .settings-trigger,
@@ -284,9 +282,9 @@
       .top-controls::-webkit-scrollbar{display:none}
       .top-controls button,.top-controls select{flex:0 0 auto;padding:8px 10px;font-size:11px}
       .topbar{top:54px}
-      .modes,.settings-trigger,.settings,.left-panel-stack,.diary,.bottom-right-stack,.top-right-stack,.research-panel,.mobile-controls{display:none!important}
+      .modes,.settings-trigger,.settings,.left-panel-stack,.diary,.bottom-right-stack,.top-right-stack,.research-panel{display:none!important}
       .mobile-dock{display:flex}
-      .mobile-controls{bottom:70px}
+      .mobile-controls{bottom:calc(70px + env(safe-area-inset-bottom))}
       .antenna-interaction{top:96px;bottom:auto}
       body.mobile-drawer-stats .left-panel-stack,body.mobile-drawer-diary .diary,
       body.mobile-drawer-shop .bottom-right-stack,body.mobile-drawer-mode .modes,
@@ -494,15 +492,10 @@
     </section>
   </div>
   <div class="mobile-controls" id="mobileControls" aria-label="Walk Around touch controls">
-    <div class="mobile-dpad">
-      <button type="button" data-mobile-key="KeyW" aria-label="Walk forward">▲</button>
-      <button type="button" data-mobile-key="KeyA" aria-label="Strafe left">◀</button>
-      <button type="button" data-mobile-key="KeyS" aria-label="Walk backward">▼</button>
-      <button type="button" data-mobile-key="KeyD" aria-label="Strafe right">▶</button>
-    </div>
+    <div class="mobile-joystick" id="mobileJoystick" aria-label="Move"><div class="mobile-joystick-nub" id="mobileJoystickNub"></div></div>
     <div class="mobile-actions">
       <button type="button" data-mobile-action="jump" aria-label="Jump">JUMP</button>
-      <button type="button" data-mobile-action="spray" aria-label="Toggle spray can">SPRAY</button>
+      <button type="button" data-mobile-action="use" aria-label="Spray or use">SPRAY / USE</button>
     </div>
   </div>
   <nav class="mobile-dock" id="mobileDock" aria-label="Mobile HUD drawer tabs">
@@ -593,6 +586,7 @@
     import { createScrapbook,createDiary } from './ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './world-environment.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting } from './poi-interactions.js';
+    import { createMobileWalkControls } from './mobile-walk-controls.js';
 
     let sharedWorld=null,worldLinkError=null;
     const worldHash=new URLSearchParams(location.hash.slice(1)).getAll('world');
@@ -1825,7 +1819,7 @@
         const materialIndices=billboardScreenMaterialIndices.get(entry.object);
         return side!=='billboard'||materialIndices?.has(entry.face?.materialIndex);
       });
-      return hit?{side:graffitiMeshSides.get(hit.object),uv:hit.uv.clone()}:null;
+      return hit?{side:graffitiMeshSides.get(hit.object),uv:hit.uv.clone(),distance:hit.distance}:null;
     }
     function finishSprayStroke(event){
       if(!sprayDrawing)return;
@@ -1842,7 +1836,7 @@
       if(sprayStrokeBlueTunnel)noteBlipRequestEvent({type:'blue-graffiti'});
       sprayStrokeBlueTunnel=false;
       activeSpraySide=null;previousSprayUv=null;
-      if(renderer.domElement.hasPointerCapture(event.pointerId))renderer.domElement.releasePointerCapture(event.pointerId);
+      if(event&&renderer.domElement.hasPointerCapture(event.pointerId))renderer.domElement.releasePointerCapture(event.pointerId);
     }
     sprayModeToggle.addEventListener('click',()=>{
       sprayMode=!sprayMode;sprayModeToggle.textContent=`SPRAY CAN: ${sprayMode?'ON':'OFF'}`;
@@ -7139,13 +7133,43 @@
         }
       }
     }
+    let activeMobileDrawer=null;
+    let mobileSpraying=false,nextMobileSprayAt=0;
+    const mobileInteractionPosition=new THREE.Vector3(),mobileInteractionDirection=new THREE.Vector3();
+    const mobileInteractionRaycaster=new THREE.Raycaster();
+    const mobileControls=createMobileWalkControls({
+      canvas:renderer.domElement,joystick:document.querySelector('#mobileJoystick'),
+      nub:document.querySelector('#mobileJoystickNub'),jump:document.querySelector('[data-mobile-action="jump"]'),
+      action:document.querySelector('[data-mobile-action="use"]'),
+      onLook:(dx,dy)=>{
+        walkYaw-=dx*.003;walkPitch=THREE.MathUtils.clamp(walkPitch-dy*.003,-Math.PI/2+.02,Math.PI/2-.02);
+        camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+      },
+      onJump:()=>{walkJumpRequested=true},
+      onActionStart:()=>{
+        if(!sprayMode){useNearbyMobileInteraction();return}
+        mobileSpraying=true;nextMobileSprayAt=0;updateMobileSpray();
+      },
+      onActionEnd:endMobileSpray
+    });
     function syncMobileControls(){
       const controlsEl=document.querySelector('#mobileControls');
-      if(!controlsEl)return;
-      const touchScreen=matchMedia('(pointer: coarse),(max-width: 768px)').matches;
-      controlsEl.classList.toggle('active',cameraMode==='walk'&&touchScreen);
+      const touchScreen='ontouchstart' in window||navigator.maxTouchPoints>0||window.innerWidth<=900;
+      const modalOpen=document.body.classList.contains('photo-active')||
+        document.body.classList.contains('mobile-ui-hidden')||
+        !!document.querySelector('dialog[open],[role="dialog"].open,#scrapbook.open');
+      const enabled=cameraMode==='walk'&&touchScreen&&!modalOpen&&!activeMobileDrawer;
+      if(!enabled&&controlsEl.classList.contains('active')){
+        walkVelocity.set(0,0,0);walkJumpRequested=false;
+      }
+      controlsEl.classList.toggle('active',enabled);
+      mobileControls.setEnabled(enabled);
     }
-    let activeMobileDrawer=null;
+    const mobileVisibilityObserver=new MutationObserver(syncMobileControls);
+    mobileVisibilityObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
+    document.querySelectorAll('dialog,[role="dialog"],#scrapbook').forEach(element=>{
+      mobileVisibilityObserver.observe(element,{attributes:true,attributeFilter:['class','open']});
+    });
     function setMobileDrawer(drawer){
       const classes=['mobile-drawer-stats','mobile-drawer-diary','mobile-drawer-shop','mobile-drawer-mode','mobile-drawer-audio'];
       document.body.classList.remove(...classes);
@@ -7165,6 +7189,7 @@
       document.querySelectorAll('[data-mobile-drawer]').forEach(button=>{
         button.classList.toggle('active',button.dataset.mobileDrawer===activeMobileDrawer);
       });
+      syncMobileControls();
     }
     document.querySelectorAll('[data-mobile-drawer]').forEach(button=>{
       button.addEventListener('click',()=>setMobileDrawer(button.dataset.mobileDrawer));
@@ -7186,7 +7211,8 @@
     initializeMobileHud();
     syncMobileControls();
     document.querySelector('#cameraModes').addEventListener('click',event=>{
-      const button=event.target.closest('button[data-mode]');if(button)setCameraMode(button.dataset.mode);
+      const button=event.target.closest('button[data-mode]');
+      if(button){setCameraMode(button.dataset.mode);if(activeMobileDrawer==='mode')setMobileDrawer('mode')}
     });
     document.addEventListener('keydown',event=>{
       if(document.querySelector('#blipDialog').open)return;
@@ -7212,32 +7238,52 @@
       event.preventDefault();
     });
     document.addEventListener('keyup',event=>{walkKeys.delete(event.code);orbitFlyKeys.delete(event.code)});
-    const mobileKeyButtons=document.querySelectorAll('[data-mobile-key]');
-    for(const button of mobileKeyButtons){
-      const code=button.dataset.mobileKey;
-      const press=event=>{event.preventDefault();if(cameraMode==='walk')walkKeys.add(code)};
-      const release=event=>{event.preventDefault();walkKeys.delete(code)};
-      button.addEventListener('pointerdown',press);
-      button.addEventListener('pointerup',release);
-      button.addEventListener('pointercancel',release);
-      button.addEventListener('pointerleave',release);
-    }
-    document.querySelector('[data-mobile-action="jump"]')?.addEventListener('pointerdown',event=>{
-      event.preventDefault();if(cameraMode==='walk')walkJumpRequested=true;
-    });
-    document.querySelector('[data-mobile-action="spray"]')?.addEventListener('pointerdown',event=>{
-      event.preventDefault();
-      sprayMode=!sprayMode;
-      sprayModeToggle.textContent=`SPRAY CAN: ${sprayMode?'ON':'OFF'}`;
-      sprayModeToggle.setAttribute('aria-pressed',String(sprayMode));
-      sprayModeToggle.classList.toggle('active',sprayMode);sprayTools.classList.toggle('active',sprayMode);
-      document.body.classList.toggle('spray-mode',sprayMode);
-      if(sprayMode&&cameraMode==='orbit')exitWalkPointerLock();
-      controls.enabled=cameraMode==='orbit'&&!sprayMode;
-    });
     window.addEventListener('blur',()=>{
       walkKeys.clear();orbitFlyKeys.clear();walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);walkJumpRequested=false;
+      mobileControls.reset();
     });
+    function useNearbyMobileInteraction(){
+      let nearest=Infinity,interact=null;
+      function consider(position,range,handler,checkOcclusion=false,ignoredMeshes=null){
+        const distance=Math.hypot(camera.position.x-position.x,camera.position.z-position.z);
+        if(distance>=range||distance>=nearest)return;
+        if(checkOcclusion){
+          mobileInteractionDirection.subVectors(position,camera.position);
+          const length=mobileInteractionDirection.length();
+          mobileInteractionRaycaster.set(camera.position,mobileInteractionDirection.normalize());
+          const obstacle=mobileInteractionRaycaster.intersectObjects(collisionMeshes,false)
+            .find(hit=>!ignoredMeshes?.includes(hit.object));
+          if(obstacle&&obstacle.distance<length-.08)return;
+        }
+        nearest=distance;interact=handler;
+      }
+      if(shopCounterReady)consider(anchorPosition(targetAnchors.shop),4.5,openBossmanMenu);
+      if(chippyVan)consider(chippyVan.hatch.getWorldPosition(mobileInteractionPosition),3.5,openChippyMenu,true);
+      mobileInteractionPosition.copy(boombox.position);mobileInteractionPosition.y+=.35;
+      consider(mobileInteractionPosition,2.5,toggleBoomboxAudio,true,boomboxCollisionMeshes);
+      if(interact)interact();else showToast('NO NEARBY COUNTER OR BOOMBOX');
+    }
+    function endMobileSpray(){
+      if(!mobileSpraying)return;
+      mobileSpraying=false;finishSprayStroke();
+    }
+    function updateMobileSpray(){
+      if(!mobileSpraying)return;
+      if(!sprayMode){endMobileSpray();return}
+      const now=performance.now();if(now<nextMobileSprayAt)return;
+      nextMobileSprayAt=now+80;
+      camera.updateMatrixWorld();
+      const rect=renderer.domElement.getBoundingClientRect();
+      const hit=graffitiHitAt({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
+      applySprayHit(hit&&hit.distance<=4.5?hit:null);
+    }
+    for(const type of ['pointerdown','pointermove','pointerup','pointercancel']){
+      renderer.domElement.addEventListener(type,event=>{
+        if(cameraMode==='walk'&&!document.body.classList.contains('photo-active')&&event.pointerType==='touch'){
+          event.preventDefault();event.stopImmediatePropagation();
+        }
+      },{capture:true});
+    }
     const shopClickRaycaster=new THREE.Raycaster(),shopClickPointer=new THREE.Vector2();
     renderer.domElement.addEventListener('pointerdown',event=>{
       if(sprayMode||event.button!==0||!shopCounterReady)return;
@@ -7280,15 +7326,15 @@
       requestWalkPointerLock();
       const hit=graffitiHitAt(event);
       if(!hit){showToast('Spray Can is on · paint a wall, billboard or skate prop.');return}
-      sprayDrawing=true;activeSpraySide=hit.side;previousSprayUv=hit.uv;
-      paintSpraySegment(hit.side,hit.uv,hit.uv);
+      applySprayHit(hit);
       if(document.pointerLockElement!==renderer.domElement)renderer.domElement.setPointerCapture(event.pointerId);
     });
-    renderer.domElement.addEventListener('pointermove',event=>{
-      if(!sprayMode||!sprayDrawing)return;
-      event.preventDefault();event.stopImmediatePropagation();
-      const hit=graffitiHitAt(event);
+    function applySprayHit(hit){
       if(!hit){previousSprayUv=null;return}
+      if(!sprayDrawing){
+        sprayDrawing=true;activeSpraySide=hit.side;previousSprayUv=hit.uv;
+        paintSpraySegment(hit.side,hit.uv,hit.uv);return;
+      }
       if(hit.side!==activeSpraySide){
         if(shopCommission&&!shopCommission.completedAt)saveShopState();
         saveGraffitiSurface(activeSpraySide);
@@ -7296,6 +7342,11 @@
       }
       if(previousSprayUv)paintSpraySegment(hit.side,previousSprayUv,hit.uv);
       previousSprayUv=hit.uv;
+    }
+    renderer.domElement.addEventListener('pointermove',event=>{
+      if(!sprayMode||!sprayDrawing)return;
+      event.preventDefault();event.stopImmediatePropagation();
+      applySprayHit(graffitiHitAt(event));
     });
     renderer.domElement.addEventListener('pointerup',finishSprayStroke);
     renderer.domElement.addEventListener('pointercancel',finishSprayStroke);
@@ -7355,8 +7406,8 @@
       camera.position.add(orbitFlyDelta);controls.target.add(orbitFlyDelta);controls.update();
     }
     function updateWalkCamera(dt){
-      const forwardInput=Number(walkKeys.has('KeyW')||walkKeys.has('ArrowUp'))-Number(walkKeys.has('KeyS')||walkKeys.has('ArrowDown'));
-      const sideInput=Number(walkKeys.has('KeyD')||walkKeys.has('ArrowRight'))-Number(walkKeys.has('KeyA')||walkKeys.has('ArrowLeft'));
+      const forwardInput=Number(walkKeys.has('KeyW')||walkKeys.has('ArrowUp'))-Number(walkKeys.has('KeyS')||walkKeys.has('ArrowDown'))+mobileControls.movement.y;
+      const sideInput=Number(walkKeys.has('KeyD')||walkKeys.has('ArrowRight'))-Number(walkKeys.has('KeyA')||walkKeys.has('ArrowLeft'))+mobileControls.movement.x;
       const feetY=camera.position.y-walkEyeHeight-walkBobOffset;
       const currentGroundY=findWalkableGround(camera.position.x,camera.position.z,feetY,2,.55);
       if(walkGrounded&&currentGroundY===null){
@@ -8931,7 +8982,7 @@
         targetGoal.set(character.position.x,character.position.y+1.05,character.position.z-1.3);
         camera.position.lerp(cameraGoal,.055);controls.target.lerp(targetGoal,.055);controls.update();
       }else if(cameraMode==='walk'){
-        updateWalkCamera(dt);
+        updateWalkCamera(dt);updateMobileSpray();
       }else{
         updateOrbitCamera(dt);
       }
