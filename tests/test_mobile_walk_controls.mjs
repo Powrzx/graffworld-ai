@@ -112,6 +112,7 @@ test('analog walking uses the existing collision and ground checks',()=>{
   const context={THREE,camera,walkKeys:new Set(),mobileControls:{movement:{x:.5,y:.5}},
     walkForward:new THREE.Vector3(),walkRight:new THREE.Vector3(),walkMove:new THREE.Vector3(),
     walkVelocity:new THREE.Vector3(),clock:{elapsedTime:10},shopZoomUntil:0,gravityLeak:false,
+    document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null},
     findWalkableGround:()=>{groundChecks++;return 0},
     moveWithSolidCollisions:(position,dx,dz)=>{collisions++;return {x:position.x,z:position.z+dz}}};
   runInNewContext(`let walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkBobOffset=0,

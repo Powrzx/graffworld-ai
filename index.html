@@ -587,6 +587,7 @@
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './world-environment.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting } from './poi-interactions.js';
     import { createMobileWalkControls } from './mobile-walk-controls.js';
+    import { createWalkLadders } from './walk-ladders.js';
 
     let sharedWorld=null,worldLinkError=null;
     const worldHash=new URLSearchParams(location.hash.slice(1)).getAll('world');
@@ -1287,6 +1288,8 @@
         for(const material of materials){material.side=THREE.DoubleSide;material.needsUpdate=true}
       });
     }
+    const walkLadders=createWalkLadders({THREE,world,findSceneObject,findWalkableGround,
+      registerCollisionModel,registerGroundModel,onRung:()=>playLadderRung()});
     const graffitiWidth=2048,graffitiHeight=512;
     const billboardPosters=[
       {kicker:'BOSSMAN 24/7 · OPEN WHENEVER',title:'FREE CHILLI SAUCE WITH EVERY BOX',footer:'NO QUESTIONS. JUST VIBES.',paper:'#f2d9a5',ink:'#18232b',accent:'#e05d42'},
@@ -4805,6 +4808,8 @@
       configureRainShelter(model);
       registerCollisionModel(model);
       registerGroundModel(model);
+      try{walkLadders.install(model)}
+      catch(error){console.error('Walkable ladders could not be installed:',error);showToast('LADDERS COULD NOT BE PLACED')}
       try{skateLedge=skatepark.createSkateLedge(model)}
       catch(error){console.error('Skate ledge could not be created:',error);showToast('SKATE LEDGE COULD NOT BE PLACED')}
       try{halfpipe=skatepark.createHalfpipe(model)}
@@ -7100,6 +7105,7 @@
       if(!['orbit','walk','follow'].includes(mode)||mode===cameraMode)return;
       exitWalkPointerLock();
       cameraMode=mode;
+      walkLadders.reset();
       document.querySelectorAll('#cameraModes button').forEach(button=>{
         const active=button.dataset.mode===mode;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
       });
@@ -7405,15 +7411,27 @@
       orbitFlyDelta.copy(orbitFlyVelocity).multiplyScalar(dt);
       camera.position.add(orbitFlyDelta);controls.target.add(orbitFlyDelta);controls.update();
     }
+    const ladderInput={position:camera.position,feetY:0,eyeHeight:0,forward:0,facingX:0,facingZ:0,grounded:false,jump:false,dt:0};
     function updateWalkCamera(dt){
       const forwardInput=Number(walkKeys.has('KeyW')||walkKeys.has('ArrowUp'))-Number(walkKeys.has('KeyS')||walkKeys.has('ArrowDown'))+mobileControls.movement.y;
       const sideInput=Number(walkKeys.has('KeyD')||walkKeys.has('ArrowRight'))-Number(walkKeys.has('KeyA')||walkKeys.has('ArrowLeft'))+mobileControls.movement.x;
       const feetY=camera.position.y-walkEyeHeight-walkBobOffset;
+      walkForward.set(-Math.sin(walkYaw),0,-Math.cos(walkYaw));
+      ladderInput.position=camera.position;ladderInput.feetY=feetY;ladderInput.eyeHeight=walkEyeHeight;
+      const photoActive=document.body.classList.contains('photo-active');
+      ladderInput.forward=photoActive?0:forwardInput;ladderInput.facingX=walkForward.x;ladderInput.facingZ=walkForward.z;
+      ladderInput.grounded=walkGrounded;ladderInput.jump=!photoActive&&walkJumpRequested;ladderInput.dt=photoActive?0:dt;
+      const climb=walkLadders.update(ladderInput);
+      if(climb){
+        walkVelocity.set(0,0,0);walkBobOffset=0;walkJumpRequested=false;
+        walkGrounded=climb.kind==='land';walkVerticalVelocity=climb.kind==='jump'?1.5:0;
+        if(climb.kind==='jump')walkVelocity.set(climb.outward.x*2.5,0,climb.outward.z*2.5);
+        camera.rotation.set(walkPitch,walkYaw,0,'YXZ');return;
+      }
       const currentGroundY=findWalkableGround(camera.position.x,camera.position.z,feetY,2,.55);
       if(walkGrounded&&currentGroundY===null){
         walkGrounded=false;walkVerticalVelocity=0;walkBobOffset=0;
       }
-      walkForward.set(-Math.sin(walkYaw),0,-Math.cos(walkYaw));
       walkRight.set(Math.cos(walkYaw),0,-Math.sin(walkYaw));
       walkMove.copy(walkForward).multiplyScalar(forwardInput).addScaledVector(walkRight,sideInput);
       if(walkMove.lengthSq()>1)walkMove.normalize();
@@ -7481,6 +7499,16 @@
     let ambientVolume=readSavedVolume('underpassAmbientVolume',1);
     let soundSaveTimer=null;
     let rainIntensity=0,audioContext=null,audioNodes=null,boomboxPlaying=false,beatTimer=null,spatialAudioElapsed=0;
+    function playLadderRung(){
+      if(!soundOn||!audioContext||audioContext.state!=='running')return;
+      const now=audioContext.currentTime,oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
+      oscillator.type='triangle';oscillator.frequency.setValueAtTime(740,now);
+      oscillator.frequency.exponentialRampToValueAtTime(420,now+.06);
+      gain.gain.setValueAtTime(.018,now);gain.gain.exponentialRampToValueAtTime(.0001,now+.08);
+      oscillator.connect(gain).connect(audioNodes?.masterAmbientGain||audioContext.destination);
+      oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
+      oscillator.start(now);oscillator.stop(now+.09);
+    }
     let boomboxTrack='playlist',playlistIndex=0;
     let garageAudio=null,garageMediaSource=null,garageFallback=false;
     let sterlingAudio=null,sterlingMediaSource=null,sterlingFallback=false;

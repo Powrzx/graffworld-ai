@@ -86,6 +86,11 @@ hold Spray / Use while aiming at a nearby paintable surface; with the can off,
 the button uses a nearby counter or boombox. The controls hide in photo mode,
 dialogs and mobile drawers.
 
+In Walk Around, face a ladder and move forward near its base or top to climb.
+Keep moving forward to climb in the entered direction, move backward to
+reverse, or press Jump to drop off. The billboard gantry provides a guarded
+elevated viewpoint.
+
 Bossman's counter is on the textured shopfront: click the shop in orbit mode,
 or click while standing near its entrance in Walk Around. Opening the counter
 offers a billboard commission based on the latest successful Earth research
