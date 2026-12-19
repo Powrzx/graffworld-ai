@@ -104,7 +104,8 @@ The mini halfpipe sits in the back corner of the plaza, with the plaza floor
 as its flat bottom. Its plywood sides can also be painted and saved locally.
 When the path is clear, Blip may take the skateboard there for a ramp session,
 while Binx can perch on a deck.
-The skate spot also has a paintable funbox, flatbar, and worklight. Blip can
+The skate spot also has a paintable funbox, flatbar, and overhead streetlamp
+that lights the ramps at dusk and night. Blip can
 ollie the funbox or grind the rail when his energy and wonder are high; Binx
 can perch on the nearby crates.
 

@@ -8,6 +8,25 @@ const start=source.indexOf('    function skateDismountAt(');
 const end=source.indexOf('    window.getWorldState=',start);
 assert.ok(start>=0&&end>start,'skate ride functions exist');
 
+test('skate streetlamp turns on with the night blend and scene brightness',()=>{
+  const first=source.indexOf('    function updateSkateAreaLighting(){');
+  const last=source.indexOf('    let busStop=',first);
+  assert.ok(first>=0&&last>first);
+  const context={};
+  runInNewContext(`
+    let skateArea={spotlight:{},fillLight:{},glow:{}},nightBlend=0,brightness=1;
+    function sceneBrightness(){return brightness}
+    ${source.slice(first,last)}
+    globalThis.lighting=(night,level)=>{
+      nightBlend=night;brightness=level;updateSkateAreaLighting();
+      return [skateArea.spotlight.intensity,skateArea.fillLight.intensity,skateArea.glow.emissiveIntensity];
+    };
+  `,context);
+  assert.deepEqual(Array.from(context.lighting(0,1)),[0,0,0]);
+  assert.deepEqual(Array.from(context.lighting(.4,1)),[30,3.2,.8]);
+  assert.deepEqual(Array.from(context.lighting(1,.5)),[37.5,4,2]);
+});
+
 function createRide(){
   const context={};
   runInNewContext(`
