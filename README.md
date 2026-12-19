@@ -54,6 +54,10 @@ on localhost, PHONE LINK uses its LAN address; the phone must be on the same
 network. Opening the page directly as `file:` requires that local server for
 a shareable link.
 
+The Sheffield bus stop uses a simulated 52 service, not live transit data.
+Use **WAIT AT BUS STOP** to bring it forward; otherwise it arrives periodically.
+The door hiss follows the sound and ambient-volume settings.
+
 ## Stylized trees
 
 The scene places a cluster on the UFO grassland, sampling the terrain height

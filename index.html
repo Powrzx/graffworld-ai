@@ -472,6 +472,10 @@
       <input id="billboardImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Upload a billboard image">
       <span class="billboard-status" id="billboardPosterStatus">LOADING AD</span>
     </section>
+    <section class="billboard-tools panel" aria-label="Bus stop controls">
+      <button id="waitForBusButton" type="button" disabled>WAIT AT BUS STOP</button>
+      <span class="billboard-status" id="busStopStatus">BUS STOP LOADING</span>
+    </section>
     <section class="offering panel" aria-label="Leave a little something">
       <div class="panel-head"><span class="panel-title">Leave a Little Something</span></div>
       <div class="offering-row"><input id="offeringInput" type="text" maxlength="48" placeholder="Chicken box, cone, cassette..." aria-label="Offering to leave"><button id="leaveOffering" type="button">LEAVE</button></div>
@@ -2451,6 +2455,7 @@
       ufoCrash:createTargetAnchor('UFO Crash Site',-41.75,1),
       billboard:createTargetAnchor('Estate Billboard Approach',-137,-81)
     };
+    targetAnchors.busStop=createTargetAnchor('Bus shelter bench',30,26.7);
     function updateShopAnchorGround(){
       const {x,z}=worldLandmarks.shop;
       const entranceZ=z+4;
@@ -2499,7 +2504,8 @@
     const comfySpots=[
       {id:'underpass',label:'Dry underpass corner',anchor:targetAnchors.shelter,discoveryId:'underpass',opinion:'A dry, blue-lit corner where the road noise softens.'},
       {id:'flats-steps',label:'Warm flats steps',anchor:targetAnchors.councilFlats,discoveryId:'council_flats',opinion:'The warm windows and concrete steps feel safe.'},
-      {id:'ufo-hull',label:'Warm humming hull',anchor:targetAnchors.ufoCrash,discoveryId:'ufo_crash_site',opinion:'The familiar hull hums gently against the evening chill.'}
+      {id:'ufo-hull',label:'Warm humming hull',anchor:targetAnchors.ufoCrash,discoveryId:'ufo_crash_site',opinion:'The familiar hull hums gently against the evening chill.'},
+      {id:'bus-stop',label:'Bus shelter bench',anchor:targetAnchors.busStop,discoveryId:'bus-stop',opinion:'A sheltered bench where strange wheeled creatures pause.'}
     ];
     let alienHeight=characterHeight,tunnelWorldHeight=0,blipTargetHeight=0,catTargetHeight=0;
     let scaleVerificationLogged=false;
@@ -4420,6 +4426,182 @@
       for(const mesh of meshes)mesh.visible=false;
       if(ufoLoaded)discardEmbeddedUfo();
     }
+    let busStop=null;
+    function createBusStop(){
+      const groundAt=(x,z)=>findWalkableGround(x,z,3);
+      const base=groundAt(30,26);
+      if(base===null)throw new Error('No walkable ground at the bus shelter');
+      const metal=new THREE.MeshStandardMaterial({color:'#39464d',roughness:.7,flatShading:true});
+      const glass=new THREE.MeshStandardMaterial({color:'#91d1d7',transparent:true,opacity:.23,roughness:.25,side:THREE.DoubleSide,depthWrite:false});
+      const seat=new THREE.MeshStandardMaterial({color:'#a95636',roughness:.85,flatShading:true});
+      const shelter=new THREE.Group();shelter.name='Sheffield bus shelter';shelter.position.set(30,base,26);world.add(shelter);
+      const box=(parent,w,h,d,x,y,z,material,solid=false)=>{
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+        mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);
+        if(solid){mesh.updateWorldMatrix(true,false);registerCollisionModel(mesh)}
+        return mesh;
+      };
+      for(const x of [-1.65,1.65])for(const z of [-.8,.8])box(shelter,.12,2.7,.12,x,1.35,z,metal,true);
+      box(shelter,3.55,.18,1.9,0,2.75,0,metal,true);
+      box(shelter,3.2,2,.07,0,1.38,-.79,glass,true);
+      for(const x of [-1.62,1.62])box(shelter,.07,2,1.45,x,1.38,0,glass,true);
+      box(shelter,2.2,.12,.48,0,.62,-.43,seat,true);
+      box(shelter,2.2,.55,.09,0,1,-.69,seat,true);
+      for(const x of [-.85,.85])box(shelter,.1,.56,.4,x,.3,-.43,metal,true);
+      const signCanvas=document.createElement('canvas');signCanvas.width=512;signCanvas.height=128;
+      const signContext=signCanvas.getContext('2d');
+      if(!signContext)throw new Error('Could not create bus timetable display');
+      const textCanvas=document.createElement('canvas');textCanvas.width=256;textCanvas.height=64;
+      const textContext=textCanvas.getContext('2d',{willReadFrequently:true});
+      if(!textContext)throw new Error('Could not create bus timetable lettering');
+      const signTexture=new THREE.CanvasTexture(signCanvas);signTexture.colorSpace=THREE.SRGBColorSpace;
+      const signMaterial=new THREE.MeshBasicMaterial({map:signTexture,side:THREE.DoubleSide});
+      box(shelter,2.75,.65,.1,0,2.17,-.66,metal);
+      const display=new THREE.Mesh(new THREE.PlaneGeometry(2.6,.53),signMaterial);
+      display.position.set(0,2.17,-.595);shelter.add(display);
+      const roadGeometry=new THREE.BufferGeometry(),positions=[],indices=[];
+      const segments=32,roadStart=8,roadEnd=60,roadZ=31;
+      for(let i=0;i<=segments;i++){
+        const x=THREE.MathUtils.lerp(roadStart,roadEnd,i/segments);
+        for(const z of [roadZ-2,roadZ+2]){
+          const y=groundAt(x,z);
+          if(y===null)throw new Error('No walkable ground for the bus lane');
+          positions.push(x,y+.035,z);
+        }
+        if(i<segments){const v=i*2;indices.push(v,v+1,v+2,v+1,v+3,v+2)}
+      }
+      roadGeometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      roadGeometry.setIndex(indices);roadGeometry.computeVertexNormals();
+      const road=new THREE.Mesh(roadGeometry,new THREE.MeshStandardMaterial({color:'#33373b',roughness:1,side:THREE.DoubleSide}));
+      road.name='Bus stop lane';road.receiveShadow=true;world.add(road);road.updateMatrixWorld(true);
+      registerGroundModel(road);
+      const curb=new THREE.InstancedMesh(new THREE.BoxGeometry((roadEnd-roadStart)/segments,.10,.13),metal,segments);
+      const curbTransform=new THREE.Object3D();
+      for(let i=0;i<segments;i++){
+        const x=THREE.MathUtils.lerp(roadStart,roadEnd,(i+.5)/segments);
+        const y=groundAt(x,roadZ-2);
+        curbTransform.position.set(x,y+.05,roadZ-2);curbTransform.updateMatrix();curb.setMatrixAt(i,curbTransform.matrix);
+      }
+      curb.instanceMatrix.needsUpdate=true;curb.receiveShadow=true;world.add(curb);
+      const bus=new THREE.Group();bus.name='Sheffield bus';world.add(bus);bus.visible=false;
+      const body=new THREE.MeshStandardMaterial({color:'#d9ddd9',roughness:.65,flatShading:true});
+      const red=new THREE.MeshStandardMaterial({color:'#b22730',roughness:.65,flatShading:true});
+      const windows=new THREE.MeshStandardMaterial({color:'#263d49',roughness:.32,flatShading:true});
+      const wheel=new THREE.MeshStandardMaterial({color:'#202428',roughness:1,flatShading:true});
+      const lamp=new THREE.MeshBasicMaterial({color:'#fff1bc'}),brake=new THREE.MeshBasicMaterial({color:'#e82e22'});
+      box(bus,6,2.8,2.25,0,1.9,0,body);
+      box(bus,6,.45,2.29,0,.85,0,red);
+      for(const z of [-1.14,1.14]){
+        box(bus,5.25,.78,.04,0,2.06,z,windows);
+        box(bus,5.25,.68,.04,0,3.15,z,windows);
+      }
+      box(bus,.04,.8,1.95,3.02,2.1,0,windows);
+      for(const z of [-.75,.75]){
+        box(bus,.06,.22,.35,3.04,.8,z,lamp);
+        box(bus,.06,.24,.3,-3.04,.8,z,brake);
+        for(const x of [-1.9,1.9]){
+          const tyre=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.18,8),wheel);
+          tyre.rotation.x=Math.PI/2;tyre.position.set(x,.43,z*1.52);bus.add(tyre);
+        }
+      }
+      const headlights=new THREE.PointLight('#ffe9bc',2,9,2);
+      headlights.position.set(3.2,1,0);headlights.castShadow=false;bus.add(headlights);
+      const brakeLight=new THREE.PointLight('#ff3d26',.8,5,2);
+      brakeLight.position.set(-3.2,1,0);brakeLight.castShadow=false;bus.add(brakeLight);
+      bus.traverse(object=>{if(object.isMesh)object.castShadow=false});
+      const anchorY=groundAt(30,26.7);
+      if(anchorY===null)throw new Error('No walkable ground at the shelter entrance');
+      targetAnchors.busStop.position.set(30,anchorY,26.7);targetAnchors.busStop.updateMatrixWorld(true);
+      busStop={shelter,bus,brake,brakeLight,signCanvas,signContext,signTexture,textContext,roadZ,phase:'waiting',nextAt:180,phaseAt:0,lastBoard:-1,blipAssigned:false,blipVisited:false};
+      document.querySelector('#waitForBusButton').disabled=false;
+      renderer.shadowMap.needsUpdate=true;
+    }
+    function drawBusBoard(time){
+      const stop=busStop,seconds=stop.phase==='waiting'?Math.max(0,stop.nextAt-time):0;
+      const minute=Math.ceil(seconds/60),key=`${stop.phase}:${minute}`;
+      if(stop.lastBoard===key)return;
+      stop.lastBoard=key;
+      const ctx=stop.signContext,text=stop.textContext;
+      text.clearRect(0,0,256,64);text.font='bold 16px monospace';text.fillStyle='#fff';
+      text.fillText(`52 TOWN  ${minute?`${minute} MIN`:'DUE'}`,4,22);
+      text.fillText('SIMULATED SERVICE',4,50);
+      const pixels=text.getImageData(0,0,256,64).data;
+      ctx.fillStyle='#11191b';ctx.fillRect(0,0,512,128);
+      for(let y=0;y<64;y+=2)for(let x=0;x<256;x+=2){
+        if(pixels[(y*256+x)*4+3]<80)continue;
+        ctx.fillStyle=y<32?'#ffb733':'#67d7ff';ctx.fillRect(x*2,y*2,3,3);
+      }
+      stop.signTexture.needsUpdate=true;
+      document.querySelector('#busStopStatus').textContent=stop.phase==='waiting'?`52 · ${minute} MIN · SIMULATED`:
+        stop.phase==='approaching'?'52 · APPROACHING':stop.phase==='stopped'?'52 · AT STOP':'52 · DEPARTING';
+    }
+    function busDoorHiss(){
+      if(!soundOn||!audioContext||!audioNodes||audioContext.state!=='running')return;
+      const duration=.65,buffer=audioContext.createBuffer(1,Math.floor(audioContext.sampleRate*duration),audioContext.sampleRate);
+      const samples=buffer.getChannelData(0);for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+      const source=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),gain=audioContext.createGain();
+      source.buffer=buffer;filter.type='highpass';filter.frequency.value=900;
+      const now=audioContext.currentTime;gain.gain.setValueAtTime(.0001,now);
+      gain.gain.exponentialRampToValueAtTime(.09,now+.06);gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+      source.connect(filter).connect(gain).connect(audioNodes.masterAmbientGain);source.start(now);source.stop(now+duration);
+      source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};
+    }
+    function assignBusVisit(){
+      if(!busStop||busStop.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||getNeedsGoal()||offeringQueue.length)return;
+      const position=anchorPosition(targetAnchors.busStop);
+      if(!isOpenGroundSpot(position.x,position.z,position.y))return;
+      const waypoints=underpassAccessWaypoints(position).concat([{position,objectName:'Bus shelter timetable'}]);
+      const first=waypoints.shift();
+      alienDecisionTarget={action:'inspect_bus_stop',position:first.position.clone(),objectName:first.objectName,
+        waypoints,lookAt:new THREE.Vector3(30,position.y+2,25.4),reached:false,pace:1.6,arrivalAnimation:'look'};
+      busStop.blipAssigned=true;atWaypoint=false;waypointPause=0;
+      thoughtBubble.textContent='A giant wheeled creature is coming. Does it know the way to space?';
+      thoughtBubble.style.display='block';playAlienAnimation('walk');
+    }
+    function requestBusArrival(){
+      if(!busStop)return;
+      if(busStop.phase!=='waiting'){showToast('THE BUS IS ALREADY ON ITS WAY');return}
+      busStop.nextAt=clock.elapsedTime;showToast('WAITING FOR THE SIMULATED 52');
+      noteBlipRequestEvent({type:'wait-for-bus'});
+    }
+    document.querySelector('#waitForBusButton').addEventListener('click',requestBusArrival);
+    function updateBusStop(time){
+      if(!busStop)return;
+      const stop=busStop;
+      if(stop.phase==='waiting'&&time>=stop.nextAt){
+        stop.phase='approaching';stop.phaseAt=time;stop.blipAssigned=false;stop.blipVisited=false;
+        stop.bus.visible=true;log('A number 52 appeared. Is it a very long taxi or a tiny train with opinions?');
+      }
+      if(stop.phase==='approaching'||stop.phase==='stopped')assignBusVisit();
+      const elapsed=time-stop.phaseAt;
+      if(stop.phase==='approaching'){
+        stop.bus.position.x=THREE.MathUtils.lerp(8,30,THREE.MathUtils.smoothstep(elapsed,0,9));
+        if(elapsed>=9){stop.phase='stopped';stop.phaseAt=time;busDoorHiss()}
+      }else if(stop.phase==='stopped'&&((stop.blipVisited&&elapsed>=8)||elapsed>=90)){
+        stop.phase='departing';stop.phaseAt=time;busDoorHiss();
+        if(stop.blipVisited){
+          if(nextAlienDecisionAt===Infinity)nextAlienDecisionAt=time+2;
+          if(alienDecisionTarget?.action==='inspect_bus_stop'&&alienDecisionTarget.reached){
+            alienDecisionTarget.lookAt=stop.bus.position.clone().add(new THREE.Vector3(0,1.5,0));
+            const gaze=alienDecisionTarget.lookAt;character.rotation.y=Math.atan2(gaze.x-character.position.x,gaze.z-character.position.z);
+            playAlienAnimation('look');
+          }
+          log('The 52 rolled away. Apparently Earth transport does not wait for a saucer connection.');
+          thoughtBubble.textContent='Where does the 52 to town go?';thoughtBubble.style.display='block';
+        }
+      }else if(stop.phase==='departing'){
+        stop.bus.position.x=THREE.MathUtils.lerp(30,60,THREE.MathUtils.smoothstep(elapsed,0,10));
+        if(elapsed>=10){stop.bus.visible=false;stop.phase='waiting';stop.nextAt=time+180}
+      }
+      if(stop.bus.visible){
+        const braking=stop.phase==='stopped'||stop.phase==='approaching'&&elapsed>6;
+        stop.brake.color.set(braking?'#ff3d26':'#7a1512');stop.brakeLight.intensity=braking ? .8 : .2;
+        const y=findWalkableGround(stop.bus.position.x,stop.roadZ,3);
+        if(y!==null)stop.bus.position.setY(y);
+        stop.bus.position.z=stop.roadZ;
+      }
+      drawBusBoard(time);
+    }
     const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/underpass.glb?v=5',import.meta.url).href,{onLoaded:model=>{
       suppressEmbeddedUfo(model);
       sceneObjectNames.length=0;
@@ -4460,6 +4642,8 @@
       configureRainShelter(model);
       registerCollisionModel(model);
       registerGroundModel(model);
+      try{createBusStop()}
+      catch(error){console.error('Bus stop could not be created:',error);showToast('BUS STOP COULD NOT BE PLACED')}
       const grassland=findSceneObject(model,'UFO_Grassland');
       if(grassland?.isMesh){
         const bounds=new THREE.Box3().setFromObject(grassland);
@@ -7507,6 +7691,13 @@
           :"Find a £1 coin for Bossman's pocket-change jar."}),
         matches:event=>event.type==='coin'&&event.value===100,
         memory:'A shiny pound joined our pocket change for Bossman.'
+      },
+      {
+        id:'bus',reward:{joy:4,wonder:6,familiarity:1},
+        available:()=>hasDiscovery('bus-stop'),
+        create:()=>({text:"Where does the 52 to town go? Call another bus."}),
+        matches:event=>event.type==='wait-for-bus',
+        memory:'Another 52 is on its way. Its destination is still a mystery.'
       }
     ];
     let blipRequests={version:1,active:[],completed:[]};
@@ -7550,6 +7741,7 @@
       if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
       const now=Date.now();let nextAt=Infinity,changed=false;
       for(const definition of blipRequestDefinitions){
+        if(definition.available&&!definition.available())continue;
         if(blipRequests.active.some(request=>request.id===definition.id))continue;
         const last=[...blipRequests.completed].reverse().find(entry=>entry.id===definition.id);
         const availableAt=last?last.at+120000:0;
@@ -7954,6 +8146,7 @@
         return;
       }
       applyTimeOfDay(time,dt);
+      updateBusStop(time);
       updateSnowReaction(time);
       if(billboardScreenReady&&!billboardState.customImage){
         billboardAutoElapsed+=dt;
@@ -8043,7 +8236,15 @@
             }
             alienDecisionTarget.action='wander';
             alienDecisionTarget.objectName='Coin lead complete';
-          }else           if(alienDecisionTarget.action==='inspect_blip_build'){
+          }else if(alienDecisionTarget.action==='inspect_bus_stop'){
+            if(busStop)busStop.blipVisited=true;
+            recordDiscovery('bus-stop','Sheffield Bus Stop','The sheltered bench and glowing timetable are a good place to watch the 52.',5);
+            refreshBlipRequests();
+            log('Inspected the timetable. The 52 goes to town, but the sign says nothing about orbit.');
+            thoughtBubble.textContent='It has two floors! Is upstairs first class for tall humans?';
+            thoughtBubble.style.display='block';playAlienAnimation('look');
+            nextAlienDecisionAt=busStop&&['approaching','stopped'].includes(busStop.phase)?Infinity:time+5;
+          }else if(alienDecisionTarget.action==='inspect_blip_build'){
             finishBlipBuild();
           }else if(alienDecisionTarget.action==='inspect_ship_part'){
             collectShipPart();
