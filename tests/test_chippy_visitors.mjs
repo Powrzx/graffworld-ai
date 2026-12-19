@@ -26,7 +26,8 @@ function createWorld(){
       clone(){return new Vector3(this.x,this.y,this.z)}
       add(v){this.x+=v.x;this.y+=v.y;this.z+=v.z;return this}
     }
-    const THREE={Vector3,MathUtils:{randFloat:(min,max)=>(min+max)/2}};
+    const THREE={Vector3,MathUtils:{randFloat:(min,max)=>(min+max)/2,clamp:(value,min,max)=>Math.max(min,Math.min(max,value))}};
+    const novelty={score:()=>1};
     const character={position:new Vector3(1,0,1)};
     const chip={name:'Chip',loaded:true,mode:'wander',target:null,initialActivityChosen:true,
       pauseUntil:0,actor:{position:new Vector3(2,0,2),rotation:{y:0}}};

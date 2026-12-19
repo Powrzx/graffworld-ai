@@ -78,6 +78,15 @@ test('a stalking cat sends the bird to a perch and watches it',()=>{
   assert.deepEqual(s.finished,[true]);assert.equal(cat.mode,'pigeon-watch');
 });
 
+test('a coordinated chippy scene can invite Binx to stalk without bypassing the normal checks',()=>{
+  const s=setup();s.flock.initialize();const bird=s.flock.birds[0];
+  const cat={loaded:true,mode:'wander',target:null,actor:{position:bird.group.position.clone().add(new THREE.Vector3(4,0,0))}};
+  s.options.cats=[cat];s.options.canStalk=false;s.options.coordinatedCat=cat;s.step(5);
+  assert.equal(cat.mode,'wander');
+  s.options.canStalk=true;s.step(6);
+  assert.equal(cat.mode,'pigeon-stalk');
+});
+
 test('stalking releases its bird when higher-priority activity interrupts it',()=>{
   for(const interruption of ['mode','disabled']){
     const s=setup();s.flock.initialize();const bird=s.flock.birds[0];

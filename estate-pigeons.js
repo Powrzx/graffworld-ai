@@ -10,7 +10,7 @@ export function createEstatePigeons({THREE,world,homes,findWalkableGround,isOpen
   const bodyGeometry=new THREE.IcosahedronGeometry(1,1),wingGeometry=new THREE.BoxGeometry(1,1,1);
   const legGeometry=new THREE.CylinderGeometry(.012,.012,.07,5);
   const headGeometry=new THREE.IcosahedronGeometry(.068,1),beakGeometry=new THREE.ConeGeometry(.025,.075,4);
-  let nextStalkAt=22,nextObservationAt=30,stalk=null;
+  let nextStalkAt=22,nextObservationAt=30,nextCoordinatedStalkCheck=0,stalk=null;
 
   function part(parent,geometry,material,x,y,z,sx,sy,sz){
     const mesh=new THREE.Mesh(geometry,material);
@@ -152,7 +152,7 @@ export function createEstatePigeons({THREE,world,homes,findWalkableGround,isOpen
       }
     }
   }
-  function update(dt,time,{night,player,blip,football,cats,canStalk,blipAvailable,chooseCatTarget,startStalk,finishStalk}){
+  function update(dt,time,{night,player,blip,football,cats,canStalk,coordinatedCat,blipAvailable,chooseCatTarget,startStalk,finishStalk}){
     for(const bird of birds)updateBird(bird,dt,time,night,player,blip,football,cats);
     if(stalk){
       const {cat,bird}=stalk;
@@ -167,9 +167,16 @@ export function createEstatePigeons({THREE,world,homes,findWalkableGround,isOpen
         bird.stalkedBy=null;stalk=null;finishStalk(cat,bird.group.position,false,time);
       }
     }
+    if(coordinatedCat&&!night&&canStalk&&!stalk&&time>=nextCoordinatedStalkCheck){
+      nextCoordinatedStalkCheck=time+5;
+      if(coordinatedCat.loaded&&coordinatedCat.mode==='wander'&&birds.some(bird=>bird.state==='ground'&&
+        distanceTo(bird,coordinatedCat.actor.position)>1.5&&distanceTo(bird,coordinatedCat.actor.position)<10)){
+        nextStalkAt=Math.min(nextStalkAt,time);
+      }
+    }
     if(!night&&canStalk&&!stalk&&time>=nextStalkAt){
       nextStalkAt=time+15+random()*12;
-      for(const cat of cats){
+      for(const cat of coordinatedCat?[coordinatedCat,...cats.filter(candidate=>candidate!==coordinatedCat)]:cats){
         if(!cat.loaded||cat.mode!=='wander'||cat.shopRun||cat.escortUfo||cat.foodOfferingId||
           cat.isNapping||cat.boxNapState||cat.ledgeVisit)continue;
         const bird=birds.find(candidate=>candidate.state==='ground'&&
@@ -178,7 +185,9 @@ export function createEstatePigeons({THREE,world,homes,findWalkableGround,isOpen
         const target=chooseCatTarget(cat,bird.group.position);
         if(!target)continue;
         bird.stalkedBy=cat;bird.groundTarget=null;
-        stalk={cat,bird,until:time+18};startStalk(cat,target);break;
+        stalk={cat,bird,until:time+18};startStalk(cat,target);
+        if(cat===coordinatedCat)nextCoordinatedStalkCheck=time+60;
+        break;
       }
     }
     if(!night&&blipAvailable&&time>=nextObservationAt){

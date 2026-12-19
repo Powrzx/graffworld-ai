@@ -95,6 +95,18 @@ Pigeons peck around the chippy and shop during the day and dusk, then roost on
 the billboard and shop roof at night. Nearby characters and the football can
 startle them; their flutter sounds follow the ambient audio controls.
 
+The trio remembers recent actions and places during the current session. Their
+current vibe changes roughly every ten minutes and biases, rather than forces,
+their choices; urgent needs still take priority. Nearby cats may join Blip at
+estate zones or watch a skate session.
+
+New scene objects can join the zone registry automatically by setting
+`object.userData.worldZone` to `{ id, label, tags, radius }`, with a unique
+string ID, string label, array of descriptive string tags, and positive radius.
+Place the object at a safe, walkable approach point. Zones are discovered
+periodically; use tags such as `skate`, `food`, `pigeons`, `shade`, `taggable`,
+`signal`, or `highGround` to influence behavior.
+
 Bossman's counter is on the textured shopfront: click the shop in orbit mode,
 or click while standing near its entrance in Walk Around. Opening the counter
 offers a billboard commission based on the latest successful Earth research

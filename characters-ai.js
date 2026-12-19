@@ -21,6 +21,7 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
       collisionMeshSet.add(object);collisionMeshes.push(object);
     });
   }
+
   function registerGroundModel(model){
     model.updateMatrixWorld(true);
     model.traverse(object=>{
@@ -160,4 +161,44 @@ export function createCharacterCollision(THREE,setDoubleSided,pathHeight){
   return {collisionMeshes,collisionMeshSet,staticWalkableMeshes,groundMeshSet,collisionRadius,
     registerCollisionModel,registerGroundModel,radialWallCollision,findWalkableGround,walkableHeight,
     alienGroundHeight,hasSolidCollision,steerAlien,moveWithSolidCollisions,resetAlienSteering};
+}
+
+export function createNoveltyEngine(){
+  const memories=new Map();
+  const vibes=[
+    {id:'skater',label:'Skater Fixation',tags:['skate'],actions:['skate_approach','crate-approach']},
+    {id:'art',label:'Art Grind',tags:['taggable'],actions:['paint_graffiti','graffiti-watch']},
+    {id:'birds',label:'Birdwatching',tags:['pigeons','shade'],actions:['pigeon-stalk','pigeon-watch']},
+    {id:'snacks',label:'Snack Hunt',tags:['food'],actions:['visit_chippy_van','shop-watch','chippy-approach']},
+    {id:'signal',label:'Alien Signal Tuning',tags:['signal','highGround'],actions:['investigate_ufo_crash','inspect_billboard']}
+  ];
+  let vibeIndex=0;
+  function memory(actor){
+    if(!memories.has(actor))memories.set(actor,{actions:[],zones:[]});
+    return memories.get(actor);
+  }
+  function remember(list,value,limit){
+    if(!value)return;
+    list.push(value);
+    if(list.length>limit)list.splice(0,list.length-limit);
+  }
+  function recordAction(actor,action){remember(memory(actor).actions,action,5)}
+  function recordVisit(actor,zone){remember(memory(actor).zones,zone,4)}
+  function score(actor,action,zone,tags=[]){
+    const history=memory(actor),vibe=vibes[vibeIndex];
+    let value=1;
+    if(action)value*=Math.pow(.22,history.actions.filter(item=>item===action).length);
+    if(zone)value*=Math.pow(.2,history.zones.filter(item=>item===zone).length);
+    if(vibe.actions.includes(action)||tags.some(tag=>vibe.tags.includes(tag)))value*=2.5;
+    return value;
+  }
+  function update(time){
+    const next=Math.floor(Math.max(0,time)/600)%vibes.length;
+    if(next===vibeIndex)return null;
+    vibeIndex=next;return vibes[vibeIndex];
+  }
+  function getMemory(actor){
+    const history=memory(actor);return {actions:history.actions.slice(),zones:history.zones.slice()};
+  }
+  return {recordAction,recordVisit,score,update,getMemory,get vibe(){return vibes[vibeIndex]}};
 }

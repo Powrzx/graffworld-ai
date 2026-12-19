@@ -1,3 +1,36 @@
+export function createWorldZoneRegistry(THREE){
+  const zones=new Map(),discovered=new WeakSet();
+  function register({id,label,tags,position,radius=8}){
+    if(typeof id!=='string'||!id||typeof label!=='string'||!label||!Array.isArray(tags)||
+      !tags.every(tag=>typeof tag==='string')||typeof position!=='function'||!Number.isFinite(radius)||radius<=0){
+      throw new TypeError('Invalid world zone');
+    }
+    if(zones.has(id))throw new Error(`Duplicate world zone: ${id}`);
+    const zone={id,label,tags:tags.slice(),position,radius};zones.set(id,zone);return zone;
+  }
+  function discover(root){
+    root.traverse(object=>{
+      const metadata=object.userData?.worldZone;
+      if(!metadata||discovered.has(object))return;
+      const point=new THREE.Vector3();
+      discovered.add(object);
+      register({...metadata,position:()=>object.getWorldPosition(point)});
+    });
+  }
+  function nearest(position){
+    let best=null,bestDistance=Infinity;
+    for(const zone of zones.values()){
+      const center=zone.position();if(!center)continue;
+      const distance=Math.hypot(center.x-position.x,center.z-position.z);
+      if(Math.abs(center.y-position.y)<4&&distance<=zone.radius&&distance<bestDistance){
+        best=zone;bestDistance=distance;
+      }
+    }
+    return best;
+  }
+  return {register,discover,nearest,all:()=>Array.from(zones.values())};
+}
+
 export function createChippyController({THREE,camera,getVan,getTimeState,sceneBrightness,closeChippyMenu,getAudioState}){
   function chippyOpenForTime(mode,minutes){
     if(mode==='dusk'||mode==='night')return true;

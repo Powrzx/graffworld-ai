@@ -438,6 +438,7 @@
     <div class="need-row"><span>WONDER</span><div class="need-track" role="meter" aria-label="Wonder"><div class="need-fill" data-need-fill="wonder"></div></div><span class="need-value" data-need-value="wonder">55%</span></div>
     <div class="need-row"><span>JOY</span><div class="need-track" role="meter" aria-label="Joy"><div class="need-fill" data-need-fill="joy"></div></div><span class="need-value" data-need-value="joy">60%</span></div>
     <div class="need-row"><span>CALM</span><div class="need-track" role="meter" aria-label="Calm"><div class="need-fill" data-need-fill="calm"></div></div><span class="need-value" data-need-value="calm">70%</span></div>
+    <div class="pocket-change"><span>CURRENT VIBE</span><strong id="currentVibe">SKATER FIXATION</strong></div>
     <div class="pocket-change"><span>POCKET CHANGE</span><strong id="pocketChange">0p</strong></div>
     <div class="beacon-count"><span>BEACONS FOUND</span><strong id="beaconCount">0/5</strong></div>
     </div>
@@ -582,10 +583,10 @@
     import { createStylizedTrees } from './stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke } from './blip-graffiti-studio.js';
-    import { createCharacterCollision } from './characters-ai.js';
+    import { createCharacterCollision,createNoveltyEngine } from './characters-ai.js';
     import { createScrapbook,createDiary } from './ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './world-environment.js';
-    import { createChippyController,createSkatepark,updateSkateAreaLighting } from './poi-interactions.js';
+    import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry } from './poi-interactions.js';
     import { createMobileWalkControls } from './mobile-walk-controls.js';
     import { createWalkLadders } from './walk-ladders.js';
     import { createEstatePigeons } from './estate-pigeons.js';
@@ -2127,6 +2128,26 @@
       billboard:createTargetAnchor('Estate Billboard Approach',-137,-81)
     };
     targetAnchors.busStop=createTargetAnchor('Bus shelter bench',30,26.7);
+    const worldZones=createWorldZoneRegistry(THREE),novelty=createNoveltyEngine();
+    let treeShadeAnchor=null;
+    worldZones.register({id:'underpass',label:'Underpass',tags:['shade','taggable','signal'],
+      position:()=>targetAnchors.shelter.position,radius:12});
+    worldZones.register({id:'skatepark',label:'DIY Skatepark',tags:['skate','taggable','highGround'],
+      position:()=>skateArea?.graffitiApproach||skateLedge?.approach||null,radius:12});
+    worldZones.register({id:'chippy',label:'Late-Night Chippy',tags:['food','pigeons'],
+      position:()=>chippyVan?.blipSpot||null,radius:9});
+    worldZones.register({id:'shop',label:"Bossman's Shop",tags:['food','pigeons','highGround'],
+      position:()=>shopCounterReady?targetAnchors.shop.position:null,radius:9});
+    worldZones.register({id:'trees',label:'Stylized Trees',tags:['shade','pigeons'],
+      position:()=>treeShadeAnchor,radius:12});
+    worldZones.register({id:'billboard',label:'Billboard',tags:['taggable','highGround','pigeons'],
+      position:()=>billboardScreenReady?targetAnchors.billboard.position:null,radius:10});
+    worldZones.register({id:'flats',label:'Council Flats',tags:['shade'],
+      position:()=>environmentLoaded?targetAnchors.councilFlats.position:null,radius:10});
+    worldZones.register({id:'ufo',label:'UFO Crash Site',tags:['signal'],
+      position:()=>environmentLoaded?targetAnchors.ufoCrash.position:null,radius:8});
+    worldZones.register({id:'bus',label:'Bus Shelter',tags:['shade'],
+      position:()=>busStop?targetAnchors.busStop.position:null,radius:7});
     function updateShopAnchorGround(){
       if(!shopFrontMesh)return;
       const bounds=new THREE.Box3().setFromObject(shopFrontMesh),center=bounds.getCenter(new THREE.Vector3());
@@ -2158,6 +2179,13 @@
     }
     function isRecentRoamSpot(spots,position){
       return spots.some(spot=>Math.abs(spot.y-position.y)<2&&Math.hypot(spot.x-position.x,spot.z-position.z)<4);
+    }
+    function chooseNovelCandidate(candidates){
+      let total=0;for(const candidate of candidates)total+=candidate.weight;
+      if(total<=0)return null;
+      let roll=Math.random()*total;
+      for(const candidate of candidates){roll-=candidate.weight;if(roll<=0)return candidate}
+      return candidates[candidates.length-1];
     }
     const sleepCanvas=document.createElement('canvas');sleepCanvas.width=160;sleepCanvas.height=80;
     const sleepContext=sleepCanvas.getContext('2d');sleepContext.font='bold 44px monospace';sleepContext.fillStyle='#ffe2a8';sleepContext.textAlign='center';sleepContext.fillText('zZz',80,56);
@@ -2510,14 +2538,34 @@
       return null;
     }
     function chooseCompanionRoamTarget(companion,time){
+      const candidates=[{existing:true,weight:2*novelty.score(companion.name,'wander')}];
+      for(const zone of worldZones.all()){
+        const point=zone.position();if(!point)continue;
+        const target=companionGroundTarget(companion,point.x,point.z,point.y,true);
+        if(!target||Math.hypot(target.x-companion.actor.position.x,target.z-companion.actor.position.z)<4||
+          isRecentRoamSpot(companion.blockedSpots,target))continue;
+        const dx=target.x-companion.actor.position.x,dz=target.z-companion.actor.position.z;
+        if(hasSolidCollision(companion.actor.position.x,companion.actor.position.z,dx,dz,
+          companion.actor.position.y,companion.height,.24))continue;
+        candidates.push({target,weight:novelty.score(companion.name,'wander',zone.id,zone.tags)});
+      }
+      const selected=chooseNovelCandidate(candidates);
+      if(selected&&!selected.existing){companion.roamMode='wander';return selected.target}
+      let fallback=null;
       for(let attempt=0;attempt<5;attempt++){
         const target=chooseCompanionRoamCandidate(companion,time);
         if(!target||isRecentRoamSpot(companion.recentSpots,target)||isRecentRoamSpot(companion.blockedSpots,target))continue;
         const actor=companion.actor,dx=target.x-actor.position.x,dz=target.z-actor.position.z;
         if(hasSolidCollision(actor.position.x,actor.position.z,dx,dz,actor.position.y,companion.height,.24))continue;
+        if(!fallback)fallback={target,mode:companion.roamMode,playTargetKind:companion.playTargetKind,
+          playOfferingId:companion.playOfferingId};
+        const zone=worldZones.nearest(target);
+        if(Math.random()>Math.min(1,novelty.score(companion.name,companion.roamMode,zone?.id,zone?.tags)))continue;
         return target;
       }
-      return null;
+      if(!fallback)return null;
+      companion.roamMode=fallback.mode;companion.playTargetKind=fallback.playTargetKind;
+      companion.playOfferingId=fallback.playOfferingId;return fallback.target;
     }
     function isFoodOffering(label){
       return /chicken|kebab|crisps?|raiders|snack|energy|drink|slush|vimto|food/i.test(label);
@@ -2721,7 +2769,8 @@
       const isChip=companion.name==='Chip',gait=time*(isChip?12.4:8.6)+companion.gaitPhase;
       const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch'||companion.mode==='chippy-watch';
       const skyWatching=companion.mode==='gravity-leak';
-      const pigeonStalking=companion.mode==='pigeon-stalk',pigeonWatching=companion.mode==='pigeon-watch';
+      const pigeonStalking=companion.mode==='pigeon-stalk',
+        pigeonWatching=companion.mode==='pigeon-watch'||companion.mode==='billboard-watch';
       let hop=moving?Math.pow(Math.max(0,Math.sin(gait)),1.6)*(isChip?.075:.052):0;
       if(companion.mode==='box-hop')hop+=Math.abs(Math.sin(time*12))* .18;
       if(companion.mode==='food-greed')hop+=Math.abs(Math.sin(time*16))* .13;
@@ -3056,7 +3105,7 @@
         }
         if(!companion.escortUfo&&companion.name==='Chip'&&!companion.shopRun&&
           !['food-rush','food-greed','startled','peek','cuddle','shop-watch','box-hop','box-nap','snow-shelter',
-            'pigeon-stalk','pigeon-watch','chippy-approach','chippy-watch'].includes(companion.mode)&&
+            'pigeon-stalk','pigeon-watch','billboard-watch','zone-gather','chippy-approach','chippy-watch'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(6,11);
           if(!isSleeping&&Math.random()<.78){
@@ -3066,7 +3115,7 @@
         }else if(!companion.escortUfo&&companion.name==='Binx'&&
           !['startled','peek','cuddle','shy-rest','shy-cuddle','graffiti-watch','pounce','zoomies','tail-bat',
             'football-chase','football-bat','box-hop','box-nap','ledge-approach','ramp-approach','crate-approach','ledge-watch',
-            'pigeon-stalk','pigeon-watch'].includes(companion.mode)&&
+            'pigeon-stalk','pigeon-watch','billboard-watch','zone-gather'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(34,58);
           if(!isSleeping&&Math.random()<.13){
@@ -3095,6 +3144,9 @@
         if(companion.mode==='pigeon-watch'&&time>=companion.specialUntil){
           setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
         }
+        if(['zone-gather','billboard-watch'].includes(companion.mode)&&time>=companion.specialUntil){
+          setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
+        }
         if(!companion.target&&companion.mode==='wander'&&time>=companion.pauseUntil){
           const target=chooseCompanionRoamTarget(companion,time);
           if(target)setCompanionTarget(companion,target,companion.roamMode);
@@ -3109,6 +3161,14 @@
               rememberRoamSpot(companion.recentSpots,actor.position);
             }
             companion.target=null;companion.stuckElapsed=0;companion.pauseUntil=time+THREE.MathUtils.randFloat(1.4,3.6);
+            if(companion.mode==='zone-gather'){
+              companion.specialUntil=time+6;setCompanionBubble(companion,'...',time,2);
+            }
+            if(companion.mode==='billboard-watch'){
+              companion.specialUntil=time+6;
+              actor.rotation.y=Math.atan2(billboardScreenCenter.x-actor.position.x,billboardScreenCenter.z-actor.position.z);
+              setCompanionBubble(companion,'!',time,2);
+            }
             if((companion.mode==='ledge-approach'&&skateLedge)||(companion.mode==='ramp-approach'&&halfpipe&&skateRide?.kind!=='halfpipe')||
               (companion.mode==='crate-approach'&&skateArea)){
               const isRamp=companion.mode==='ramp-approach',isCrate=companion.mode==='crate-approach';
@@ -3341,7 +3401,8 @@
             action:'visit_chippy_van',position:first.position.clone(),objectName:first.objectName,
             waypoints,lookAt:steamPosition,reached:false,pace:1.35,arrivalAnimation:'look'
           };
-          van.blipAssigned=true;van.nextBlipVisit=time+THREE.MathUtils.randFloat(85,125);
+          const noveltyDelay=THREE.MathUtils.clamp(1/novelty.score('Blip','visit_chippy_van','chippy',['food','pigeons']),.6,3);
+          van.blipAssigned=true;van.nextBlipVisit=time+THREE.MathUtils.randFloat(85,125)*noveltyDelay;
           atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
           thoughtBubble.textContent='That warm steam smells interesting. I should see what is cooking.';
           thoughtBubble.style.display='block';
@@ -3379,7 +3440,8 @@
           setCompanionTarget(chip,target,'chippy-approach');
           chipChippyVisitActive=true;
           chip.chippyNextMeowAt=time+THREE.MathUtils.randFloat(4.5,7.5);
-          van.nextChipVisit=time+THREE.MathUtils.randFloat(95,135);
+          const noveltyDelay=THREE.MathUtils.clamp(1/novelty.score('Chip','chippy-approach','chippy',['food','pigeons']),.6,3);
+          van.nextChipVisit=time+THREE.MathUtils.randFloat(95,135)*noveltyDelay;
         }else van.nextChipVisit=time+8;
       }
     }
@@ -4850,6 +4912,15 @@
               return hit?hit.point.y:null;
             }
           });
+          const treeMatrix=new THREE.Matrix4(),treePosition=new THREE.Vector3();
+          for(let index=0;index<stylizedTrees.trunkMesh.count&&!treeShadeAnchor;index++){
+            stylizedTrees.trunkMesh.getMatrixAt(index,treeMatrix);treePosition.setFromMatrixPosition(treeMatrix);
+            for(const [dx,dz] of [[1.5,0],[-1.5,0],[0,1.5],[0,-1.5]]){
+              const x=treePosition.x+dx,z=treePosition.z+dz,y=findWalkableGround(x,z,treePosition.y,2,.55);
+              if(y!==null&&isOpenGroundSpot(x,z,y)){treeShadeAnchor=new THREE.Vector3(x,y,z);break}
+            }
+          }
+          if(!treeShadeAnchor)console.warn('No walkable shade spot found near the trees.');
           renderer.shadowMap.needsUpdate=true;
         }catch(error){
           console.error('Could not place trees on the UFO grassland:',error);
@@ -5390,6 +5461,9 @@
         blue_led_on:blueMode,
         current_action:alienDecisionTarget?.action||null,
         last_target_action:lastSelectedAction,
+        current_vibe:novelty.vibe.label,
+        world_zones:worldZones.all().filter(zone=>zone.position()).map(zone=>({id:zone.id,label:zone.label,tags:zone.tags.slice()})),
+        novelty_memory:Object.fromEntries(['Blip','Binx','Chip'].map(name=>[name,novelty.getMemory(name)])),
         needs:{energy:Math.round(needs.energy),fullness:Math.round(needs.fullness),wonder:Math.round(needs.wonder),joy:Math.round(needs.joy),calm:Math.round(needs.calm)},
         personality:{
           mood:personality.mood,thought:personality.thought,daydream:personality.daydream,
@@ -5605,6 +5679,12 @@
       };
       for(const [action,anchor] of Object.entries(actionAnchors)){
         if(isRecentRoamSpot(alienRecentSpots,anchor.position)||isRecentRoamSpot(alienBlockedSpots,anchor.position))weights[action]*=.05;
+      }
+      for(const action of alienTargetActions){
+        const zone=actionAnchors[action]?worldZones.nearest(actionAnchors[action].position):null;
+        if(action!=='shelter_from_rain'||worldState.weather_mode!=='HEAVY RAIN'){
+          weights[action]*=novelty.score('Blip',action,zone?.id,zone?.tags);
+        }
       }
       const totalWeight=alienTargetActions.reduce((sum,action)=>sum+weights[action],0);
       let roll=Math.random()*totalWeight,targetAction=alienTargetActions[alienTargetActions.length-1];
@@ -6432,15 +6512,30 @@
       return findRandomOpenGroundTarget({local:roll<.84,minDistance:6,maxDistance:roll<.84?16:28});
     }
     function pickWanderDestination(){
+      const candidates=[];
       for(let attempt=0;attempt<5;attempt++){
         const target=pickWanderCandidate();
         if(!target||isRecentRoamSpot(alienRecentSpots,target.position)||isRecentRoamSpot(alienBlockedSpots,target.position))continue;
         const dx=target.position.x-character.position.x,dz=target.position.z-character.position.z;
         if(!hillAccessWaypoints(target.position).length&&!underpassAccessWaypoints(target.position).length&&
           hasSolidCollision(character.position.x,character.position.z,dx,dz,character.position.y,characterHeight,.36))continue;
-        return target;
+        const zone=worldZones.nearest(target.position);
+        candidates.push({target,weight:novelty.score('Blip','wander',zone?.id,zone?.tags)});
       }
-      return null;
+      for(const zone of worldZones.all()){
+        const point=zone.position();if(!point)continue;
+        const ground=findWalkableGround(point.x,point.z,point.y,2,.55);
+        if(ground===null||!isOpenGroundSpot(point.x,point.z,ground)||
+          isRecentRoamSpot(alienBlockedSpots,point))continue;
+        const position=new THREE.Vector3(point.x,ground,point.z);
+        if(Math.hypot(position.x-character.position.x,position.z-character.position.z)<4)continue;
+        if(!hillAccessWaypoints(position).length&&!underpassAccessWaypoints(position).length&&
+          hasSolidCollision(character.position.x,character.position.z,position.x-character.position.x,
+            position.z-character.position.z,character.position.y,characterHeight,.36))continue;
+        candidates.push({target:{objectName:zone.label,position,zoneId:zone.id},
+          weight:novelty.score('Blip','wander',zone.id,zone.tags)});
+      }
+      return chooseNovelCandidate(candidates)?.target||null;
     }
     const alienStuckAnchor=new THREE.Vector3().copy(character.position);
     let alienStuckElapsed=0;
@@ -6770,12 +6865,12 @@
       if(!skateLedge||skateRide||gravityLeak||busStop?.blipAssigned||isSleeping||isThinking||activeAlienGraffiti||
         needs.energy<70||needs.wonder<70||getNeedsGoal()||offeringQueue.length||
         time<nextSkateVisitAt||(alienDecisionTarget&&!alienDecisionTarget.reached))return;
-      nextSkateVisitAt=time+90;
+      nextSkateVisitAt=time+(novelty.vibe.id==='skater'?60:100);
       const choices=['plaza'];
       if(halfpipe&&halfpipeTransferClear())choices.push('halfpipe');
       if(skateArea&&skateTrickPlan('funbox'))choices.push('funbox');
       if(skateArea&&skateTrickPlan('rail'))choices.push('rail');
-      const rideKind=choices[Math.floor(Math.random()*choices.length)];
+      const rideKind=chooseNovelCandidate(choices.map(kind=>({kind,weight:novelty.score('Blip',`skate:${kind}`)}))).kind;
       if(rideKind==='plaza'&&!findSkateRoute())return;
       const position=skateLedge.board.position.clone();
       const waypoints=shopAccessWaypoints(position),first=waypoints.shift();
@@ -6856,7 +6951,7 @@
       if(action==='paint_graffiti'&&(!graffitiWallsReady||Math.max(needs.wonder,needs.joy)<=60))action='wander';
       if(action==='inspect_billboard'&&!billboardScreenReady)action='wander';
       let graffitiSide=null;
-      let position,objectName,lookAt=null,animation='walk';
+      let position,objectName,zoneId=null,lookAt=null,animation='walk';
       if(action==='paint_graffiti'){
         const commissionActive=shopCommission&&!shopCommission.completedAt;
         const canControlReady=commissionActive||billboardState.graffitiSessions>=3||needs.wonder>=82;
@@ -6917,6 +7012,7 @@
         const roamTarget=pickWanderDestination();
         if(roamTarget){
           position=roamTarget.position;objectName=roamTarget.objectName;
+          zoneId=roamTarget.zoneId||null;
           if(roamTarget.lookAt)lookAt=roamTarget.lookAt;
           animation=/GraffitiWall/.test(objectName)?'look':'walk';
         }else{
@@ -6934,7 +7030,7 @@
       }
       const tunnelAction=['inspect_entrance','explore_underpass','shelter_from_rain','stare_at_blue_led','paint_graffiti','visit_boombox'].includes(action);
       const hillWaypoints=action==='wander'?hillAccessWaypoints(position):[];
-      const shopWaypoints=(action==='wander'&&/Bossman/i.test(objectName)||['skate','halfpipe','funbox'].includes(graffitiSide))
+      const shopWaypoints=(action==='wander'&&(zoneId||/Bossman/i.test(objectName))||['skate','halfpipe','funbox'].includes(graffitiSide))
         ?shopAccessWaypoints(position).slice(0,-1):[];
       const tunnelWaypoints=underpassAccessWaypoints(position);
       const waypoints=(hillWaypoints.length?hillWaypoints:shopWaypoints.length?shopWaypoints:
@@ -6943,7 +7039,7 @@
       const firstWaypoint=waypoints.shift();
       alienDecisionTarget={
         action,position:firstWaypoint.position.clone(),objectName:firstWaypoint.objectName,
-        waypoints,lookAt,reached:false,pace:chooseAlienPace(action),
+        waypoints,lookAt,reached:false,pace:chooseAlienPace(action),zoneId,
         graffitiSide,
         arrivalAnimation:/GraffitiWall/.test(objectName)||action==='visit_boombox'||(action==='wander'&&Math.random()<.35)?'look':undefined
       };
@@ -8772,6 +8868,9 @@
         player:cameraMode==='walk'?camera.position:null,blip:character.position,
         football:courtyardFootball?.group.position,cats:companions,
         canStalk:!isSleeping&&!foodComaPending&&!gravityLeak&&weatherMode!=='snow',
+        coordinatedCat:chippyVan?.open&&getCompanion('Chip')?.mode==='chippy-watch'&&
+          Math.hypot(character.position.x-chippyVan.blipSpot.x,character.position.z-chippyVan.blipSpot.z)<12
+          ?getCompanion('Binx'):null,
         blipAvailable:available,
         chooseCatTarget:(cat,position)=>{
           const dx=cat.actor.position.x-position.x,dz=cat.actor.position.z-position.z,distance=Math.hypot(dx,dz);
@@ -8791,6 +8890,96 @@
         character.rotation.y=Math.atan2(pigeonCuriosityTarget.x-character.position.x,pigeonCuriosityTarget.z-character.position.z);
         characterMotion.rotation.x=.18+.08*Math.sin(time*8);
       }else if(!available)pigeonCuriosityUntil=0;
+    }
+    const noveltyActors=new Map(),sceneCooldowns=new Map(),recentZoneScenes=[];
+    let nextZoneScan=0,nextZoneSample=0,lastSkateRide=null;
+    function trackNoveltyActor(name,position,action,target,sample){
+      let previous=noveltyActors.get(name);
+      if(!previous){previous={action:null,target:null,zone:null};noveltyActors.set(name,previous)}
+      if(action!==previous.action||(name==='Blip'&&target!==previous.target&&target)||
+        (name!=='Blip'&&action==='wander'&&target&&target!==previous.target)){
+        novelty.recordAction(name,action);
+      }
+      previous.action=action;previous.target=target;
+      if(sample){
+        const zone=worldZones.nearest(position),id=zone?.id||null;
+        if(id&&id!==previous.zone)novelty.recordVisit(name,id);
+        previous.zone=id;
+      }
+    }
+    function updateZoneNovelty(time,isWalking){
+      const vibe=novelty.update(time);
+      if(vibe){
+        document.querySelector('#currentVibe').textContent=vibe.label.toUpperCase();
+        const thoughts={
+          skater:'The little wheeled plank is back on my mind.',
+          art:'The estate could use another splash of colour.',
+          birds:'Today I am curious about the grey pavement birds.',
+          snacks:'A warm Earth snack sounds like a fine expedition.',
+          signal:'I keep listening for a signal from somewhere beyond the rooftops.'
+        };
+        log(`Current vibe — ${vibe.label}: ${thoughts[vibe.id]}`);
+      }
+      if(time>=nextZoneScan){
+        nextZoneScan=time+30;
+        try{worldZones.discover(world)}
+        catch(error){console.error('World zone discovery failed:',error);showToast('A WORLD ZONE COULD NOT BE REGISTERED')}
+      }
+      const sample=time>=nextZoneSample;
+      if(sample)nextZoneSample=time+1;
+      if(skateRide&&skateRide!==lastSkateRide)novelty.recordAction('Blip',`skate:${skateRide.kind}`);
+      lastSkateRide=skateRide;
+      trackNoveltyActor('Blip',character.position,alienDecisionTarget?.action||'idle',alienDecisionTarget,sample);
+      for(const cat of companions)if(cat.loaded)trackNoveltyActor(cat.name,cat.actor.position,cat.mode,cat.target,sample);
+      if(!sample||isSleeping||isThinking||foodComaPending||weatherMode==='snow'||gravityLeak||activeNeedsGoal||getNeedsGoal()||
+        activeAlienGraffiti||offeringQueue.length||(isWalking&&!skateRide))return;
+      const zone=worldZones.nearest(character.position);
+      if(!zone||time<(sceneCooldowns.get(zone.id)||0)||recentZoneScenes.includes(zone.id))return;
+      const available=cat=>cat?.loaded&&cat.mode==='wander'&&!cat.shopRun&&!cat.escortUfo&&
+        !cat.foodOfferingId&&!cat.boxNapState&&!cat.ledgeVisit&&!cat.isNapping&&
+        Math.hypot(cat.actor.position.x-character.position.x,cat.actor.position.z-character.position.z)<15;
+      const participants=[];let skateScene=false;
+      const binx=getCompanion('Binx');
+      if(zone.id==='skatepark'&&skateRide&&skateArea&&available(binx)){
+        const point=skateArea.crateApproach,target=companionGroundTarget(binx,point.x,point.z,point.y,true);
+        if(target&&!hasSolidCollision(binx.actor.position.x,binx.actor.position.z,
+          target.x-binx.actor.position.x,target.z-binx.actor.position.z,binx.actor.position.y,binx.height,.24)){
+          setCompanionTarget(binx,target,'crate-approach');participants.push(binx.name);skateScene=true;
+        }
+      }else if(!skateRide&&(zone.id!=='chippy'||chippyVan?.open)){
+        for(const [index,cat] of companions.entries()){
+          if(!available(cat))continue;
+          if(zone.id==='chippy'&&cat.name==='Chip')continue;
+          const angle=index*Math.PI+character.rotation.y;
+          const wall=zone.id==='underpass'&&cat.name==='Binx'?targetAnchors.graffitiEast.position:null;
+          const x=wall?wall.x-.8:character.position.x+Math.cos(angle)*2;
+          const z=wall?wall.z+1.05:character.position.z+Math.sin(angle)*2;
+          const target=companionGroundTarget(cat,x,z,wall?wall.y:character.position.y,true);
+          if(!target||hasSolidCollision(cat.actor.position.x,cat.actor.position.z,
+            target.x-cat.actor.position.x,target.z-cat.actor.position.z,cat.actor.position.y,cat.height,.24))continue;
+          const mode=zone.id==='chippy'?'wander':wall?'wall-watch':
+            zone.id==='shop'&&cat.name==='Chip'?'shop-watch':
+              zone.id==='billboard'&&cat.name==='Binx'?'billboard-watch':'zone-gather';
+          setCompanionTarget(cat,target,mode);
+          if(mode==='zone-gather'||mode==='billboard-watch')cat.specialUntil=time+25;
+          participants.push(cat.name);
+        }
+      }
+      if(participants.length){
+        const notes={
+          underpass:'is joining me under the blue-lit concrete.',
+          skatepark:'is joining me at the skatepark.',
+          chippy:'is heading towards the warm chippy hatch.',
+          shop:"is joining me outside Bossman's shop.",
+          trees:'is coming over to share the shade beneath the trees.',
+          billboard:'is joining me by the towering billboard.'
+        };
+        const names=participants.join(' and '),verb=participants.length>1?'are':'is';
+        log(skateScene?'Binx is heading for the crates to watch the skating.':
+          `${names} ${notes[zone.id]?notes[zone.id].replace(/^is\b/,verb):`${verb} joining me near ${zone.label}.`}`);
+        recentZoneScenes.push(zone.id);if(recentZoneScenes.length>4)recentZoneScenes.shift();
+        sceneCooldowns.set(zone.id,time+180);
+      }
     }
     const clock=new THREE.Clock(),headProjection=new THREE.Vector3(),routeTarget=new THREE.Vector3();
     if(!sharedWorld)log('The estate is waking up around us.');
@@ -9094,6 +9283,7 @@
       }
       updateCompanions(dt,time);
       updateEstatePigeons(dt,time,isWalking);
+      updateZoneNovelty(time,isWalking);
       updateEatingTreatPiles(time);
       updateCoins(time);
       updateCassetteTape(time);
