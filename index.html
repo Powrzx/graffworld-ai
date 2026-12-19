@@ -69,7 +69,7 @@
     .visual-setting-head output{color:var(--blue);white-space:nowrap}
     .visual-setting input[type=range]{width:100%;height:15px;margin:7px 0 2px;padding:0;border:0;border-radius:0;background:transparent;accent-color:var(--blue);cursor:pointer}
     .left-panel-stack{position:fixed;z-index:4;top:76px;left:20px;display:flex;flex-direction:column;gap:12px;width:min(330px,calc(100vw - 40px));max-height:calc(100vh - 92px);overflow-y:auto;scrollbar-width:thin}
-    .left-panel-stack .needs,.left-panel-stack .memory{position:relative;top:auto;left:auto;width:100%;flex-shrink:0}
+    .left-panel-stack .needs{position:relative;top:auto;left:auto;width:100%;flex-shrink:0}
     .needs{padding:13px 15px}
     .needs-heading{align-items:flex-start;flex-direction:column;gap:4px}
     .identity-heading{display:flex;align-items:center;gap:5px;max-width:100%}
@@ -79,19 +79,22 @@
     .need-track{height:5px;overflow:hidden;border-radius:4px;background:#ffffff1a}
     .need-fill{width:100%;height:100%;border-radius:4px;background:var(--hud-progress);transform:scaleX(0);transform-origin:left;transition:transform .6s ease,background-color .45s}
     .need-value{color:var(--muted);text-align:right}
-    .pocket-change{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:9px;border-top:1px solid #ffffff18;color:var(--hud-text);font:13px ui-monospace,monospace;letter-spacing:.04em}
-    .pocket-change strong{color:var(--hud-accent);font-size:13px}
+    .pocket-change{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:9px;border-top:1px solid #ffffff18;color:var(--hud-text);font:13px ui-monospace,monospace;letter-spacing:.04em}
+    .pocket-change strong{min-width:0;color:var(--hud-accent);font-size:13px;text-align:right;overflow-wrap:anywhere}
     .beacon-count{display:flex;align-items:center;justify-content:space-between;margin-top:7px;color:#d4d4ca;font:7px ui-monospace,monospace;letter-spacing:.08em}
     .beacon-count strong{color:var(--hud-accent-2);font-size:13px}
-    .memory{padding:13px 15px}
-    .memory-track{height:5px;margin:7px 0 10px;overflow:hidden;border-radius:4px;background:#ffffff1a}
-    .memory-fill{width:100%;height:100%;border-radius:4px;background:var(--hud-progress);transform:scaleX(0);transform-origin:left;transition:transform .6s ease,background-color .45s}
-    .memory-subhead{margin:10px 0 4px;color:var(--hud-text);font:13px ui-monospace,monospace;letter-spacing:.06em}
-    .memory-list{max-height:76px;overflow:auto;margin:0;padding:0;list-style:none;scrollbar-width:thin;scrollbar-color:#ffffff35 transparent}
+    .familiarity-open{width:100%;margin-top:12px;padding:8px 10px;border-radius:16px;text-align:left;font-size:11px}
+    .memory{position:fixed;inset:0;width:min(640px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:0;overflow:auto;border:1px solid #8a7bffb8;border-radius:12px;background:#16132bf2;color:var(--hud-text);box-shadow:0 8px 30px #0009,0 0 18px #8a7bff38;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+    .memory::backdrop{background:#080713a8;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+    .memory-card{padding:20px}
+    .memory .panel-title{color:#d8d1ff}
+    .memory .controls-guide-head button{color:var(--hud-text)}
+    .memory-track{height:8px;margin:10px 0 18px;overflow:hidden;border-radius:4px;background:#ffffff1a}
+    .memory-fill{width:100%;height:100%;border-radius:4px;background:#9b87ff;transform:scaleX(0);transform-origin:left;transition:transform .6s ease}
+    .memory-subhead{margin:16px 0 6px;color:var(--hud-text);font:13px ui-monospace,monospace;letter-spacing:.06em}
+    .memory-list{margin:0;padding:0;list-style:none}
     .memory-list li{padding:7px 0;border-top:1px solid #ffffff13;color:var(--hud-text);font-size:13px;line-height:1.45}
     .memory-empty{color:var(--muted)!important}
-    .memory-list.comfy-list{max-height:54px}
-    .memory-list.fragment-list{max-height:64px}
     input{width:100%;border:1px solid var(--hud-border);border-radius:4px;background:var(--hud-bg);color:var(--hud-text);padding:10px;font:14px "Segoe UI",sans-serif;outline:none}
     input::placeholder{color:#7f8581}
     .sync-clock{font-size:7px;padding:7px}
@@ -310,7 +313,7 @@
     body.mobile-ui-hidden .controls-guide,body.mobile-ui-hidden .welcome-controls{display:none!important}
     @media(max-width:900px){.welcome-controls{bottom:calc(150px + env(safe-area-inset-bottom));font-size:clamp(7px,1.9vw,11px)}}
     @media(max-width:768px){.welcome-controls{bottom:calc(190px + env(safe-area-inset-bottom))}}
-    @media(max-width:680px){.topbar{top:12px;left:12px}.top-controls{top:12px;right:12px;gap:4px}.settings{top:140px;right:12px}.needs{top:66px;left:10px;width:min(190px,calc(50vw - 18px));padding:8px}.memory{top:208px;left:10px;width:min(190px,calc(50vw - 18px));padding:8px}.need-row{grid-template-columns:42px 1fr 22px;gap:5px;margin:6px 0}.diary{left:9px;bottom:9px;width:calc(50vw - 14px);padding:9px}.diary-list{max-height:70px}.memory-list{max-height:58px}.hint{bottom:111px;font-size:6px}.panel-title{font-size:8px}.billboard-tools{right:10px;bottom:164px;gap:4px;padding:6px}}
+    @media(max-width:680px){.topbar{top:12px;left:12px}.top-controls{top:12px;right:12px;gap:4px}.settings{top:140px;right:12px}.needs{top:66px;left:10px;width:min(190px,calc(50vw - 18px));padding:8px}.need-row{grid-template-columns:66px 1fr 34px;gap:5px;margin:6px 0}.diary{left:9px;bottom:9px;width:calc(50vw - 14px);padding:9px}.diary-list{max-height:70px}.hint{bottom:111px;font-size:6px}.panel-title{font-size:8px}.billboard-tools{right:10px;bottom:164px;gap:4px;padding:6px}}
     @media(max-width:430px){.brand{font-size:8px}.subtitle{font-size:7px}.top-controls button,.top-controls select{padding:7px 6px;font-size:7px}.modes{gap:2px;padding:6px}.modes button{padding:6px 5px;font-size:6px}.panel-title{font-size:7px}.tiny,.count{font-size:6px}.diary-list{max-height:58px}.hint{display:none}.billboard-tools{bottom:145px;right:8px;max-width:56vw;gap:3px;padding:5px}.billboard-tools button{padding:6px 5px;font-size:6px}.billboard-status{min-width:40px;font-size:6px}}
     @media(max-width:680px){.top-controls{top:48px;left:12px;right:12px;justify-content:flex-end}.settings{top:179px}.left-panel-stack{top:90px;left:10px;width:min(330px,calc(100vw - 20px))}}
     @media(max-width:430px){.top-controls{top:44px;flex-wrap:wrap;row-gap:3px}.modes{gap:1px;padding:5px}.modes button{padding:6px 7px;font-size:13px}.settings{top:204px}.left-panel-stack{top:117px;left:8px;width:calc(100vw - 16px)}.left-panel-stack .research-panel{display:none}.left-panel-stack.collapsed .panel-body{display:none}}
@@ -321,21 +324,22 @@
       .top-controls::-webkit-scrollbar{display:none}
       .top-controls button,.top-controls select{flex:0 0 auto;padding:8px 10px;font-size:11px}
       .topbar{top:54px}
-      .modes,.settings-trigger,.settings,.left-panel-stack,.diary,.bottom-right-stack,.top-right-stack,.research-panel{display:none!important}
+      .modes,.settings-trigger,.settings,.diary,.bottom-right-stack,.top-right-stack,.research-panel{display:none!important}
+      .left-panel-stack,.left-panel-stack.collapsed{top:100px;left:8px;width:min(240px,calc(100vw - 16px));max-height:max(80px,calc(100dvh - 285px))}
+      body.mobile-drawer-diary .left-panel-stack,body.mobile-drawer-shop .left-panel-stack,
+      body.mobile-drawer-mode .left-panel-stack,body.mobile-drawer-audio .left-panel-stack{max-height:max(60px,calc(62dvh - 180px))}
+      .memory-card{padding:16px}
+      .memory .panel-title{font-size:13px}
       .mobile-dock{display:flex}
       .mobile-controls{bottom:calc(70px + env(safe-area-inset-bottom))}
       .antenna-interaction{top:96px;bottom:auto}
-      body.mobile-drawer-stats .left-panel-stack,body.mobile-drawer-diary .diary,
+      body.mobile-drawer-diary .diary,
       body.mobile-drawer-shop .bottom-right-stack,body.mobile-drawer-mode .modes,
       body.mobile-drawer-audio .top-right-stack{
         display:flex!important;position:fixed!important;z-index:14!important;left:8px!important;right:8px!important;
         bottom:70px!important;top:auto!important;width:auto!important;max-height:38vh!important;overflow-y:auto!important;
         padding:10px!important
       }
-      body.mobile-drawer-stats .left-panel-stack{flex-direction:column;gap:10px}
-      body.mobile-drawer-stats .left-panel-stack .needs,body.mobile-drawer-stats .left-panel-stack .memory,
-      body.mobile-drawer-stats .left-panel-stack .research-panel{position:relative!important;top:auto!important;right:auto!important;width:100%!important}
-      body.mobile-drawer-stats .left-panel-stack .panel-body{display:block}
       body.mobile-drawer-diary .diary{display:block!important}
       body.mobile-drawer-diary .diary-list{display:block!important;max-height:34vh}
       body.mobile-drawer-shop .bottom-right-stack{flex-direction:column;align-items:flex-end;gap:10px}
@@ -506,11 +510,11 @@
   <div class="left-panel-stack" id="leftPanelStack">
   <section class="needs panel" aria-label="Alien needs">
     <div class="panel-head needs-heading">
-      <div class="identity-heading"><span class="panel-title identity-name" id="alienNeedsTitle">??? (Unnamed Visitor)</span><button class="identity-edit" id="identityEdit" type="button" aria-label="Name him Blip" title="Name him Blip">✎</button></div>
+      <div class="identity-heading"><span class="panel-title identity-name" id="alienNeedsTitle">BLIP'S NEEDS</span><button class="identity-edit" id="identityEdit" type="button" aria-label="Name him Blip" title="Name him Blip">✎</button></div>
       <span class="tiny" id="needMood">SETTLING IN</span>
-      <button class="collapse-button" id="leftPanelCollapse" type="button" aria-label="Collapse left panels" title="Collapse left panels">–</button>
+      <button class="collapse-button" id="leftPanelCollapse" type="button" aria-label="Collapse needs" aria-controls="needsBody" aria-expanded="true" title="Collapse needs">–</button>
     </div>
-    <div class="panel-body">
+    <div class="panel-body" id="needsBody">
     <div class="need-row"><span>ENERGY</span><div class="need-track" role="meter" aria-label="Energy"><div class="need-fill" data-need-fill="energy"></div></div><span class="need-value" data-need-value="energy">75%</span></div>
     <div class="need-row"><span>FULLNESS</span><div class="need-track" role="meter" aria-label="Fullness"><div class="need-fill" data-need-fill="fullness"></div></div><span class="need-value" data-need-value="fullness">75%</span></div>
     <div class="need-row"><span>WONDER</span><div class="need-track" role="meter" aria-label="Wonder"><div class="need-fill" data-need-fill="wonder"></div></div><span class="need-value" data-need-value="wonder">55%</span></div>
@@ -519,11 +523,14 @@
     <div class="pocket-change"><span>CURRENT VIBE</span><strong id="currentVibe">SKATER FIXATION</strong></div>
     <div class="pocket-change"><span>POCKET CHANGE</span><strong id="pocketChange">0p</strong></div>
     <div class="beacon-count"><span>BEACONS FOUND</span><strong id="beaconCount">0/5</strong></div>
+    <button class="familiarity-open" id="familiarityOpen" type="button" aria-haspopup="dialog" aria-controls="earthFamiliarityModal" aria-expanded="false">EARTH FAMILIARITY · <span id="familiarityBadge">0%</span> ↗</button>
     </div>
   </section>
-  <section class="memory panel" aria-label="Earth familiarity and discoveries">
-    <div class="panel-head"><span class="panel-title">EARTH FAMILIARITY</span><span class="tiny" id="familiarityLevel">CURIOUS · 0%</span></div>
-    <div class="panel-body">
+  </div>
+  <dialog class="memory" id="earthFamiliarityModal" aria-labelledby="familiarityTitle">
+    <div class="memory-card">
+    <div class="controls-guide-head"><h2 class="panel-title" id="familiarityTitle">EARTH FAMILIARITY</h2><button id="familiarityClose" type="button" aria-label="Close Earth familiarity">×</button></div>
+    <div class="tiny" id="familiarityLevel">CURIOUS · 0%</div>
     <div class="memory-track" role="meter" aria-label="Earth familiarity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="memory-fill" id="familiarityFill"></div></div>
     <div class="memory-subhead">LEARNED &amp; LIKINGS</div>
     <ul class="memory-list" id="memoryList"></ul>
@@ -540,9 +547,7 @@
     <div class="memory-subhead">RECOVERED MEMORIES</div>
     <ul class="memory-list fragment-list" id="fragmentList"></ul>
     </div>
-  </section>
-  </div>
-  </div>
+  </dialog>
   <div class="bottom-right-stack" id="bottomRightStack">
     <section class="cat-controls panel" aria-label="Cat interaction controls">
       <button id="laserToyButton" type="button">LASER TOY</button>
@@ -582,7 +587,7 @@
     </div>
   </div>
   <nav class="mobile-dock" id="mobileDock" aria-label="Mobile HUD drawer tabs">
-    <button type="button" data-mobile-drawer="stats">STATS</button>
+    <button type="button" id="mobileStatsToggle" aria-controls="needsBody" aria-expanded="true">STATS</button>
     <button type="button" data-mobile-drawer="diary">DIARY</button>
     <button type="button" data-mobile-drawer="shop">TOYS &amp; SHOP</button>
     <button type="button" data-mobile-drawer="mode">WALK / ORBIT</button>
@@ -666,7 +671,7 @@
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti } from './src/blip-graffiti-studio.js';
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor } from './src/characters-ai.js';
-    import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle } from './src/ui-hud.js';
+    import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupSheffieldWeather } from './src/world-environment.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,parseGuestbook } from './src/poi-interactions.js';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
@@ -3886,6 +3891,7 @@
     }
     renderNeeds();
     const familiarityFill=document.querySelector('#familiarityFill'),familiarityLevel=document.querySelector('#familiarityLevel'),memoryList=document.querySelector('#memoryList');
+    const familiarityBadge=document.querySelector('#familiarityBadge');
     const comfySpotList=document.querySelector('#comfySpotList'),fragmentList=document.querySelector('#fragmentList');
     let alienMemory={familiarity:0,learned:[],fragments:[],milestones:[]};
     try{
@@ -3935,7 +3941,7 @@
     }
     function renderAlienIdentity(){
       const name=alienIdentity.displayName;
-      alienNeedsTitle.textContent=alienIdentity.trueNameDiscovered?`${name.toUpperCase()}'S NEEDS`:name;
+      alienNeedsTitle.textContent=alienIdentity.trueNameDiscovered?`${name.toUpperCase()}'S NEEDS`:"BLIP'S NEEDS";
       diaryTitle.textContent=alienIdentity.trueNameDiscovered?`${name.toUpperCase()}'S DIARY`:'DIARY LOG';
       identityEditButton.title=alienIdentity.trueNameDiscovered?`Edit ${name}'s display name`:'Name him Blip';
       identityEditButton.setAttribute('aria-label',alienIdentity.trueNameDiscovered?`Edit ${name}'s display name`:'Name him Blip');
@@ -3988,6 +3994,7 @@
     }
     function renderAlienMemory(){
       const value=Math.round(alienMemory.familiarity);
+      familiarityBadge.textContent=`${value}%`;
       familiarityFill.style.transform=`scaleX(${value/100})`;
       familiarityFill.parentElement.setAttribute('aria-valuenow',String(value));
       familiarityLevel.textContent=`${value<30?'CURIOUS · NEW HERE':value<70?'LEARNING EARTH':'FAMILIAR · STILL CURIOUS'} · ${value}%`;
@@ -5579,8 +5586,12 @@
     document.querySelector('#leftPanelCollapse').addEventListener('click',event=>{
       const stack=document.querySelector('#leftPanelStack'),collapsed=stack.classList.toggle('collapsed');
       event.currentTarget.textContent=collapsed?'+' :'–';
-      event.currentTarget.setAttribute('aria-label',collapsed?'Expand left panels':'Collapse left panels');
+      event.currentTarget.setAttribute('aria-label',collapsed?'Expand needs':'Collapse needs');
+      event.currentTarget.setAttribute('aria-expanded',String(!collapsed));
+      event.currentTarget.title=collapsed?'Expand needs':'Collapse needs';
+      document.querySelector('#mobileStatsToggle').setAttribute('aria-expanded',String(!collapsed));
     });
+    document.querySelector('#mobileStatsToggle').addEventListener('click',()=>document.querySelector('#leftPanelCollapse').click());
     document.querySelector('#diaryCollapse').addEventListener('click',event=>{
       const diary=document.querySelector('#diaryPanel'),collapsed=diary.classList.toggle('collapsed');
       event.currentTarget.textContent=collapsed?'+' :'–';
@@ -7478,11 +7489,6 @@
         cameraHint.textContent=sprayMode?'SPRAY ON · CLICK AND DRAG ON TUNNEL WALLS OR BILLBOARD · TOGGLE OFF TO ORBIT':'WASD / ARROWS WALK · SHIFT SPRINT · SPACE JUMP · DRAG TO LOOK';
         renderer.domElement.focus({preventScroll:true});
         syncMobileControls();
-        if(matchMedia('(max-width: 430px)').matches){
-          document.querySelector('#leftPanelStack')?.classList.add('collapsed');
-          const collapse=document.querySelector('#leftPanelCollapse');
-          if(collapse){collapse.textContent='+';collapse.setAttribute('aria-label','Expand left panels')}
-        }
       }else{
         syncMobileControls();
         document.body.classList.remove('walk-mode');renderer.domElement.classList.remove('dragging');
@@ -7576,6 +7582,11 @@
     document.querySelectorAll('dialog,[role="dialog"],#scrapbook').forEach(element=>{
       mobileVisibilityObserver.observe(element,{attributes:true,attributeFilter:['class','open']});
     });
+    createFamiliarityModal({onOpen:()=>{
+      exitWalkPointerLock();walkKeys.clear();orbitFlyKeys.clear();followLookKeys.clear();
+      walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);walkJumpRequested=false;
+      mobileControls.reset();
+    }});
     function setMobileDrawer(drawer){
       const classes=['mobile-drawer-stats','mobile-drawer-diary','mobile-drawer-shop','mobile-drawer-mode','mobile-drawer-audio'];
       document.body.classList.remove(...classes);
@@ -7608,7 +7619,6 @@
     });
     function initializeMobileHud(){
       if(!matchMedia('(max-width: 768px)').matches)return;
-      document.querySelector('#leftPanelStack')?.classList.add('collapsed');
       document.querySelector('#diaryPanel')?.classList.add('collapsed');
       document.querySelector('#bottomRightStack')?.classList.add('collapsed');
       setMobileDrawer(null);
@@ -7626,6 +7636,7 @@
     });
     document.addEventListener('keydown',event=>{
       if(document.querySelector('#blipDialog').open)return;
+      if(document.querySelector('#earthFamiliarityModal').open)return;
       if(event.target instanceof HTMLElement&&event.target.closest('#controlsHelpButton,#controlsHelpPanel,#welcomeControlsClose'))return;
       if((cameraMode==='orbit'||cameraMode==='follow')&&document.pointerLockElement===renderer.domElement&&
         (event.code==='Tab'||event.code==='Escape')){

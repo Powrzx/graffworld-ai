@@ -18,11 +18,12 @@ function section(start,end){
 function createCameraInput(){
   const listeners={};
   class HTMLElement {matches(){return false}closest(){return this.inControls?this:null}}
+  const dialogs={'#blipDialog':{open:false},'#earthFamiliarityModal':{open:false}};
   const document={
     pointerLockElement:null,
     body:{classList:{contains:()=>false}},
     addEventListener:(type,handler)=>{listeners[type]=handler},
-    querySelector:selector=>selector==='#blipDialog'?{open:false}:null
+    querySelector:selector=>dialogs[selector]||null
   };
   const canvas={
     addEventListener:(type,handler)=>{listeners[`canvas:${type}`]=handler},
@@ -64,7 +65,7 @@ function createCameraInput(){
     stopImmediatePropagation(){this.stopped=true},
     ...values
   });
-  return {listeners,document,canvas,camera,controls,context,event,looks,requests:()=>requests,cycles:()=>cycles};
+  return {listeners,document,dialogs,canvas,camera,controls,context,event,looks,requests:()=>requests,cycles:()=>cycles};
 }
 
 test('orbit canvas requests lock only for an unsprayed left mouse click',()=>{
@@ -102,6 +103,8 @@ test('F cycles follow targets without repeating or intercepting modified shortcu
   assert.equal(input.cycles(),1);assert.equal(key.defaultPrevented,true);
   input.listeners.keydown(input.event({code:'KeyF',repeat:true}));
   input.listeners.keydown(input.event({code:'KeyF',ctrlKey:true}));
+  input.dialogs['#earthFamiliarityModal'].open=true;
+  input.listeners.keydown(input.event({code:'KeyF'}));
   assert.equal(input.cycles(),1);
 });
 

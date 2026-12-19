@@ -66,6 +66,23 @@ test('follow thumbstick requests Walk once until released if placement fails',()
   assert.deepEqual(modes,['walk','walk']);
 });
 
+test('opening familiarity releases pointer lock and stops held camera controls',()=>{
+  const start=source.indexOf('    createFamiliarityModal({onOpen:()=>{');
+  const end=source.indexOf('    function setMobileDrawer(',start);
+  assert.ok(start>=0&&end>start);
+  let releases=0,resets=0;
+  const context={createFamiliarityModal:options=>options.onOpen(),exitWalkPointerLock:()=>releases++,
+    walkKeys:new Set(['KeyW']),orbitFlyKeys:new Set(['KeyA']),followLookKeys:new Set(['ArrowUp']),
+    walkVelocity:new THREE.Vector3(1,2,3),orbitFlyVelocity:new THREE.Vector3(2,3,4),
+    mobileControls:{reset:()=>resets++}};
+  runInNewContext(`let walkJumpRequested=true;${source.slice(start,end)}
+    globalThis.jumpPending=()=>walkJumpRequested;`,context);
+  assert.equal(releases,1);assert.equal(resets,1);
+  assert.equal(context.walkKeys.size+context.orbitFlyKeys.size+context.followLookKeys.size,0);
+  assert.equal(context.walkVelocity.lengthSq()+context.orbitFlyVelocity.lengthSq(),0);
+  assert.equal(context.jumpPending(),false);
+});
+
 test('joystick and look track separate touches and release independently',()=>{
   const s=setup();s.controls.setEnabled(true);
   s.joystick.dispatch('touchstart',[touch(1,55,55)]);

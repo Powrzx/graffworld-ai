@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
-const {createControlsGuide,createLocationSubtitle}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const {createControlsGuide,createLocationSubtitle,createFamiliarityModal}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
 function locationSetup(){
   const zones=[
@@ -80,6 +82,68 @@ class Target{
   contains(target){return this===target||this.children.includes(target)}
   focus(){this.focused=true}
 }
+
+test('familiarity dialog opens with focus and closes by button, backdrop, or Escape',()=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+  const trigger=new Target(),close=new Target(),dialog=new Target(),card=new Target();
+  dialog.open=false;
+  dialog.showModal=()=>{dialog.open=true};
+  dialog.close=()=>{dialog.open=false;dialog.dispatch('close')};
+  const nodes={'#familiarityOpen':trigger,'#familiarityClose':close,'#earthFamiliarityModal':dialog};
+  Object.defineProperty(globalThis,'document',{value:{querySelector:selector=>nodes[selector]},configurable:true});
+  let opened=0;
+  try{
+    createFamiliarityModal({onOpen:()=>opened++});
+    trigger.dispatch('click');
+    assert.equal(opened,1);assert.equal(dialog.open,true);
+    assert.equal(trigger.attributes['aria-expanded'],'true');assert.equal(close.focused,true);
+    dialog.dispatch('click',{target:card});assert.equal(dialog.open,true);
+    close.dispatch('click');assert.equal(dialog.open,false);
+    assert.equal(trigger.attributes['aria-expanded'],'false');assert.equal(trigger.focused,true);
+    trigger.dispatch('click');dialog.dispatch('click',{target:dialog});assert.equal(dialog.open,false);
+    trigger.dispatch('click');
+    let stopped=false,prevented=false;
+    dialog.dispatch('keydown',{key:'Escape',stopPropagation(){stopped=true},preventDefault(){prevented=true}});
+    assert.equal(stopped,true);assert.equal(prevented,false);
+    dialog.close();
+    assert.equal(dialog.open,false);assert.equal(trigger.attributes['aria-expanded'],'false');
+  }finally{
+    if(previous)Object.defineProperty(globalThis,'document',previous);else delete globalThis.document;
+  }
+});
+
+test('needs retain their own card while familiarity content lives in the dialog',()=>{
+  const needsStart=html.indexOf('<div class="left-panel-stack"');
+  const modalStart=html.indexOf('<dialog class="memory"',needsStart);
+  const modalEnd=html.indexOf('</dialog>',modalStart);
+  assert.ok(needsStart>=0&&modalStart>needsStart&&modalEnd>modalStart);
+  const needs=html.slice(needsStart,modalStart),modal=html.slice(modalStart,modalEnd);
+  for(const id of ['needMood','currentVibe','pocketChange','beaconCount','familiarityOpen','leftPanelCollapse']){
+    assert.ok(needs.includes(`id="${id}"`),id);
+  }
+  for(const id of ['familiarityFill','familiarityLevel','memoryList','personalitySummary','comfySpotList','fragmentList']){
+    assert.ok(modal.includes(`id="${id}"`),id);
+  }
+  assert.ok(!needs.includes('id="memoryList"'));
+});
+
+test('familiarity progress and learned items update even while the dialog is closed',()=>{
+  const start=html.indexOf('    function renderAlienMemory(){');
+  const end=html.indexOf('    function hasDiscovery(',start);
+  assert.ok(start>=0&&end>start);
+  const attributes={},items=[],fill={style:{},parentElement:{setAttribute:(key,value)=>{attributes[key]=value}}},
+    level={},badge={},list={replaceChildren(){items.length=0},append:item=>items.push(item)};
+  const context={familiarityFill:fill,familiarityLevel:level,familiarityBadge:badge,memoryList:list,
+    alienMemory:{familiarity:42,learned:[{label:'Binx',opinion:'Curious'}]},
+    document:{createElement:()=>({})},renderComfySpots(){},renderRecoveredMemories(){}};
+  runInNewContext(`${html.slice(start,end)} globalThis.render=renderAlienMemory;`,context);
+  context.render();
+  assert.equal(badge.textContent,'42%');assert.equal(attributes['aria-valuenow'],'42');
+  assert.equal(fill.style.transform,'scaleX(0.42)');
+  assert.equal(level.textContent,'LEARNING EARTH · 42%');assert.equal(items[0].textContent,'Binx — Curious');
+  context.alienMemory.familiarity=100;context.render();
+  assert.equal(badge.textContent,'100%');assert.equal(attributes['aria-valuenow'],'100');
+});
 
 function setup({storage=new Map(),touch=false,storageFails=false}={}){
   const previous=Object.fromEntries(['window','document','navigator','setTimeout','clearTimeout']

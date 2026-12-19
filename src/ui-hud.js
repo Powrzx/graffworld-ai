@@ -36,6 +36,19 @@ export function createLocationSubtitle({element,worldZones,tunnelBounds,moundBou
   return{update,setPhase};
 }
 
+export function createFamiliarityModal({onOpen}){
+  const trigger=document.querySelector('#familiarityOpen'),dialog=document.querySelector('#earthFamiliarityModal');
+  const closeButton=document.querySelector('#familiarityClose');
+  trigger.addEventListener('click',()=>{
+    if(dialog.open)return;
+    onOpen();dialog.showModal();trigger.setAttribute('aria-expanded','true');closeButton.focus();
+  });
+  closeButton.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
+  dialog.addEventListener('keydown',event=>event.stopPropagation());
+  dialog.addEventListener('close',()=>{trigger.setAttribute('aria-expanded','false');trigger.focus()});
+}
+
 export function createControlsGuide({canvas}){
   const button=document.querySelector('#controlsHelpButton'),panel=document.querySelector('#controlsHelpPanel');
   const banner=document.querySelector('#welcomeControls'),message=document.querySelector('#welcomeControlsText');

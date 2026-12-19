@@ -126,6 +126,10 @@ hold Spray / Use while aiming at a nearby paintable surface; with the can off,
 the button uses a nearby counter or boombox. The controls hide in photo mode,
 dialogs and mobile drawers.
 
+Blip's needs stay in the top-left HUD; use the collapse control to tuck them
+away. Open **Earth Familiarity** on the card to see discoveries, personality,
+comfy spots and recovered memories.
+
 Each page load starts at a randomly selected safe estate viewpoint facing
 clear space. Switching to Walk Around drops you onto clear ground beneath the
 current camera while keeping your horizontal facing. If there is no safe ground
