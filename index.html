@@ -225,6 +225,8 @@
     .cosmic-viewfinder::before{inset:12%;border:1px solid #9deee966;border-radius:50%}
     .cosmic-viewfinder::after{inset:50% 8%;border-top:1px solid #9deee955}
     .cosmic-telescope-status{min-height:28px;margin:0 16px 16px;text-align:center;color:#b9c9e6;font:10px ui-monospace,monospace;letter-spacing:.08em}
+    .orbital-telemetry{margin:8px 16px;color:#a8d7d4;font:10px/1.5 ui-monospace,monospace}
+    .cosmic-telescope-dialog .orbital-telemetry{text-align:center}
     .settings-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin-top:8px}
     .settings-actions button{padding:6px 8px;background:#b9d8d1;color:#17201f;border:0}
     .settings-actions .clear-key{background:transparent;color:#c5c6bf}
@@ -831,6 +833,7 @@
       <canvas width="512" height="512" aria-label="Twinkling stars and orbital satellites"></canvas>
     </div>
     <p class="cosmic-telescope-status" data-telescope-status>SCANNING STARS &amp; ORBITAL SATELLITES</p>
+    <p class="orbital-telemetry" data-telescope-telemetry>ISS TELEMETRY · AWAITING SIGNAL</p>
   </dialog>
   <div class="bottom-right-stack" id="bottomRightStack">
     <section class="cat-controls panel" aria-label="Cat interaction controls">
@@ -913,6 +916,7 @@
   <section class="radio-archive panel" id="radioArchive" role="dialog" aria-modal="true" aria-labelledby="radioArchiveTitle" aria-hidden="true">
     <div class="panel-head"><span class="signal-tuner-title" id="radioArchiveTitle">Homeworld Radio · Recovered Transmissions</span><button id="radioArchiveClose" type="button" aria-label="Close radio archive">CLOSE</button></div>
     <p class="radio-archive-intro">Each antenna boost strips away another layer of static from Blip's home signal.</p>
+    <p class="orbital-telemetry" id="orbitalTelemetryReadout">ISS TELEMETRY · AWAITING SIGNAL</p>
     <ol class="radio-transmission-list" id="radioTransmissionList"></ol>
   </section>
   <div class="bubble" id="thought" role="status"></div>
@@ -974,7 +978,7 @@
       boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,blipKnownZoneName,
       blipMusicMemoryKey,recordBlipEpisode,recordBlipWeatherExperience,recordBlipSprayUse,summarizeBlipLearning,
       chooseGraffitiConcept,recordBlipArtCompletion,recordBlipCoOpGarageMural,resetBlipMind,recordBlipHobbySession,
-      queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,
+      queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,createOrbitalTelemetryMonitor,
       updateBlipAttentionSpotlight,triggerDaydream,recordBlipVisitorRitual,blipVisitorGreeting,
       createCatBrains,updateCatBrain,scoreCatUtilities,chooseCatUtilityAction,recordCatBrainSpot,
       catBrainRecentlyVisited,catHasForwardSightline,
@@ -1000,7 +1004,7 @@
 
     const {createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
       createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
-      createCosmicTelescopeViewfinder,updateWeatherSelect}=uiHud;
+      createCosmicTelescopeViewfinder,formatOrbitalTelemetry,updateWeatherSelect}=uiHud;
     function createInlineOrbitLoader({root=document,initialProgress=0}={}){
       const overlay=root.querySelector('#orbit-loader'),bar=root.querySelector('#orbit-loader-progress');
       const percentage=root.querySelector('#orbit-loader-percent'),status=root.querySelector('#orbit-loader-status');
@@ -1047,7 +1051,8 @@
     addEventListener('resize',updateHudOffset);
     updateHudOffset();
 
-    let worldSync=null,syncReady=false,liveSyncConnected=false,latestSyncPose=null,applySyncValue=()=>{},applySyncWall=()=>{};
+    let worldSync=null,syncReady=false,liveSyncConnected=false,latestSyncPose=null,applySyncValue=()=>{},applySyncWall=()=>{},
+      invalidateOrbitalTelemetry=()=>{};
     const pendingVisitorRituals=[];
     let applySyncShopAction=()=>({ok:false,message:'Shop is not ready'});
     let sharedWorld=null,worldLinkError=null;
@@ -1328,7 +1333,7 @@
           new Promise((_,reject)=>setTimeout(()=>reject(new Error('Supabase SDK timed out')),10000))
         ]);
         worldSync=createWorldSync({createClient:sdk.createClient,onHostReady:performOfflineTimeCatchup,
-          onStatus:state=>{liveSyncConnected=state.connected;updateFileSaveStatus();
+          onStatus:state=>{liveSyncConnected=state.connected;if(!state.host)invalidateOrbitalTelemetry();updateFileSaveStatus();
             status.textContent=!state.connected?'LIVE SYNC · OFFLINE':state.host?'LIVE SYNC · HOST':
               state.guest?`LIVE SYNC · ${state.count} ONLINE`:'LIVE SYNC · CONNECTING'},
           onValue:(name,value)=>applySyncValue(name,value),
@@ -7070,7 +7075,8 @@
         }
         return;
       }
-      const notes=kind==='deep'?[[392,.0,.55],[587,.18,.72],[784,.42,.9],[1175,.72,1.1]]:
+      const notes=kind==='orbit'?[[440,0,.4],[660,.05,.5]]:
+        kind==='deep'?[[392,.0,.55],[587,.18,.72],[784,.42,.9],[1175,.72,1.1]]:
         kind==='alarm'?[[880,0,.13],[660,.16,.13]]:
           kind==='ring'?[[690,0,.2],[810,.25,.2]]:
             kind==='chime'?[[880,0,.22],[1175,.16,.38],[1568,.36,.52]]:
@@ -7078,10 +7084,10 @@
                 [[640,0,.14],[960,.16,.35]];
       for(const [frequency,offset,duration] of notes){
         const oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
-        oscillator.type=kind==='alarm'?'square':kind==='deep'?'sine':'triangle';
+        oscillator.type=kind==='alarm'?'square':kind==='deep'||kind==='orbit'?'sine':'triangle';
         oscillator.frequency.setValueAtTime(frequency,now+offset);
         gain.gain.setValueAtTime(.0001,now+offset);
-        gain.gain.exponentialRampToValueAtTime(kind==='alarm'?.055:.035,now+offset+.025);
+        gain.gain.exponentialRampToValueAtTime(kind==='alarm'?.055:kind==='orbit'?.012:.035,now+offset+.025);
         gain.gain.exponentialRampToValueAtTime(.0001,now+offset+duration);
         oscillator.connect(gain).connect(audioNodes.masterAmbientGain);
         oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
@@ -7441,6 +7447,8 @@
     function renderRadioArchive(){
       const list=document.querySelector('#radioTransmissionList');
       if(!list)return;
+      const orbitalReadout=document.querySelector('#orbitalTelemetryReadout');
+      if(orbitalReadout)orbitalReadout.textContent=formatOrbitalTelemetry(blipBrain.orbitalTelemetry);
       list.replaceChildren();
       const unlocked=new Set(unlockedRadioTransmissions);
       for(const transmission of homeworldTransmissions){
@@ -7689,6 +7697,7 @@
     renderRadioArchive();
     document.querySelector('#boostAntennaButton')?.addEventListener('click',boostAntenna);
     document.querySelector('#radioArchiveButton')?.addEventListener('click',()=>{
+      renderRadioArchive();
       const archive=document.querySelector('#radioArchive');
       archive?.classList.add('open');archive?.setAttribute('aria-hidden','false');
     });
@@ -10678,7 +10687,7 @@
       const ufoStreak=hostAuthority&&!recentSighting&&rollCosmicTelescopeUfoSighting({
         night:duskOrNight,random:Math.random
       });
-      cosmicTelescopeViewfinder.open({ufoStreak});
+      cosmicTelescopeViewfinder.open({ufoStreak,orbitalTelemetry:blipBrain.orbitalTelemetry});
       if(!hostAuthority)return false;
       if(!ufoStreak){
         showToast(!duskOrNight?'VIEWFINDER · DAYLIGHT SCAN':
@@ -13107,7 +13116,11 @@
             setWorldValue(name,value);
           }
           else if(name==='underpassBlipBrain'){
+            const previousObservation=blipBrain.orbitalTelemetry?.observedAt||0;
             blipBrain=createBlipBrain(JSON.parse(value));brainReadFailed=false;renderBlipIntent();
+            renderRadioArchive();cosmicTelescopeViewfinder.setTelemetry(blipBrain.orbitalTelemetry);
+            if(blipBrain.orbitalTelemetry?.observedAt>previousObservation&&
+              Date.now()-blipBrain.orbitalTelemetry.receivedAt<30000)playOrbitalRadioPing();
           }
           else if(name==='underpassShopState'){
             const incoming=JSON.parse(value);
@@ -13217,6 +13230,29 @@
       if(worldSync.isHost())saveEstateInteractions();
       if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
     }else performOfflineTimeCatchup();
+    function playOrbitalRadioPing(){
+      if(environmentLoaded&&camera.position.distanceTo(ufoCrashCenter)<=20)playEstateTone('orbit');
+    }
+    const orbitalMonitor=createOrbitalTelemetryMonitor({
+      getBrain:()=>blipBrain,hasAuthority:()=>ownsBlipBrain()&&(!worldSync||syncReady),
+      onUpdate:snapshot=>{
+        changeNeed('wonder',10);renderNeeds();saveNeeds();
+        recordBrainHobbySession('radioAstronomy');
+        const thought=`A human habitat is orbiting at ${Math.round(snapshot.altitude)} km, racing at ${Math.round(snapshot.velocity).toLocaleString('en-US')} km/h. The sky has neighbours!`;
+        thoughtBubble.textContent=thought;thoughtBubble.style.display='block';
+        log(`ISS tracking — ${thought}`);saveBlipBrain();renderRadioArchive();
+        cosmicTelescopeViewfinder.setTelemetry(snapshot);playOrbitalRadioPing();void postFileSave();
+      },
+      onError:error=>console.warn('ISS telemetry unavailable; keeping the last reading:',error)
+    });
+    invalidateOrbitalTelemetry=orbitalMonitor.invalidate;
+    orbitalMonitor.update();
+    setInterval(()=>{
+      orbitalMonitor.update();
+      const readout=document.querySelector('#orbitalTelemetryReadout');
+      if(readout)readout.textContent=formatOrbitalTelemetry(blipBrain.orbitalTelemetry);
+      if(cosmicTelescopeViewfinder.dialog.open)cosmicTelescopeViewfinder.setTelemetry(blipBrain.orbitalTelemetry);
+    },30000);
     setInterval(()=>{if(!worldSync||worldSync.isHost())persistOfflineCatchup()},60000);
     addEventListener('beforeunload',()=>{if(!worldSync||worldSync.isHost())persistOfflineCatchup()});
     async function resetBlipProgress(){
@@ -13246,6 +13282,7 @@
       if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
       if(freeWillDebounceTimer){clearTimeout(freeWillDebounceTimer);freeWillDebounceTimer=null}
 
+      invalidateOrbitalTelemetry();
       brainReadFailed=false;blipBrain=resetBlipMind(Math.random,worldZones,[],catBrains);brainSupplyTier='matte';
       catSoundEvents.length=0;
       for(const companion of companions){

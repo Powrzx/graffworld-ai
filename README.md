@@ -26,6 +26,12 @@ cosmic sprouts grow over real time, with watering and rainy weather speeding
 their growth. At night, blooming flowers can draw Blip over to sketch and Binx
 over to sniff.
 
+The host checks public ISS telemetry roughly every 15 minutes. The radio archive
+and rooftop telescope show the latest reading; when offline, they keep the last
+reading and mark it as such. This automatic request contacts wheretheiss.at
+directly without game state or credentials; the service receives the host's IP
+address as with any web request.
+
 ## Static deployment
 
 Publish this folder as a static site using GitHub Pages or Cloudflare Pages.

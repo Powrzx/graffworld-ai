@@ -163,6 +163,25 @@ test('cat brain drives and spot memory synchronize and persist only from the hos
   assert.equal(room.writes.at(-1).values.underpassCatBrains,state);
 });
 
+test('orbital telemetry synchronizes and persists only as valid host-owned brain state',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const brain=createBlipBrain(null,()=>.5);
+  brain.orbitalTelemetry={latitude:12.5,longitude:-45.2,altitude:418,velocity:27650,
+    observedAt:2000000000000,receivedAt:2000000001000};
+  const state=JSON.stringify(brain);
+  host.sync.setValue('underpassBlipBrain',state);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)[1],state);
+  guest.sync.setValue('underpassBlipBrain',JSON.stringify({...brain,orbitalTelemetry:null}));
+  await settle();
+  assert.equal(host.values.filter(([name])=>name==='underpassBlipBrain').length,0);
+  host.sync.setValue('underpassBlipBrain',JSON.stringify({...brain,
+    orbitalTelemetry:{...brain.orbitalTelemetry,longitude:181}}));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+  room.runSaves();await settle();
+  assert.equal(room.writes.at(-1).values.underpassBlipBrain,state);
+});
+
 test('discovered building names synchronize and persist only from the elected host',async()=>{
   const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
   for(const client of [host,guest]){await client.sync.start();client.sync.activate()}

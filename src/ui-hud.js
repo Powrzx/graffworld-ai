@@ -250,6 +250,14 @@ export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAI
   return true;
 }
 
+export function formatOrbitalTelemetry(snapshot,now=Date.now()){
+  if(!snapshot)return 'ISS TELEMETRY · AWAITING SIGNAL';
+  const latitude=`${Math.abs(snapshot.latitude).toFixed(2)}° ${snapshot.latitude<0?'S':'N'}`;
+  const longitude=`${Math.abs(snapshot.longitude).toFixed(2)}° ${snapshot.longitude<0?'W':'E'}`;
+  const freshness=now-snapshot.receivedAt>=15*60*1000?'LAST READING':'LIVE';
+  return `ISS ${freshness} · ${latitude}, ${longitude} · ${Math.round(snapshot.altitude)} km · ${Math.round(snapshot.velocity).toLocaleString('en-US')} km/h`;
+}
+
 export function createInteractionPrompt(root=document.body){
   if(!root||typeof root.append!=='function')throw new TypeError('Interaction prompt requires a DOM root');
   const button=document.createElement('button');
@@ -272,13 +280,14 @@ export function createCosmicTelescopeViewfinder(root=document){
   const dialog=root?.querySelector?.('#cosmicTelescopeDialog');
   const canvas=dialog?.querySelector?.('canvas');
   const status=dialog?.querySelector?.('[data-telescope-status]');
+  const telemetry=dialog?.querySelector?.('[data-telescope-telemetry]');
   const closeButton=dialog?.querySelector?.('[data-telescope-close]');
   const context=canvas?.getContext?.('2d');
   const requestFrame=root?.defaultView?.requestAnimationFrame?.bind(root.defaultView)||
     globalThis.requestAnimationFrame;
   const cancelFrame=root?.defaultView?.cancelAnimationFrame?.bind(root.defaultView)||
     globalThis.cancelAnimationFrame;
-  if(!dialog||!canvas||!context||!status||!closeButton||typeof requestFrame!=='function'||
+  if(!dialog||!canvas||!context||!status||!telemetry||!closeButton||typeof requestFrame!=='function'||
     typeof cancelFrame!=='function'||typeof dialog.showModal!=='function'){
     throw new TypeError('Cosmic telescope viewfinder elements are unavailable');
   }
@@ -321,9 +330,11 @@ export function createCosmicTelescopeViewfinder(root=document){
     context.restore();
     frame=requestFrame(draw);
   }
-  function open({ufoStreak=false}={}){
+  function setTelemetry(snapshot){telemetry.textContent=formatOrbitalTelemetry(snapshot)}
+  function open({ufoStreak=false,orbitalTelemetry=null}={}){
     if(typeof ufoStreak!=='boolean')throw new TypeError('UFO streak state must be boolean');
     status.textContent=ufoStreak?'UFO STREAK · RESEARCH LOGGED':'SCANNING STARS & ORBITAL SATELLITES';
+    setTelemetry(orbitalTelemetry);
     const now=globalThis.performance?.now?.()??Date.now();
     if(dialog.open){
       if(frame!==null)cancelFrame(frame);
@@ -341,7 +352,7 @@ export function createCosmicTelescopeViewfinder(root=document){
     if(frame!==null)cancelFrame(frame);
     frame=null;ufoUntil=0;
   });
-  return{open,close,dialog};
+  return{open,close,setTelemetry,dialog};
 }
 
 export function createLocationSubtitle({element,worldZones,tunnelBounds,moundBounds,landmarks=[]}){

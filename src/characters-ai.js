@@ -709,8 +709,71 @@ function validBrainPlan(plan){
     (plan.goal!=='restock'||(plan.targetPence===250||plan.targetPence===450));
 }
 
+export function validOrbitalTelemetry(value){
+  return value===null||Boolean(value&&typeof value==='object'&&!Array.isArray(value)&&
+    Number.isFinite(value.latitude)&&value.latitude>=-90&&value.latitude<=90&&
+    Number.isFinite(value.longitude)&&value.longitude>=-180&&value.longitude<=180&&
+    Number.isFinite(value.altitude)&&value.altitude>0&&value.altitude<100000&&
+    Number.isFinite(value.velocity)&&value.velocity>0&&value.velocity<1000000&&
+    Number.isSafeInteger(value.observedAt)&&value.observedAt>0&&
+    Number.isSafeInteger(value.receivedAt)&&value.receivedAt>0);
+}
+
+export function createOrbitalTelemetryMonitor({getBrain,hasAuthority,onUpdate,onError,
+  fetchTelemetry=globalThis.fetch,now=Date.now,setTimer=setTimeout,clearTimer=clearTimeout}){
+  const interval=15*60*1000,url='https://'+'api.wheretheiss.at/v1/satellites/25544';
+  let request=null,nextAttempt=0;
+  async function poll(current){
+    let timer;
+    try{
+      const timeout=new Promise((_,reject)=>{
+        timer=setTimer(()=>{current.controller.abort();reject(new Error('ISS telemetry request timed out'))},10000);
+      });
+      const response=await Promise.race([
+        fetchTelemetry(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
+          signal:current.controller.signal}),timeout
+      ]);
+      if(!response.ok)throw new Error(`ISS telemetry returned ${response.status}`);
+      const data=await Promise.race([response.json(),timeout]);
+      if(!Number.isSafeInteger(data?.timestamp))throw new TypeError('Invalid ISS telemetry timestamp');
+      const snapshot={latitude:data?.latitude,longitude:data?.longitude,altitude:data?.altitude,
+        velocity:data?.velocity,observedAt:data?.timestamp*1000,receivedAt:now()};
+      if(!validOrbitalTelemetry(snapshot))throw new TypeError('Invalid ISS telemetry response');
+      if(Math.abs(snapshot.receivedAt-snapshot.observedAt)>5*60*1000){
+        throw new Error('ISS telemetry response is not current');
+      }
+      if(request!==current||!hasAuthority()||getBrain()!==current.brain)return;
+      if(current.brain.orbitalTelemetry&&snapshot.observedAt<=current.brain.orbitalTelemetry.observedAt)return;
+      current.brain.orbitalTelemetry=snapshot;
+      onUpdate(snapshot);
+    }catch(error){
+      if(request===current&&hasAuthority())onError(error);
+    }finally{
+      clearTimer(timer);
+      if(request===current)request=null;
+    }
+  }
+  function update(){
+    if(!hasAuthority()){
+      invalidate();return;
+    }
+    const brain=getBrain(),time=now();
+    if(request&&request.brain!==brain)invalidate();
+    if(request||time<nextAttempt||brain.orbitalTelemetry&&time-brain.orbitalTelemetry.receivedAt<interval)return;
+    nextAttempt=time+interval;
+    request={brain,controller:new AbortController()};
+    void poll(request);
+  }
+  function invalidate(){
+    if(request){const pending=request;request=null;pending.controller.abort()}
+    nextAttempt=0;
+  }
+  return {update,invalidate};
+}
+
 export function validBlipBrain(value){
   if(!value||![1,2,3,4,5,6,7,8,9,10].includes(value.version)||!value.traits||!value.drives)return false;
+  if(value.orbitalTelemetry!==undefined&&!validOrbitalTelemetry(value.orbitalTelemetry))return false;
   const validUnit=(record,key)=>Number.isFinite(record[key])&&record[key]>=0&&record[key]<=1;
   if(!brainTraitNames.every(key=>validUnit(value.traits,key))||!brainDriveNames.every(key=>validUnit(value.drives,key)))return false;
   if(!validBrainPlan(value.activeGoalPlan))return false;
@@ -829,6 +892,7 @@ export function createBlipBrain(saved=null,random=Math.random){
     if(restored.version===9){
       restored.version=10;restored.geminiStatus=emptyGeminiStatus();restored.graffitiDirective=null;
     }
+    if(!Object.hasOwn(restored,'orbitalTelemetry'))restored.orbitalTelemetry=null;
     if(!Object.hasOwn(restored.artMemory.motifCounts,'deep_orbit'))restored.artMemory.motifCounts.deep_orbit=0;
     return restored;
   }
@@ -842,7 +906,7 @@ export function createBlipBrain(saved=null,random=Math.random){
     spatialMemory:emptySpatialMemory(),musicMemory:{},episodicMemories:[],episodeCooldowns:{},sprayMemory:emptySprayMemory(),
     artMemory:emptyArtMemory(),activeArtConcept:null,hobbies:emptyHobbies(),blipStanding:0,
     treasuredMemories:[],pendingOffering:null,attentionFocus:emptyAttentionFocus(),visitorRitual:emptyVisitorRitual(),
-    daydreamHistory:[],daydreamInspiration:null,geminiStatus:emptyGeminiStatus(),graffitiDirective:null,
+    daydreamHistory:[],daydreamInspiration:null,geminiStatus:emptyGeminiStatus(),graffitiDirective:null,orbitalTelemetry:null,
     ...emptyBrainScanState()};
 }
 

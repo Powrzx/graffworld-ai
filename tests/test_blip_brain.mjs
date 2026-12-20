@@ -3,7 +3,8 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
-const {createBlipBrain,validBlipBrain,scoreBlipActions,planBlipGoal,advanceBlipGoal,blipGoalDescription,
+const {createBlipBrain,validBlipBrain,validOrbitalTelemetry,createOrbitalTelemetryMonitor,
+  scoreBlipActions,planBlipGoal,advanceBlipGoal,blipGoalDescription,
   recordBlipZoneVisit,recordBlipCoinFind,chooseLuckyCoinZone,recordBlipMusicExposure,recordBlipEpisode,
   blipKnownZoneName,
   recordBlipSprayUse,summarizeBlipLearning,BLIP_MEMORY_ZONES,chooseGraffitiConcept,recordBlipArtCompletion,
@@ -17,6 +18,81 @@ const {createBlipBrain,validBlipBrain,scoreBlipActions,planBlipGoal,advanceBlipG
   await import(`data:text/javascript;base64,${source.toString('base64')}`);
 const input=(changes={})=>({needs:{energy:80,fullness:80,wonder:70,joy:70,calm:80},
   paintLevel:100,pocketChange:0,nightBlend:0,weather:'clear',canBuyFood:false,hasCats:true,canPaint:true,...changes});
+
+test('orbital telemetry polls only the host, validates snapshots, and retains the last reading offline',async()=>{
+  let time=2_000_000_000_000,host=false,requests=0;
+  const brain=createBlipBrain(null,()=>.5),updates=[],errors=[],timers=new Map();
+  const payload=()=>({latitude:51.6,longitude:-1.25,altitude:418.2,velocity:27650,timestamp:time/1000});
+  let result=payload();
+  const monitor=createOrbitalTelemetryMonitor({getBrain:()=>brain,hasAuthority:()=>host,now:()=>time,
+    setTimer:fn=>{const id=Symbol();timers.set(id,fn);return id},clearTimer:id=>timers.delete(id),
+    fetchTelemetry:async(url,options)=>{
+      requests++;
+      assert.equal(url,'https://'+'api.wheretheiss.at/v1/satellites/25544');
+      assert.equal(options.credentials,'omit');assert.equal(options.referrerPolicy,'no-referrer');
+      if(result instanceof Error)throw result;
+      return {ok:true,json:async()=>result};
+    },onUpdate:value=>updates.push(value),onError:error=>errors.push(error)});
+  monitor.update();assert.equal(requests,0);
+  host=true;monitor.update();await new Promise(setImmediate);
+  assert.equal(requests,1);assert.equal(updates.length,1);
+  assert.equal(brain.orbitalTelemetry.altitude,418.2);
+  assert.equal(validOrbitalTelemetry(brain.orbitalTelemetry),true);
+  assert.deepEqual(createBlipBrain(JSON.parse(JSON.stringify(brain))).orbitalTelemetry,brain.orbitalTelemetry);
+  assert.equal(validBlipBrain({...brain,orbitalTelemetry:{...brain.orbitalTelemetry,latitude:91}}),false);
+  time+=899999;monitor.update();assert.equal(requests,1);
+  time++;result=new Error('offline');monitor.update();await new Promise(setImmediate);
+  assert.equal(requests,2);assert.equal(errors.length,1);assert.equal(updates.length,1);
+  assert.equal(brain.orbitalTelemetry.altitude,418.2);
+  monitor.update();assert.equal(requests,2);
+  time+=900000;result={...payload(),velocity:'27650'};monitor.update();await new Promise(setImmediate);
+  assert.equal(errors.length,2);assert.equal(updates.length,1);
+  time+=900000;result=payload();monitor.update();await new Promise(setImmediate);
+  assert.equal(updates.length,2);assert.equal(timers.size,0);
+  assert.equal(resetBlipMind(()=>.5).orbitalTelemetry,null);
+});
+
+test('orbital requests cannot update a former host or a reset brain',async()=>{
+  let host=true,brain=createBlipBrain(null,()=>.5),resolveRequest;
+  const time=2_000_000_000_000,updates=[],errors=[];
+  const monitor=createOrbitalTelemetryMonitor({getBrain:()=>brain,hasAuthority:()=>host,now:()=>time,
+    fetchTelemetry:()=>new Promise(resolve=>{resolveRequest=resolve}),
+    onUpdate:value=>updates.push(value),onError:error=>errors.push(error)});
+  const reply=()=>resolveRequest({ok:true,json:async()=>({
+    latitude:0,longitude:0,altitude:420,velocity:27600,timestamp:time/1000
+  })});
+  monitor.update();host=false;monitor.invalidate();reply();await new Promise(setImmediate);
+  assert.equal(brain.orbitalTelemetry,null);assert.equal(updates.length,0);
+  host=true;monitor.update();brain=createBlipBrain(null,()=>.5);reply();await new Promise(setImmediate);
+  assert.equal(brain.orbitalTelemetry,null);assert.equal(updates.length,0);assert.equal(errors.length,0);
+});
+
+test('orbital polling times out and rejects stale or repeated observations',async()=>{
+  let time=2_000_000_000_000,timer,signal,mode='timeout',updates=0;
+  const brain=createBlipBrain(null,()=>.5),errors=[];
+  const monitor=createOrbitalTelemetryMonitor({getBrain:()=>brain,hasAuthority:()=>true,now:()=>time,
+    setTimer:fn=>{timer=fn;return 1},clearTimer:()=>{},
+    fetchTelemetry:async(url,options)=>{
+      signal=options.signal;
+      if(mode==='timeout')return new Promise(()=>{});
+      return {ok:true,json:async()=>({latitude:0,longitude:0,altitude:420,velocity:27600,
+        timestamp:mode==='stale'?(time-301000)/1000:time/1000})};
+    },onUpdate:()=>updates++,onError:error=>errors.push(error)});
+  monitor.update();timer();await new Promise(setImmediate);
+  assert.equal(signal.aborted,true);assert.match(errors[0].message,/timed out/);
+  time+=900000;mode='stale';monitor.update();await new Promise(setImmediate);
+  assert.match(errors[1].message,/not current/);assert.equal(brain.orbitalTelemetry,null);
+  time+=900000;mode='fresh';monitor.update();await new Promise(setImmediate);
+  assert.equal(updates,1);
+  const observed=brain.orbitalTelemetry.observedAt;
+  time=observed+1000;brain.orbitalTelemetry.receivedAt=time-900000;
+  const repeat=createOrbitalTelemetryMonitor({getBrain:()=>brain,hasAuthority:()=>true,now:()=>time,
+    fetchTelemetry:async()=>({ok:true,json:async()=>({latitude:0,longitude:0,altitude:420,velocity:27600,
+      timestamp:observed/1000})}),onUpdate:()=>updates++,onError:error=>errors.push(error)});
+  repeat.update();await new Promise(setImmediate);
+  assert.equal(updates,1);assert.equal(errors.length,2);
+  assert.equal(brain.orbitalTelemetry.observedAt,observed);
+});
 
 test('Wikipedia archive uses an encoded REST summary path and rejects missing summaries',()=>{
   assert.equal(wikipediaSummaryEndpoint('  C++ / space  '),

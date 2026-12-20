@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
-const {createCosmicTelescopeViewfinder}=await import(
+const {createCosmicTelescopeViewfinder,formatOrbitalTelemetry}=await import(
   `data:text/javascript;base64,${source.toString('base64')}`);
 
 test('viewfinder opens, animates, and labels a rare UFO sighting',()=>{
@@ -15,13 +15,14 @@ test('viewfinder opens, animates, and labels a rare UFO sighting',()=>{
     createLinearGradient(){return{addColorStop(){}}}
   };
   const canvas={width:512,height:512,getContext:()=>context};
-  const status={textContent:''},listeners={};
+  const status={textContent:''},telemetry={textContent:''},listeners={};
   const closeButton={addEventListener(type,handler){listeners[`button:${type}`]=handler},focus(){}};
   const dialog={
     open:false,addEventListener(type,handler){listeners[type]=handler},
     querySelector(selector){
       if(selector==='canvas')return canvas;
       if(selector==='[data-telescope-status]')return status;
+      if(selector==='[data-telescope-telemetry]')return telemetry;
       if(selector==='[data-telescope-close]')return closeButton;
       return null;
     },
@@ -31,6 +32,7 @@ test('viewfinder opens, animates, and labels a rare UFO sighting',()=>{
     if(selector==='#cosmicTelescopeDialog')return dialog;
     if(selector==='canvas')return canvas;
     if(selector==='[data-telescope-status]')return status;
+    if(selector==='[data-telescope-telemetry]')return telemetry;
     if(selector==='[data-telescope-close]')return closeButton;
     return null;
   },defaultView:{
@@ -38,9 +40,13 @@ test('viewfinder opens, animates, and labels a rare UFO sighting',()=>{
     cancelAnimationFrame(id){cancelled.push(id);callbacks.delete(id)}
   }};
   const viewfinder=createCosmicTelescopeViewfinder(root);
-  assert.equal(viewfinder.open({ufoStreak:true}),true);
+  const snapshot={latitude:-51.5,longitude:12.25,altitude:418.2,velocity:27650,receivedAt:Date.now()};
+  assert.equal(viewfinder.open({ufoStreak:true,orbitalTelemetry:snapshot}),true);
   assert.equal(dialog.open,true);
   assert.equal(status.textContent,'UFO STREAK · RESEARCH LOGGED');
+  assert.equal(telemetry.textContent,'ISS LIVE · 51.50° S, 12.25° E · 418 km · 27,650 km/h');
+  assert.match(formatOrbitalTelemetry(snapshot,snapshot.receivedAt+900000),/^ISS LAST READING/);
+  viewfinder.setTelemetry(null);assert.match(telemetry.textContent,/AWAITING SIGNAL/);
   const [frame,draw]=callbacks.entries().next().value;
   callbacks.delete(frame);draw(1000);
   assert.equal(callbacks.size,1);
