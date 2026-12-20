@@ -22,6 +22,21 @@ test('diary supports backdated offline entries and keeps identity prefixes',asyn
   }finally{globalThis.document=previousDocument}
 });
 
+test('co-op garage mural diary entries use the shared diary and a stable milestone prefix',async()=>{
+  const {createDiary}=await import(url);
+  const previousDocument=globalThis.document,values=new Map();
+  globalThis.document={createElement:()=>({style:{},append(...children){this.children=children}})};
+  try{
+    const diaryList={children:[],replaceChildren(){this.children=[]},append(entry){this.children.push(entry)}};
+    const diary=createDiary({worldStore:{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)},
+      diaryList,diaryCount:{textContent:''},getAlienIdentity:()=>({displayName:'Blip',trueNameDiscovered:false})});
+    diary.logCoOpMural('garage-door-3',Date.UTC(2026,0,1,18));
+    assert.match(diary.savedLogs[0].text,/^\[CO-OP MURAL\] Blip and the visitor painted garage-door-3 together\.$/);
+    assert.deepEqual(JSON.parse(values.get('underpassDiary')),diary.savedLogs);
+    assert.throws(()=>diary.logCoOpMural('arcade',100),/valid panel ID/);
+  }finally{globalThis.document=previousDocument}
+});
+
 test('familiarity learning renderer presents opinions, art identity and timestamped episodes as text',async()=>{
   const {createBlipLearningRenderer}=await import(url);
   const createList=()=>({items:[],replaceChildren(){this.items=[]},append(item){this.items.push(item)}});

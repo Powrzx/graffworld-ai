@@ -1,8 +1,82 @@
 // Coordinates are in a 1024 × 512 logical canvas. The caller supplies any
 // transform needed to fit that canvas into its destination.
 export const BLIP_GRAFFITI_SURFACE_IDS=Object.freeze([
-  'east','west','billboard','skate','halfpipe','funbox','garage'
+  'east','west','billboard','skate','halfpipe','funbox',
+  'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'
 ]);
+export const GARAGE_GRAFFITI_PANEL_IDS=Object.freeze([
+  'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'
+]);
+export const GARAGE_COOP_BAY_COUNT=5;
+
+export function isGarageGraffitiPanelId(value){
+  return GARAGE_GRAFFITI_PANEL_IDS.includes(value);
+}
+
+export function validGarageCoOpState(value){
+  return value&&typeof value==='object'&&!Array.isArray(value)&&
+    Object.keys(value).sort().join(',')==='completedDoors,version'&&value.version===1&&
+    Array.isArray(value.completedDoors)&&value.completedDoors.length<=40&&
+    value.completedDoors.every(door=>door&&typeof door==='object'&&!Array.isArray(door)&&
+      Object.keys(door).sort().join(',')==='at,id'&&
+      typeof door.id==='string'&&
+      (/^garages(?:\.\d+)?:bay-\d{1,2}$/i.test(door.id)||isGarageGraffitiPanelId(door.id))&&
+      Number.isFinite(door.at)&&door.at>=0)&&
+    new Set(value.completedDoors.map(door=>door.id)).size===value.completedDoors.length;
+}
+
+export function isGarageBayDoorHit({normal,point,bounds}={}){
+  if(!normal||!point||!bounds||
+    !['x','y','z'].every(axis=>Number.isFinite(normal[axis])&&Number.isFinite(point[axis])&&
+      Number.isFinite(bounds.min?.[axis])&&Number.isFinite(bounds.max?.[axis])))return false;
+  const normalLength=Math.hypot(normal.x,normal.y,normal.z);
+  if(normalLength<.9||Math.abs(normal.y/normalLength)>.22||Math.abs(normal.z/normalLength)<.65)return false;
+  const height=bounds.max.y-bounds.min.y;
+  return height>0&&point.y>=bounds.min.y+height*.12&&point.y<=bounds.min.y+height*.72&&
+    point.x>=bounds.min.x&&point.x<=bounds.max.x&&point.z>=bounds.min.z&&point.z<=bounds.max.z;
+}
+
+export function createCoOpSprayPalette(color){
+  if(typeof color!=='string'||!/^#[\da-f]{6}$/i.test(color))throw new TypeError('Invalid co-op spray color');
+  const channels=[1,3,5].map(index=>parseInt(color.slice(index,index+2),16));
+  const mix=(target,ratio)=>`#${channels.map(channel=>Math.round(channel+(target-channel)*ratio)
+    .toString(16).padStart(2,'0')).join('')}`;
+  return[color.toLowerCase(),mix(255,.32),mix(0,.3)];
+}
+
+export function garageBayDoorId(siteName,pixel,canvasWidth=1024,doorCount=GARAGE_COOP_BAY_COUNT){
+  if(typeof siteName!=='string'||!/^garages(?:\.\d+)?$/i.test(siteName)||
+    !pixel||!Number.isFinite(pixel.x)||pixel.x<0||!Number.isFinite(canvasWidth)||canvasWidth<=0||
+    !Number.isInteger(doorCount)||doorCount<1||doorCount>20){
+    throw new TypeError('Invalid garage bay location');
+  }
+  const bay=Math.min(doorCount-1,Math.floor(Math.min(pixel.x,canvasWidth-Number.EPSILON)/canvasWidth*doorCount));
+  return `${siteName.toLowerCase()}:bay-${bay+1}`;
+}
+
+export function createGarageCoOpRegion(pixel,{width=1024,height=512,doorIndex,doorCount=GARAGE_COOP_BAY_COUNT}={}){
+  if(!pixel||!Number.isFinite(pixel.x)||!Number.isFinite(pixel.y)||
+    !Number.isFinite(width)||width<=0||!Number.isFinite(height)||height<=0||
+    (doorIndex!==undefined&&(!Number.isInteger(doorIndex)||doorIndex<0||doorIndex>=doorCount))||
+    !Number.isInteger(doorCount)||doorCount<1||doorCount>20){
+    throw new TypeError('Invalid garage co-op paint region');
+  }
+  const left=doorIndex===undefined?0:doorIndex*width/doorCount;
+  const regionWidth=(doorIndex===undefined?width:width/doorCount)*.44;
+  const midpoint=left+(doorIndex===undefined?width:width/doorCount)/2;
+  const regionHeight=doorIndex===undefined?Math.min(height*.48,regionWidth/2):height*.48;
+  const centerX=pixel.x<midpoint?left+(doorIndex===undefined?width:width/doorCount)*.75:
+    left+(doorIndex===undefined?width:width/doorCount)*.25;
+  return{
+    center:{
+      x:Math.max(left+regionWidth/2,Math.min(left+(doorIndex===undefined?width:width/doorCount)-regionWidth/2,centerX)),
+      y:Math.max(regionHeight/2,Math.min(height-regionHeight/2,pixel.y))
+    },
+    width:regionWidth,height:regionHeight,
+    blipHalf:pixel.x<midpoint?'right':'left'
+  };
+}
+
 export function normalizeGeminiGraffitiDirective(value){
   if(!value||typeof value!=='object'||Array.isArray(value)||
     !BLIP_GRAFFITI_SURFACE_IDS.includes(value.wallId)||

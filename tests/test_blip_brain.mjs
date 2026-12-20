@@ -7,6 +7,7 @@ const {createBlipBrain,validBlipBrain,scoreBlipActions,planBlipGoal,advanceBlipG
   recordBlipZoneVisit,recordBlipCoinFind,chooseLuckyCoinZone,recordBlipMusicExposure,recordBlipEpisode,
   blipKnownZoneName,
   recordBlipSprayUse,summarizeBlipLearning,BLIP_MEMORY_ZONES,chooseGraffitiConcept,recordBlipArtCompletion,
+  recordBlipCoOpGarageMural,
   resetBlipMind,recordBlipHobbySession,blipHobbyLevel,blipStandingTier,queueBlipOffering,
   resolveBlipOffering,validPendingOffering,updateBlipBrainTelemetry,updateBlipCoreBeliefs,
   favoriteBlipMusicTrack,recordBlipWeatherExperience,updateBlipAttentionSpotlight,triggerDaydream,
@@ -462,6 +463,18 @@ test('hobby mastery advances slowly across spaced sessions and standing requires
   assert.equal(ignored.accepted,false);
   assert.equal(ignored.thought,'Hmm, maybe later...');
   assert.equal(brain.treasuredMemories.length,1);
+});
+
+test('co-op garage murals grant capped standing and guaranteed Street Art experience',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  const reward=recordBlipCoOpGarageMural(brain,5000);
+  assert.deepEqual(reward,{standingGain:6,streetArtXpGain:4,joyGain:10});
+  assert.equal(brain.hobbies.streetArt.xp,4);
+  assert.equal(brain.hobbies.streetArt.sessions,1);
+  brain.blipStanding=98;brain.hobbies.streetArt.xp=99;
+  assert.deepEqual(recordBlipCoOpGarageMural(brain,10000),
+    {standingGain:2,streetArtXpGain:1,joyGain:10});
+  assert.equal(validBlipBrain(brain),true);
 });
 
 test('art director uses Blip’s rank, mood, memories, lucky places, music and spray tier',()=>{

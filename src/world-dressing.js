@@ -1,5 +1,63 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
+
+export function createGarageGraffitiPanels(three,site,surfaces){
+  if(!three?.PlaneGeometry||!three?.Mesh||!site?.root?.isObject3D||
+    !site.bounds?.isBox3||!surfaces||typeof surfaces!=='object'){
+    throw new TypeError('Garage graffiti panels require a discovered garage and canvas surfaces');
+  }
+  const bounds=site.bounds,size=bounds.getSize(new three.Vector3());
+  if(bounds.isEmpty()||size.x<=.5||size.y<=1||size.z<=.5){
+    throw new Error('Garage graffiti panels require measured building bounds');
+  }
+  const center=bounds.getCenter(new three.Vector3()),up=new three.Vector3(0,1,0);
+  const rowAxis=size.z>=size.x?new three.Vector3(0,0,1):new three.Vector3(1,0,0);
+  const depthAxis=new three.Vector3(rowAxis.z,0,-rowAxis.x);
+  const inward=new three.Vector3(-center.x,0,-center.z);
+  depthAxis.multiplyScalar(Math.sign(depthAxis.dot(inward))||1);
+  const front=depthAxis.clone(),right=up.clone().cross(front).normalize();
+  const rowSpan=Math.abs(right.x)*size.x+Math.abs(right.z)*size.z;
+  const depthSpan=Math.abs(front.x)*size.x+Math.abs(front.z)*size.z;
+  const halfRow=rowSpan/2,halfDepth=depthSpan/2;
+  const frontDoorHeight=Math.min(3.1,size.y*.69),doorWidth=rowSpan/4*.82;
+  const sideWidth=depthSpan*.62,sideHeight=Math.min(2.15,size.y*.48);
+  const backHeight=Math.min(3.1,size.y*.69);
+  const basis=new three.Matrix4(),horizontal=new three.Vector3(),normal=new three.Vector3();
+  function makePanel(id,point,width,height,panelNormal){
+    const surface=surfaces[id];
+    if(!surface?.texture)throw new Error(`Garage graffiti canvas is missing: ${id}`);
+    horizontal.copy(up).cross(panelNormal).normalize();
+    basis.makeBasis(horizontal,up,panelNormal);
+    const material=new three.MeshBasicMaterial({
+      map:surface.texture,transparent:true,alphaTest:.01,side:three.DoubleSide,
+      depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,toneMapped:false
+    });
+    const mesh=new three.Mesh(new three.PlaneGeometry(width,height),material);
+    mesh.name=id;mesh.userData.graffitiPanelId=id;
+    mesh.position.copy(point).addScaledVector(panelNormal,.015);
+    mesh.quaternion.setFromRotationMatrix(basis);mesh.renderOrder=2;
+    return mesh;
+  }
+  const panels=[];
+  for(const [bay,id] of [[1,'garage-door-2'],[2,'garage-door-3'],[3,'garage-door-4']]){
+    const along=-halfRow+(bay+.5)*rowSpan/4;
+    const point=center.clone().addScaledVector(right,along).addScaledVector(front,halfDepth);
+    point.y=bounds.min.y+.3+frontDoorHeight/2;
+    panels.push(makePanel(id,point,doorWidth,frontDoorHeight,front));
+  }
+  const sideY=bounds.min.y+Math.min(size.y*.58,2.55);
+  for(const [sign,id] of [[-1,'garage-left-side'],[1,'garage-right-side']]){
+    normal.copy(right).multiplyScalar(sign);
+    const point=center.clone().addScaledVector(right,sign*halfRow);
+    point.y=sideY;
+    panels.push(makePanel(id,point,sideWidth,sideHeight,normal));
+  }
+  const backPoint=center.clone().addScaledVector(front,-halfDepth);
+  backPoint.y=bounds.min.y+.3+backHeight/2;
+  panels.push(makePanel('garage-back-wall',backPoint,rowSpan*.9,backHeight,front.clone().negate()));
+  return panels;
+}
 
 function rectanglePoint(bounds,margin,fraction){
   const left=bounds.min.x-margin,right=bounds.max.x+margin;

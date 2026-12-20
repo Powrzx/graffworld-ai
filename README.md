@@ -245,8 +245,14 @@ tunnel walls. Blip may paint it or, when his energy and wonder are high,
 ride the nearby skateboard if the route is clear. Binx sometimes uses the
 ledge as a lookout.
 
-With the local Python server running, all wall, billboard and skate-area
-paintings and Blip's drawing XP and learned motifs are stored in
+The lock-up garages use six transparent, independent graffiti canvases: three
+closed front doors and three exterior walls. Blip may join a nearby painting
+on the opposite half with colors sampled from your active spray. Shared garage
+murals award standing and Street Art experience once per panel and sync from
+the host.
+
+With the local Python server running, wall, billboard, skate-area and garage
+paintings, co-op milestones, Blip's drawing XP and learned motifs are stored in
 `saves/blip_save.json`. Old browser graffiti keys are removed, not migrated;
 legacy graffiti already in the server save can still be loaded. Blip
 alternates between the inner tunnel walls and chooses less-painted sections.

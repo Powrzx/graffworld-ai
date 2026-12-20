@@ -13,6 +13,7 @@ const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.u
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
 const context={THREE};
 runInNewContext(`const graffitiWidth=2048,graffitiHeight=512;
+  const graffitiSurfaces={billboard:{canvas:{width:graffitiWidth,height:graffitiHeight}}};
   ${source.slice(start,end)}
   ${source.slice(pixelStart,pixelEnd)}
   globalThis.orient=orientBillboardDisplay;globalThis.pixel=graffitiPixel;`,context);

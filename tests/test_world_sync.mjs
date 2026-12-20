@@ -12,11 +12,14 @@ const poiSource=readFileSync(new URL('../src/poi-interactions.js',import.meta.ur
 const poiUrl=`data:text/javascript;base64,${poiSource.toString('base64')}`;
 const environmentSource=readFileSync(new URL('../src/world-environment.js',import.meta.url));
 const environmentUrl=`data:text/javascript;base64,${environmentSource.toString('base64')}`;
+const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
+const artUrl=`data:text/javascript;base64,${artSource.toString('base64')}`;
 const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8')
   .replace("'./pocket-change.js'",`'${currencyUrl}'`)
   .replace("'./legacy-music.js'",`'${legacyUrl}'`)
   .replace("'./characters-ai.js'",`'${actorUrl}'`)
   .replace("'./poi-interactions.js'",`'${poiUrl}'`)
+  .replace("'./blip-graffiti-studio.js'",`'${artUrl}'`)
   .replace("'./world-environment.js'",`'${environmentUrl}'`);
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
@@ -25,8 +28,7 @@ const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlip
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
   createArcadeCabinetController,validLaunderetteState}=await import(poiUrl);
-const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
-const {captureSharedGraffiti}=await import(`data:text/javascript;base64,${artSource.toString('base64')}`);
+const {captureSharedGraffiti,validGarageCoOpState}=await import(artUrl);
 
 test('boombox state accepts the six catalog tracks and safely migrates older selections',()=>{
   assert.equal(BOOMBOX_TRACKS.length,6);
@@ -251,14 +253,14 @@ function fakeRoom(initial={walls:{},values:{}}){
   return{createClient,channels,messages,writes,disconnect,setTimer,clearTimer,runSaves};
 }
 
-function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady){
+function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady,onGarageCoopRequest){
   const values=[],walls=[],poses=[],statuses=[],errors=[];let sequence=0;
   const sync=createWorldSync({createClient:room.createClient,now:()=>typeof joinedAt==='function'?joinedAt():joinedAt,
     makeId:()=>`${id}-${++sequence}`,
     setTimer:room.setTimer,clearTimer:room.clearTimer,
     onValue:(...args)=>values.push(args),onWall:(...args)=>walls.push(args),onPose:pose=>poses.push(pose),
     onStatus:status=>statuses.push(status),onError:error=>errors.push(error),onShopAction,onOfferingRequest,
-    onVisitorRitualRequest,onHostReady});
+    onVisitorRitualRequest,onHostReady,onGarageCoopRequest});
   return{sync,values,walls,poses,statuses,errors};
 }
 async function settle(){for(let i=0;i<100;i++)await Promise.resolve()}
@@ -373,6 +375,30 @@ test('visitor ritual signals are host mediated and the resulting brain state syn
   assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
 });
 
+test('garage co-op requests are validated and accepted only by the host; completion state persists',async()=>{
+  const room=fakeRoom(),requests=[];
+  const host=peer(room,'host',100,undefined,undefined,undefined,undefined,request=>requests.push(request));
+  const guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const request={panelId:'garage-door-3',point:{x:1,y:2,z:3},normal:{x:-1,y:0,z:0},
+    uv:{x:.4,y:.5},color:'#e84862'};
+  assert.equal(host.sync.requestGarageCoop(request),false);
+  assert.equal(guest.sync.requestGarageCoop({...request,extra:true}),false);
+  assert.equal(guest.sync.requestGarageCoop(request),true);
+  await settle();
+  assert.deepEqual(requests,[request]);
+  const completed=JSON.stringify({version:1,completedDoors:[{id:'garage-door-3',at:5000}]});
+  assert.equal(validGarageCoOpState(JSON.parse(completed)),true);
+  host.sync.setValue('underpassGarageCoop',completed);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassGarageCoop').at(-1)[1],completed);
+  const count=host.values.filter(([name])=>name==='underpassGarageCoop').length;
+  guest.sync.setValue('underpassGarageCoop',completed);
+  assert.equal(host.values.filter(([name])=>name==='underpassGarageCoop').length,count);
+  room.runSaves();await settle();
+  assert.equal(room.writes.at(-1).values.underpassGarageCoop,completed);
+  assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
+});
+
 test('only public HTTP pages without a local save API enter online mode',()=>{
   assert.equal(isOnlineWorld({protocol:'https:',hostname:'powrzx.github.io'}),true);
   assert.equal(isOnlineWorld({protocol:'http:',hostname:'localhost'}),false);
@@ -387,8 +413,12 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   await guest.sync.start();guest.sync.activate();await settle();
   assert.equal(host.sync.isHost(),true);assert.equal(guest.sync.isGuest(),true);
   const image=`data:image/webp;base64,${'a'.repeat(130000)}`;
+  const panelImage='data:image/webp;base64,panel';
   guest.sync.setWall('east',image);
   guest.sync.setWall('garage',image);
+  const panelIds=['garage-door-2','garage-door-3','garage-door-4',
+    'garage-left-side','garage-right-side','garage-back-wall'];
+  for(const panelId of panelIds)guest.sync.setWall(panelId,panelImage);
   guest.sync.setValue('underpassGuestbook','[{"name":"A","message":"Hello"}]');
   guest.sync.setValue('underpassGeminiKey','must-not-leak');
   guest.sync.setValue('underpassNeeds','{"energy":0}');
@@ -400,7 +430,8 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
     cats:{Binx:{...cat,brain:telemetry},Chip:cat}});
   guest.sync.sendPose({blip:{x:9}});
   await settle();
-  assert.deepEqual(host.walls,[['east',image],['garage',image]]);
+  assert.deepEqual(host.walls.map(([side])=>side).sort(),['east','garage',...panelIds].sort());
+  for(const [side,snapshot] of host.walls)assert.equal(snapshot,panelIds.includes(side)?panelImage:image,side);
   assert.deepEqual(host.values,[['underpassGuestbook','[{"name":"A","message":"Hello"}]']]);
   assert.equal(guest.poses.length,1);assert.equal(guest.poses[0].blip.x,1);
   assert.equal(guest.poses[0].cats.Binx.brain.attention.label,'pigeons');
@@ -419,13 +450,16 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).walls.east,image);
   assert.equal(room.writes.at(-1).walls.garage,image);
+  for(const panelId of panelIds)assert.equal(room.writes.at(-1).walls[panelId],panelImage);
   assert.equal(room.writes.at(-1).values.underpassGuestbook,'[{"name":"A","message":"Hello"}]');
-  assert.deepEqual(guest.walls,[['east',image],['garage',image]]);
+  assert.deepEqual(guest.walls.map(([side])=>side).sort(),['east','garage',...panelIds].sort());
+  for(const [side,snapshot] of guest.walls)assert.equal(snapshot,panelIds.includes(side)?panelImage:image,side);
   room.disconnect([...room.channels][0]);await settle();
   assert.equal(guest.sync.isHost(),true);
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).walls.east,image);
   assert.equal(room.writes.at(-1).walls.garage,image);
+  for(const panelId of panelIds)assert.equal(room.writes.at(-1).walls[panelId],panelImage);
   assert.deepEqual(host.errors,[]);assert.equal(guest.errors.length,2);
 });
 

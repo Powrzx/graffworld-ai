@@ -367,7 +367,8 @@ export const BLIP_GEMINI_TOOL_NAMES=Object.freeze([
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
   'direct_graffiti_piece','social_chirp'
 ]);
-const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbox','garage'];
+const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbox',
+  'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
 export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
   {name:'search_earth_archive',description:'Look up a short public Wikipedia summary about an Earth topic Blip wants to understand.',
     parameters:{type:'OBJECT',properties:{topic:{type:'STRING',description:'A short topic to search, at most 80 characters.'}},required:['topic']}},
@@ -380,7 +381,7 @@ export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
     parameters:{type:'OBJECT',properties:{kind:{type:'STRING',enum:['pebble_cairn','chalk_glyph']},
       note:{type:'STRING',description:'A short note, at most 100 characters.'}},required:['kind','note']}},
   {name:'direct_graffiti_piece',description:'Choose the wall, theme, and palette for Blip’s next graffiti piece.',
-    parameters:{type:'OBJECT',properties:{wallId:{type:'STRING',enum:['east','west','billboard','skate','halfpipe','funbox','garage']},
+    parameters:{type:'OBJECT',properties:{wallId:{type:'STRING',enum:geminiGraffitiWallIds},
       concept:{type:'STRING',description:'A short mural concept, at most 120 characters.'},
       palette:{type:'ARRAY',items:{type:'STRING'},description:'Two to four six-digit hex colors.'}},
       required:['wallId','concept','palette']}},
@@ -1216,6 +1217,16 @@ export function recordBlipHobbySession(brain,hobbyId,now=Date.now()){
   hobby.sessions=Math.min(1000000,hobby.sessions+1);
   hobby.lastSessionAt=now;
   return gain;
+}
+export function recordBlipCoOpGarageMural(brain,now=Date.now()){
+  if(!validBlipBrain(brain)||!Number.isFinite(now)||now<0)throw new TypeError('Invalid co-op mural reward');
+  const previousStanding=brain.blipStanding,hobby=brain.hobbies.streetArt;
+  brain.blipStanding=Math.min(100,brain.blipStanding+6);
+  const xpGain=Math.min(4,100-hobby.xp);
+  hobby.xp+=xpGain;
+  hobby.sessions=Math.min(1000000,hobby.sessions+1);
+  hobby.lastSessionAt=now;
+  return{standingGain:brain.blipStanding-previousStanding,streetArtXpGain:xpGain,joyGain:10};
 }
 export function blipStandingTier(standing){
   if(!Number.isFinite(standing)||standing<0||standing>100)throw new RangeError('Blip standing must be between 0 and 100');

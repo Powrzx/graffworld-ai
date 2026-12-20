@@ -942,7 +942,8 @@
     import { isRetiredMusicKey,migrateRetiredMusicValue } from './src/legacy-music.js';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti,
       BLIP_GRAFFITI_SURFACE_IDS,normalizeGeminiGraffitiDirective,
-      createDirectedGraffitiArtConcept } from './src/blip-graffiti-studio.js';
+      createDirectedGraffitiArtConcept,isGarageGraffitiPanelId,createGarageCoOpRegion,
+      createCoOpSprayPalette,GARAGE_GRAFFITI_PANEL_IDS,validGarageCoOpState } from './src/blip-graffiti-studio.js';
     import { sprayCanItems,readSpraySupply,buySprayCan,bestAffordableSprayCan,consumeSprayStroke } from './src/spray-supply.js';
     import { MAX_CURRENCY_PICKUPS,rollCurrency,currencyIntervalMs,formatCurrencyPickup,
       emptyCurrencyState,validCurrencyState,currencyAnchors,chooseCurrencySpawn } from './src/pocket-change.js';
@@ -952,7 +953,7 @@
       BLIP_MEMORY_ZONES,detectNewWorldStructures,observeBlipBuilding,simulateBlipOfflineTime,
       boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,blipKnownZoneName,
       blipMusicMemoryKey,recordBlipEpisode,recordBlipWeatherExperience,recordBlipSprayUse,summarizeBlipLearning,
-      chooseGraffitiConcept,recordBlipArtCompletion,resetBlipMind,recordBlipHobbySession,
+      chooseGraffitiConcept,recordBlipArtCompletion,recordBlipCoOpGarageMural,resetBlipMind,recordBlipHobbySession,
       queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,
       updateBlipAttentionSpotlight,triggerDaydream,recordBlipVisitorRitual,blipVisitorGreeting,
       createCatBrains,updateCatBrain,scoreCatUtilities,chooseCatUtilityAction,recordCatBrainSpot,
@@ -965,7 +966,7 @@
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       classifyWalkSurface,dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
-    import { createWorldDressing } from './src/world-dressing.js';
+    import { createWorldDressing,createGarageGraffitiPanels } from './src/world-dressing.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,createGraffShop,
       parseGuestbook,resolveBlipMemoryZoneId,resetBlipPoiProgress,BOOMBOX_TRACKS,readBoomboxPlaybackState,
       isPhoneRingWindow,phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger } from './src/poi-interactions.js';
@@ -1042,6 +1043,11 @@
       const savedLaunderette=JSON.parse(worldStore.getItem('underpassLaunderetteState')||'null');
       if(validLaunderetteState(savedLaunderette))launderetteState=savedLaunderette;
     }catch(error){console.warn('Launderette state could not be read:',error)}
+    let garageCoopState={version:1,completedDoors:[]};
+    try{
+      const savedGarageCoop=JSON.parse(worldStore.getItem('underpassGarageCoop')||'null');
+      if(validGarageCoOpState(savedGarageCoop))garageCoopState=savedGarageCoop;
+    }catch(error){console.warn('Garage co-op state could not be read:',error)}
     const graffitiSides=BLIP_GRAFFITI_SURFACE_IDS.slice();
     const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>`glow-${side}`)];
     const graffitiImages={};
@@ -1231,6 +1237,12 @@
             if(typeof value==='string'&&!isLegacyGraffitiKey(key)&&!isRetiredMusicKey(key)&&key!=='underpassGeminiKey'){
               try{worldStore.setItem(key,migrateRetiredMusicValue(key,value))}
               catch(error){console.warn(`Legacy save value could not be migrated: ${key}`,error);worldStore.setItem(key,value)}
+              if(key==='underpassGarageCoop'){
+                try{
+                  const restored=JSON.parse(value);
+                  if(validGarageCoOpState(restored))garageCoopState=restored;
+                }catch(error){console.warn('Saved garage co-op state could not be read:',error)}
+              }
             }
           }
           const savedArt=data.graffiti&&typeof data.graffiti==='object'?data.graffiti:{};
@@ -1296,6 +1308,7 @@
           onShopAction:action=>applySyncShopAction(action),
           onOfferingRequest:offering=>receiveBlipOfferingRequest(offering),
           onVisitorRitualRequest:ritual=>pendingVisitorRituals.push(ritual),
+          onGarageCoopRequest:request=>handleGarageCoopRequest(request),
           onWall:(side,image)=>applySyncWall(side,image),
           onPose:pose=>{latestSyncPose=pose},
           onError:error=>{console.warn('Shared world update failed:',error);status.textContent='LIVE SYNC · ERROR'}
@@ -1307,6 +1320,10 @@
           if(name==='underpassLaunderetteState'){
             const restored=JSON.parse(value);
             if(validLaunderetteState(restored))launderetteState=restored;
+          }
+          if(name==='underpassGarageCoop'){
+            const restored=JSON.parse(value);
+            if(validGarageCoOpState(restored))garageCoopState=restored;
           }
         }
         restoreBlipGraffitiProgress();
@@ -2067,12 +2084,15 @@
     });
     const graffitiSurfaces={},graffitiGlowNight={value:0};
     for(const side of graffitiSides){
-      const canvas=document.createElement('canvas');canvas.width=graffitiWidth;canvas.height=graffitiHeight;
+      const [width,height]=isGarageGraffitiPanelId(side)
+        ?side==='garage-back-wall'?[1024,512]:[512,512]:[graffitiWidth,graffitiHeight];
+      const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
       const context=canvas.getContext('2d',{willReadFrequently:side==='east'||side==='west'});
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
       if(side==='east'||side==='west'){texture.flipY=false;texture.needsUpdate=true}
       texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;
-      const glowCanvas=document.createElement('canvas');glowCanvas.width=512;glowCanvas.height=128;
+      const glowCanvas=document.createElement('canvas');glowCanvas.width=Math.max(128,Math.round(width/4));
+      glowCanvas.height=Math.max(128,Math.round(height/4));
       const glowContext=glowCanvas.getContext('2d'),glowTexture=new THREE.CanvasTexture(glowCanvas);
       glowTexture.flipY=texture.flipY;
       glowTexture.wrapS=THREE.ClampToEdgeWrapping;glowTexture.wrapT=THREE.ClampToEdgeWrapping;
@@ -2163,15 +2183,15 @@
       updateSprayAvailability();
     }
     function prepareGarageGraffiti(buildings){
-      for(const site of buildings?.garages||[]){
-        site.root.traverse(mesh=>{
-          if(!mesh.isMesh||!mesh.geometry?.attributes?.uv||!mesh.material)return;
-          const overlay=material=>addGraffitiOverlay(material,'garage');
-          mesh.material=Array.isArray(mesh.material)?mesh.material.map(overlay):overlay(mesh.material);
-          graffitiSurfaces.garage.meshes.push(mesh);graffitiMeshes.push(mesh);graffitiMeshSides.set(mesh,'garage');
-        });
+      const site=buildings?.garages?.[0];
+      if(!site)return;
+      site.root.updateWorldMatrix(true,true);
+      for(const mesh of createGarageGraffitiPanels(THREE,site,graffitiSurfaces)){
+        world.add(mesh);
+        graffitiSurfaces[mesh.userData.graffitiPanelId].meshes.push(mesh);
+        graffitiMeshes.push(mesh);graffitiMeshSides.set(mesh,mesh.userData.graffitiPanelId);
       }
-      garageGraffitiReady=graffitiSurfaces.garage.meshes.length>0;
+      garageGraffitiReady=GARAGE_GRAFFITI_PANEL_IDS.every(side=>graffitiSurfaces[side].meshes.length===1);
     }
     function graffitiWallBounds(side){
       const bounds=new THREE.Box3();
@@ -2424,8 +2444,11 @@
       void postFileSave();
     }
     function graffitiPixel(side,uv){
-      return{x:THREE.MathUtils.clamp(uv.x*graffitiWidth,0,graffitiWidth),
-        y:THREE.MathUtils.clamp((side==='billboard'||side==='skate'||side==='halfpipe'||side==='funbox'?1-uv.y:uv.y)*graffitiHeight,0,graffitiHeight)};
+      const {width,height}=graffitiSurfaces[side].canvas;
+      const flipY=side==='billboard'||side==='skate'||side==='halfpipe'||side==='funbox'||
+        isGarageGraffitiPanelId(side);
+      return{x:THREE.MathUtils.clamp(uv.x*width,0,width),
+        y:THREE.MathUtils.clamp((flipY?1-uv.y:uv.y)*height,0,height)};
     }
     function selectedPaintRgb(){
       const color=sprayColorInput.value;
@@ -2453,7 +2476,8 @@
       }
       const distance=Math.hypot(end.x-start.x,end.y-start.y),steps=Math.max(1,Math.ceil(distance/Math.max(2,radius*.32)));
       const surface=graffitiSurfaces[side],mask=surface.glowContext;
-      mask.save();mask.scale(surface.glowCanvas.width/graffitiWidth,surface.glowCanvas.height/graffitiHeight);
+      mask.save();mask.scale(surface.glowCanvas.width/surface.canvas.width,
+        surface.glowCanvas.height/surface.canvas.height);
       mask.globalCompositeOperation='destination-out';mask.fillStyle='rgba(0,0,0,.52)';
       for(let i=0;i<=steps;i++){
         const t=i/steps,x=THREE.MathUtils.lerp(start.x,end.x,t),y=THREE.MathUtils.lerp(start.y,end.y,t);
@@ -2482,7 +2506,66 @@
         const materialIndices=billboardScreenMaterialIndices.get(entry.object);
         return side!=='billboard'||materialIndices?.has(entry.face?.materialIndex);
       });
-      return hit?{side:graffitiMeshSides.get(hit.object),uv:hit.uv.clone(),distance:hit.distance}:null;
+      if(!hit)return null;
+      const normal=hit.face?.normal?.clone();
+      if(normal){
+        normal.applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
+        if(normal.dot(graffitiRaycaster.ray.direction)>0)normal.negate();
+      }
+      return{side:graffitiMeshSides.get(hit.object),uv:hit.uv.clone(),distance:hit.distance,
+        point:hit.point.clone(),normal,objectName:hit.object.name,object:hit.object};
+    }
+    function garageCoopRequestFromHit(hit){
+      if(!isGarageGraffitiPanelId(hit?.side)||!hit.normal)return null;
+      return{panelId:hit.side,point:{x:hit.point.x,y:hit.point.y,z:hit.point.z},
+        normal:{x:hit.normal.x,y:hit.normal.y,z:hit.normal.z},uv:{x:hit.uv.x,y:hit.uv.y},
+        color:sprayColorInput.value};
+    }
+    function startGarageCoopFromHit(hit){
+      const request=garageCoopRequestFromHit(hit);
+      if(!request)return false;
+      if(worldSync?.isGuest())return worldSync.requestGarageCoop(request);
+      return handleGarageCoopRequest(request);
+    }
+    function handleGarageCoopRequest(request){
+      if(!ownsBlipBrain()||!alienModelLoaded||!navigationReady||isSleeping||isThinking||
+        activeAlienGraffiti||skateRide||gravityLeak||blipSpraySupply.level<=0||
+        (alienDecisionTarget&&!alienDecisionTarget.reached)||blipBrain.activeGoalPlan||!request)return false;
+      if(!isGarageGraffitiPanelId(request.panelId)||!garageGraffitiReady||
+        !/^#[\da-f]{6}$/i.test(request.color||''))return false;
+      const point=new THREE.Vector3(request.point?.x,request.point?.y,request.point?.z);
+      const normal=new THREE.Vector3(request.normal?.x,request.normal?.y,request.normal?.z);
+      const uv=request.uv;
+      if(![point.x,point.y,point.z,normal.x,normal.y,normal.z,uv?.x,uv?.y].every(Number.isFinite)||
+        uv.x<0||uv.x>1||uv.y<0||uv.y>1)return false;
+      const panel=graffitiSurfaces[request.panelId].meshes[0];
+      if(!panel)return false;
+      panel.updateWorldMatrix(true,false);
+      const localPoint=panel.worldToLocal(point.clone()),expectedNormal=new THREE.Vector3(0,0,1)
+        .applyQuaternion(panel.getWorldQuaternion(new THREE.Quaternion())).normalize();
+      if(Math.abs(localPoint.z)>.08||Math.abs(localPoint.x)>panel.geometry.parameters.width/2+.08||
+        Math.abs(localPoint.y)>panel.geometry.parameters.height/2+.08||Math.abs(normal.dot(expectedNormal))<.8)return false;
+      const pixel=graffitiPixel(request.panelId,new THREE.Vector2(uv.x,uv.y));
+      const doorId=request.panelId;
+      if(garageCoopState.completedDoors.some(door=>door.id===doorId))return false;
+      const distance=Math.hypot(character.position.x-point.x,character.position.z-point.z);
+      if(distance>24)return false;
+      const surface=graffitiSurfaces[request.panelId];
+      const region=createGarageCoOpRegion(pixel,{width:surface.canvas.width,height:surface.canvas.height});
+      const targetPosition=point.clone().addScaledVector(normal,1.25);
+      targetPosition.y=pathHeight(targetPosition.z);
+      const route=underpassAccessWaypoints(targetPosition).concat([
+        {position:targetPosition,objectName:request.panelId}
+      ]);
+      const first=route.shift();
+      const palette=createCoOpSprayPalette(request.color);
+      alienDecisionTarget={action:'paint_graffiti',graffitiSide:request.panelId,
+        position:(first?.position||targetPosition).clone(),objectName:first?.objectName||request.panelId,
+        waypoints:route,lookAt:point.clone(),reached:false,pace:1,
+        coOp:{doorId,panelId:request.panelId,region,palette,point:{x:point.x,y:point.y,z:point.z}}};
+      noteBlipSoundEvent('Spray hiss at a garage door',point);
+      nextAlienDecisionAt=0;
+      return true;
     }
     function finishSprayStroke(event){
       if(!sprayDrawing)return;
@@ -2518,13 +2601,19 @@
     spraySizeInput.addEventListener('input',()=>{spraySizeReadout.textContent=spraySizeInput.value});
     document.querySelector('#clearGraffiti').addEventListener('click',()=>{
       const side=clearGraffitiSide.value;
-      if(!graffitiWallsReady){showToast('Graffiti wall canvases are not ready yet.');return}
+      if(!graffitiWallsReady||side==='garage'&&!garageGraffitiReady){
+        showToast('Graffiti wall canvases are not ready yet.');return;
+      }
       if(!confirm(`Clear the saved paint from the ${side} wall?`))return;
-      const surface=graffitiSurfaces[side];surface.context.clearRect(0,0,graffitiWidth,graffitiHeight);surface.texture.needsUpdate=true;
-      surface.glowContext.clearRect(0,0,surface.glowCanvas.width,surface.glowCanvas.height);surface.glowTexture.needsUpdate=true;
+      const targets=side==='garage'?GARAGE_GRAFFITI_PANEL_IDS:[side];
+      for(const target of targets){
+        const surface=graffitiSurfaces[target];
+        surface.context.clearRect(0,0,surface.canvas.width,surface.canvas.height);surface.texture.needsUpdate=true;
+        surface.glowContext.clearRect(0,0,surface.glowCanvas.width,surface.glowCanvas.height);
+        surface.glowTexture.needsUpdate=true;saveGraffitiSurface(target);
+      }
       if(side==='east'||side==='west')graffitiStudioState.placements[side]=[];
       log(`Cleared the ${side} graffiti wall for a fresh coat.`);showToast(`${side.toUpperCase()} WALL CLEARED`);
-      saveGraffitiSurface(side);
     });
     const boombox=new THREE.Group();boombox.name='Tunnel Boombox';
     const boomboxMaterials={
@@ -4549,6 +4638,7 @@
       if(side==='billboard')return new THREE.Vector2(.5,.5);
       if(side==='halfpipe')return new THREE.Vector2(.88,.38);
       if(side==='funbox')return new THREE.Vector2(.5,.5);
+      if(isGarageGraffitiPanelId(side))return new THREE.Vector2(.5,.5);
       const center=graffitiWallCenter(side);
       const origin=character.getWorldPosition(new THREE.Vector3());origin.y+=characterHeight*.52;
       if(side==='east'||side==='west')center.z=origin.z;
@@ -4586,36 +4676,33 @@
       candidates.sort((a,b)=>a.coverage-b.coverage||a.tie-b.tie);
       return candidates[0]||null;
     }
-    function chooseGaragePaintingSpot(){
+    function chooseGaragePaintingSpot(requestedSide=null){
       const candidates=[],raycaster=new THREE.Raycaster();
-      for(const site of neighborhoodBuildings?.garages||[]){
-        const bounds=site.bounds,center=bounds.getCenter(new THREE.Vector3()),meshes=[];
-        site.root.traverse(mesh=>{if(mesh.isMesh&&graffitiMeshSides.get(mesh)==='garage')meshes.push(mesh)});
-        const edges=[
-          {axis:'x',value:bounds.min.x-1.05,sign:1},
-          {axis:'x',value:bounds.max.x+1.05,sign:-1},
-          {axis:'z',value:bounds.min.z-1.05,sign:1},
-          {axis:'z',value:bounds.max.z+1.05,sign:-1}
-        ];
-        for(const edge of edges)for(let index=0;index<7;index++){
-          const fraction=(index+1)/8;
-          const x=edge.axis==='x'?edge.value:THREE.MathUtils.lerp(bounds.min.x,bounds.max.x,fraction);
-          const z=edge.axis==='z'?edge.value:THREE.MathUtils.lerp(bounds.min.z,bounds.max.z,fraction);
+      const sides=requestedSide?[requestedSide]:GARAGE_GRAFFITI_PANEL_IDS;
+      for(const side of sides){
+        const surface=graffitiSurfaces[side],mesh=surface?.meshes[0];
+        if(!mesh)continue;
+        mesh.updateWorldMatrix(true,false);
+        const normal=new THREE.Vector3(0,0,1).transformDirection(mesh.matrixWorld);
+        const panelWidth=mesh.geometry.parameters.width;
+        for(const offset of [-.24,0,.24]){
+          const wallPoint=new THREE.Vector3(offset*panelWidth,0,0).applyMatrix4(mesh.matrixWorld);
+          const x=wallPoint.x+normal.x*1.15,z=wallPoint.z+normal.z*1.15;
           const y=findWalkableGround(x,z,character.position.y+2,8,.55),point=new THREE.Vector3(x,y??0,z);
           if(y===null||!isOpenGroundSpot(x,z,y)||isRecentRoamSpot(alienRecentSpots,point)||
             isRecentRoamSpot(alienBlockedSpots,point))continue;
-          const direction=new THREE.Vector3(center.x-x,0,center.z-z).normalize();
+          const direction=normal.clone().negate();
           raycaster.set(new THREE.Vector3(x,y+characterHeight*.52,z),direction);
-          raycaster.near=0;raycaster.far=8;
-          const hit=raycaster.intersectObjects(meshes,false).find(entry=>entry.uv);
+          raycaster.near=0;raycaster.far=4;
+          const hit=raycaster.intersectObject(mesh,false).find(entry=>entry.uv);
           if(!hit)continue;
-          const pixel=graffitiPixel('garage',hit.uv),surface=graffitiSurfaces.garage;
+          const pixel=graffitiPixel(side,hit.uv);
           const left=Math.max(0,Math.floor(pixel.x-80)),top=Math.max(0,Math.floor(pixel.y-65));
-          const width=Math.min(160,graffitiWidth-left),height=Math.min(130,graffitiHeight-top);
+          const width=Math.min(160,surface.canvas.width-left),height=Math.min(130,surface.canvas.height-top);
           const pixels=surface.context.getImageData(left,top,width,height).data;
           let coverage=0;
           for(let offset=3;offset<pixels.length;offset+=64)coverage+=pixels[offset];
-          candidates.push({position:point,lookAt:hit.point.clone(),coverage,tie:Math.random()});
+          candidates.push({side,position:point,lookAt:hit.point.clone(),coverage,tie:Math.random()});
         }
       }
       candidates.sort((a,b)=>a.coverage-b.coverage||a.tie-b.tie);
@@ -4629,7 +4716,7 @@
       thoughtBubble.style.display='block';
       playEstateTone('rattle');
     }
-    function beginAlienGraffitiPainting(side){
+    function beginAlienGraffitiPainting(side,coOp=null){
       if(blipSpraySupply.level<=0){
         startEmptySprayShake(clock.elapsedTime);scheduleAlienFreeWill();return;
       }
@@ -4639,14 +4726,16 @@
       }
       emptySprayShakeUntil=0;alienSprayCanGroup.rotation.z=0;
       alienSprayMist.visible=false;alienSprayGlow.visible=false;
-      const uv=alienGraffitiCenterUv(side),pixel=graffitiPixel(side,uv);
+      const surface=graffitiSurfaces[side];
+      if(!surface)throw new Error(`Graffiti surface is unavailable: ${side}`);
+      const uv=coOp?null:alienGraffitiCenterUv(side),pixel=coOp?.region.center||graffitiPixel(side,uv);
       const tunnel=side==='east'||side==='west',level=graffitiSkillLevel();
       const rank=level==='KING'?2:level==='BOMBER'?1:0;
-      const width=(tunnel?[170,300,540]:[500,760,1100])[rank];
-      const height=(tunnel?[130,180,260]:[300,360,440])[rank];
+      const width=Math.min(coOp?.region.width||(tunnel?[170,300,540]:[500,760,1100])[rank],surface.canvas.width);
+      const height=Math.min(coOp?.region.height||(tunnel?[130,180,260]:[300,360,440])[rank],surface.canvas.height);
       const center={
-        x:THREE.MathUtils.clamp(pixel.x,width/2,graffitiWidth-width/2),
-        y:THREE.MathUtils.clamp(pixel.y,height/2,graffitiHeight-height/2)
+        x:THREE.MathUtils.clamp(pixel.x,width/2,surface.canvas.width-width/2),
+        y:THREE.MathUtils.clamp(pixel.y,height/2,surface.canvas.height-height/2)
       };
       const inspiration=personality.lastResearch?.title||null;
       const selectedTrack=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
@@ -4665,7 +4754,9 @@
           deepOrbitUnlocked:estateInteractionState.deepOrbitUnlocked,daydreamInspiration:blipBrain.daydreamInspiration});
       const directive=ownsBlipBrain()&&blipBrain.graffitiDirective?.wallId===side
         ?blipBrain.graffitiDirective:null;
-      const artConcept=directive?createDirectedGraffitiArtConcept(directive,baseArtConcept):baseArtConcept;
+      const directedArtConcept=directive?createDirectedGraffitiArtConcept(directive,baseArtConcept):baseArtConcept;
+      const artConcept=coOp?{...directedArtConcept,palette:coOp.palette.slice(),inspirationNote:'shared garage colours'}:
+        directedArtConcept;
       if(ownsBlipBrain()){
         blipBrain.activeArtConcept=artConcept;
         if(blipBrain.daydreamInspiration?.until>Date.now())blipBrain.daydreamInspiration=null;
@@ -4683,7 +4774,8 @@
         inspiration:personality.lastResearch&&!personality.lastResearch.inspired?inspiration:null,
         elapsed:0,shakeRemaining:.8,nextStroke:0,paintSavedAt:0,duration:Math.max(9,piece.strokes.length*.09)/
           (blipSpraySupply.tier==='pro'?1.35:1)/
-          (isUkGaragePlaying()?1.5:1)
+          (isUkGaragePlaying()?1.5:1),
+        coOp
       };
       alienSprayCanMaterial.color.set(activeAlienGraffiti.accent);
       alienSprayCanMaterial.emissive.set(activeAlienGraffiti.accent);
@@ -4693,7 +4785,7 @@
       thoughtBubble.textContent=`${artConcept.word} in ${artConcept.style}: ${artConcept.inspirationNote}.`;
       if(blipBrain.activeGoalPlan)thoughtBubble.textContent=`${blipGoalDescription(blipBrain)} — ${thoughtBubble.textContent}`;
       const location=side==='billboard'?'estate billboard':side==='funbox'?'funbox':side==='halfpipe'?'halfpipe':
-        side==='skate'?'skate ledge':side==='garage'?'garage block':`${side} tunnel wall`;
+        side==='skate'?'skate ledge':isGarageGraffitiPanelId(side)?'garage block':`${side} tunnel wall`;
       thoughtBubble.style.display='block';log(`Started spraying a new piece on the ${location}.`);
     }
     const alienSprayArmRotation=new THREE.Euler(),alienSprayArmQuaternion=new THREE.Quaternion();
@@ -4732,7 +4824,8 @@
         drawBlipStroke(context,stroke);
         context.restore();
         const surface=graffitiSurfaces[session.side],mask=surface.glowContext;
-        mask.save();mask.scale(surface.glowCanvas.width/graffitiWidth,surface.glowCanvas.height/graffitiHeight);
+        mask.save();mask.scale(surface.glowCanvas.width/surface.canvas.width,
+          surface.glowCanvas.height/surface.canvas.height);
         mask.translate(session.center.x-session.width/2,session.center.y-session.height/2);
         mask.scale(session.width/1024,session.height/512);
         const accent=session.artConcept.glowAccent&&
@@ -4806,13 +4899,28 @@
           increaseFamiliarity(.1);saveBlipBrain();renderBlipLearning();
         }
       }
+      if(session.coOp&&ownsBlipBrain()&&
+        !garageCoopState.completedDoors.some(door=>door.id===session.coOp.doorId)){
+        const completedAt=Date.now(),previousState=garageCoopState;
+        garageCoopState={version:1,completedDoors:[...garageCoopState.completedDoors,
+          {id:session.coOp.doorId,at:completedAt}].slice(-40)};
+        if(saveGarageCoopState()){
+          const reward=recordBlipCoOpGarageMural(blipBrain,completedAt);
+          changeNeed('joy',reward.joyGain);renderNeeds();saveNeeds();
+          saveBlipBrain();renderBlipLearning();
+          logCoOpMural(session.coOp.doorId,completedAt);
+          recordBrainEpisode('garage-coop',
+            `Finished a shared garage-door mural at ${session.coOp.doorId}.`,0);
+          showToast(`CO-OP MURAL · +${reward.standingGain} STANDING · STREET ART +${reward.streetArtXpGain.toFixed(1)} XP`);
+        }else garageCoopState=previousState;
+      }
       const label='Alien graffiti';
       const opinion=`Painted a hand-drawn piece on the ${location}.`;
       recordDiscovery(`alien-graffiti:${session.side}:${Date.now()}`,label,opinion,2);
       recordWallGraffitiXp(session.side);
       billboardState.graffitiSessions++;graffitiStudioState.sessions=billboardState.graffitiSessions;
       void postFileSave();updateBillboardPosterStatus();
-      thoughtBubble.textContent=session.side==='billboard'
+      thoughtBubble.textContent=session.coOp?'Two colours, one garage door. That looks right.':session.side==='billboard'
         ?"There. A bit of me right over the chicken advert."
         :session.side==='funbox'?'The funbox looks more like home now.'
         :session.side==='halfpipe'?'A splash of colour for the ramp.'
@@ -4949,6 +5057,16 @@
       if(!ownsBlipBrain())return;
       try{worldStore.setItem('underpassBlipBrain',JSON.stringify(blipBrain))}
       catch(error){console.error('Blip brain could not be saved:',error);showToast('BLIP BRAIN COULD NOT BE SAVED')}
+    }
+    function saveGarageCoopState(){
+      if(!ownsBlipBrain()||!validGarageCoOpState(garageCoopState))return false;
+      try{
+        worldStore.setItem('underpassGarageCoop',JSON.stringify(garageCoopState));
+        void postFileSave();return true;
+      }catch(error){
+        console.error('Garage co-op state could not be saved:',error);
+        showToast('GARAGE CO-OP MILESTONE COULD NOT BE SAVED');return false;
+      }
     }
     function recordVisitorRitual(ritual,hostRequest=false){
       if(worldSync?.isGuest()&&!hostRequest)return worldSync.requestVisitorRitual(ritual);
@@ -5937,7 +6055,7 @@
     renderPocketChange();
     document.querySelector('#shopMenuClose').addEventListener('click',closeBossmanMenu);
     document.querySelector('#shopMenuDone').addEventListener('click',closeBossmanMenu);
-    const {savedLogs,log,logAt,replaceLogs}=createDiary({worldStore,diaryList,diaryCount,getAlienIdentity:()=>alienIdentity});
+    const {savedLogs,log,logAt,logCoOpMural,replaceLogs}=createDiary({worldStore,diaryList,diaryCount,getAlienIdentity:()=>alienIdentity});
     function persistOfflineCatchup(at=Date.now()){
       if(worldSync&&!worldSync.isHost())return false;
       worldStore.setItem('underpassOfflineCatchup',JSON.stringify({version:1,lastActiveAt:at}));
@@ -5956,9 +6074,9 @@
       if(events.length&&Math.random()<.3){
         const sides=['east','west'];
         if(billboardScreenReady)sides.push('billboard');
-        if(garageGraffitiReady)sides.push('garage');
-        const side=garageGraffitiReady&&Math.random()<.4?'garage':sides[Math.floor(Math.random()*sides.length)];
-        const topic=side==='garage'?'PIXEL ORBIT':'COSMIC STRAY';
+        if(garageGraffitiReady)sides.push(...GARAGE_GRAFFITI_PANEL_IDS);
+        const side=sides[Math.floor(Math.random()*sides.length)];
+        const topic=isGarageGraffitiPanelId(side)?'PIXEL ORBIT':'COSMIC STRAY';
         if(createGraffitiBuild(topic,side,false)){
           logAt(`[OFFLINE] Blip painted a ${topic.toLowerCase()} piece on the ${side} surface.`,
             Math.min(now,events[events.length-1].at+1));
@@ -8565,8 +8683,8 @@
       thoughtBubble.style.display='block';
     }
     function createGraffitiBuild(topic,side=null,announce=true){
-      side=side|| (Math.random()<.5?'east':'west');
-      if(!graffitiSurfaces[side]||side==='garage'&&!garageGraffitiReady)return false;
+      side=side||(Math.random()<.5?'east':'west');
+      if(!graffitiSurfaces[side]||isGarageGraffitiPanelId(side)&&!garageGraffitiReady)return false;
       const uv=new THREE.Vector2(.5,.5),pixel=graffitiPixel(side,uv);
       const context=graffitiSurfaces[side].context;
       context.save();context.fillStyle='#54fff1';context.strokeStyle='#20272d';context.lineWidth=10;
@@ -9281,10 +9399,12 @@
         const canControlReady=billboardState.graffitiSessions>=3||needs.wonder>=82;
         const masterBurner=blipBrain.hobbies.streetArt.xp>=75&&billboardScreenReady&&Math.random()<.65;
         const directiveWall=blipBrain.graffitiDirective?.wallId;
+        const directedGaragePanel=isGarageGraffitiPanelId(directiveWall)?directiveWall:null;
         const directedWallReady={east:graffitiWallsReady,west:graffitiWallsReady,billboard:billboardScreenReady,
-          skate:Boolean(skateLedge),halfpipe:Boolean(halfpipe),funbox:Boolean(skateArea),garage:garageGraffitiReady};
+          skate:Boolean(skateLedge),halfpipe:Boolean(halfpipe),funbox:Boolean(skateArea),
+          ...Object.fromEntries(GARAGE_GRAFFITI_PANEL_IDS.map(side=>[side,garageGraffitiReady]))};
         graffitiSide=directedWallReady[directiveWall]?directiveWall:masterBurner?'billboard':
-          garageGraffitiReady&&Math.random()<.16?'garage':
+          garageGraffitiReady&&Math.random()<.16?'garage-door-3':
           skateArea&&Math.random()<.18?'funbox':
           halfpipe&&Math.random()<.18?'halfpipe':
           skateLedge&&Math.random()<.25?'skate':
@@ -9303,10 +9423,10 @@
         }else if(graffitiSide==='funbox'){
           position=skateArea.graffitiApproach.clone();objectName='Funbox Graffiti';
           lookAt=graffitiWallCenter('funbox');
-        }else if(graffitiSide==='garage'){
-          const spot=chooseGaragePaintingSpot();
+        }else if(isGarageGraffitiPanelId(graffitiSide)){
+          const spot=chooseGaragePaintingSpot(directedGaragePanel);
           if(!spot)return assignAlienTarget('wander');
-          position=spot.position;objectName='Garage block graffiti';lookAt=spot.lookAt;
+          graffitiSide=spot.side;position=spot.position;objectName=spot.side;lookAt=spot.lookAt;
         }else{
           const spot=chooseTunnelPaintingSpot(graffitiSide);
           if(!spot)return assignAlienTarget('wander');
@@ -9382,7 +9502,7 @@
         action,position:firstWaypoint.position.clone(),objectName:firstWaypoint.objectName,
         waypoints,lookAt,reached:false,pace:chooseAlienPace(action),zoneId,
         graffitiSide,
-        arrivalAnimation:/GraffitiWall/.test(objectName)||graffitiSide==='garage'||action==='visit_boombox'||
+        arrivalAnimation:/GraffitiWall/.test(objectName)||isGarageGraffitiPanelId(graffitiSide)||action==='visit_boombox'||
           worldDressing?.curiosityTargets.some(target=>target.id===zoneId)||
           (action==='wander'&&Math.random()<.35)?'look':undefined
       };
@@ -9919,7 +10039,8 @@
       direct_graffiti_piece:args=>{
         const directive=normalizeGeminiGraffitiDirective(args);
         const ready={east:graffitiWallsReady,west:graffitiWallsReady,billboard:billboardScreenReady,
-          skate:Boolean(skateLedge),halfpipe:Boolean(halfpipe),funbox:Boolean(skateArea),garage:garageGraffitiReady};
+          skate:Boolean(skateLedge),halfpipe:Boolean(halfpipe),funbox:Boolean(skateArea),
+          ...Object.fromEntries(GARAGE_GRAFFITI_PANEL_IDS.map(side=>[side,garageGraffitiReady]))};
         if(!ready[directive.wallId])return{ok:false,message:'That graffiti surface is not available'};
         blipBrain.graffitiDirective={...directive,createdAt:Date.now()};
         blipBrain.lastFiredReason=`Gemini directed the next mural: ${directive.concept}.`;
@@ -10481,6 +10602,7 @@
       if(!hit){previousSprayUv=null;return}
       if(!sprayDrawing){
         sprayDrawing=true;activeSpraySide=hit.side;previousSprayUv=hit.uv;
+        if(isGarageGraffitiPanelId(hit.side))startGarageCoopFromHit(hit);
         paintSpraySegment(hit.side,hit.uv,hit.uv);return;
       }
       if(hit.side!==activeSpraySide){
@@ -12410,7 +12532,7 @@
             }
           }else if(alienDecisionTarget.action==='paint_graffiti'){
             advanceBrainStep('travel_paint');
-            beginAlienGraffitiPainting(alienDecisionTarget.graffitiSide||'east');
+            beginAlienGraffitiPainting(alienDecisionTarget.graffitiSide||'east',alienDecisionTarget.coOp||null);
           }else if(alienDecisionTarget.action==='inspect_billboard'||
             (alienDecisionTarget.action==='wander'&&/Estate Billboard/i.test(alienDecisionTarget.objectName))){
             const firstVisit=!billboardState.noticed;
@@ -12739,6 +12861,10 @@
             const incoming=JSON.parse(value);
             if(!validLaunderetteState(incoming))throw new TypeError('Invalid launderette state');
             launderetteState=incoming;
+          }else if(name==='underpassGarageCoop'){
+            const incoming=JSON.parse(value);
+            if(!validGarageCoOpState(incoming))throw new TypeError('Invalid garage co-op state');
+            garageCoopState=incoming;
           }
           else if(name==='underpassNeeds'){
             const incoming=JSON.parse(value);
@@ -12824,6 +12950,7 @@
         worldSync.setValue('underpassShopState',worldStore.getItem('underpassShopState'));
       }
       if(worldSync.isHost())worldSync.setValue('underpassLaunderetteState',JSON.stringify(launderetteState));
+      if(worldSync.isHost())saveGarageCoopState();
       if(worldSync.isHost())saveEstateInteractions();
       if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
     }else performOfflineTimeCatchup();
@@ -12891,6 +13018,14 @@
       graffitiSkillXp=0;graffitiStudioState.xp=0;graffitiStudioState.sessions=0;
       graffitiStudioState.motifs=[];graffitiStudioState.lastWall=null;
       graffitiStudioState.placements={east:[],west:[]};billboardState.graffitiSessions=0;
+      garageCoopState={version:1,completedDoors:[]};
+      for(const side of GARAGE_GRAFFITI_PANEL_IDS){
+        const surface=graffitiSurfaces[side];
+        surface.context.clearRect(0,0,surface.canvas.width,surface.canvas.height);
+        surface.texture.needsUpdate=true;
+        surface.glowContext.clearRect(0,0,surface.glowCanvas.width,surface.glowCanvas.height);
+        surface.glowTexture.needsUpdate=true;saveGraffitiSurface(side);
+      }
       blipBuilds=[];blipRequestsStorageSupported=true;blipRequests={version:1,active:[],completed:[]};
       if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
       for(const object of [...world.children])if(object.name.startsWith('Blip Build ·'))world.remove(object);
@@ -12916,6 +13051,7 @@
       saveBlipBrain();saveCatBrains();saveNeeds();saveAlienMemory();saveAlienIdentity();saveComfySpotState();
       savePersonality();saveShopState();saveSleepState();saveBlipData('underpassBlipRequests',blipRequests);
       worldStore.setItem('underpassBlipGraffitiProgress',JSON.stringify(graffitiStudioState));
+      saveGarageCoopState();
       worldStore.setItem('underpassBlipBuilds','[]');
       worldStore.setItem('underpassLocalThoughtHistory','[]');
       replaceLogs('[]');worldStore.setItem('underpassDiary','[]');

@@ -46,6 +46,7 @@ test('live painting passes rank, mood, can tier and deliberate art choices to th
   runInNewContext(`
     let activeAlienGraffiti=null,emptySprayShakeUntil=0,launderetteState={buffUntil:0};
     const graffitiWidth=2048,graffitiHeight=512,blipSpraySupply={level:100,tier:'cosmic'};
+    const graffitiSurfaces={east:{canvas:{width:2048,height:512}}};
     const THREE={MathUtils:{clamp:(n,min,max)=>Math.max(min,Math.min(max,n))}};
     const clock={elapsedTime:1},personality={mood:'cozy',lastResearch:null};
     const novelty={vibe:{label:'Art Grind'}},needs={wonder:90},graffitiStudioState={motifs:[]};
@@ -57,6 +58,7 @@ test('live painting passes rank, mood, can tier and deliberate art choices to th
     const character={position:{x:0,z:0}},boombox={position:{x:0,z:0}},worldZones={},soundOn=true,boomboxVolume=1;
     function activePlaylistTrack(){return 'garage'}
     function isUkGaragePlaying(){return true}
+    function isGarageGraffitiPanelId(){return false}
     function resolveBlipMemoryZoneId(){return null}
     function ownsBlipBrain(){return true}
     function saveBlipBrain(){} function renderBlipLearning(){}
@@ -93,7 +95,8 @@ test('Blip shakes before painting and only cosmic accents enter the glow mask',a
       const blipSpraySupply={level:100,tier},graffitiWidth=2048,graffitiHeight=512,masks=[];
       const paint={save(){},restore(){},translate(){},scale(){}};
       const mask={...paint,globalCompositeOperation:''};
-      const graffitiSurfaces={east:{context:paint,texture:{},glowContext:mask,glowCanvas:{width:512,height:128},glowTexture:{}}};
+      const graffitiSurfaces={east:{context:paint,texture:{},glowContext:mask,
+        canvas:{width:2048,height:512},glowCanvas:{width:512,height:128},glowTexture:{}}};
       const alienSprayCanGroup={position:new THREE.Vector3(),rotation:{z:0}},characterMotion={rotation:{x:0}};
       const alienSprayMist={visible:false},alienSprayGlow={visible:false},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
       function drawBlipStroke(ctx,stroke){if(ctx===mask)masks.push([stroke.role,ctx.globalCompositeOperation])}
@@ -129,7 +132,8 @@ test('empty can stops a piece mid-session, saves partial paint, and restores the
       let saved=0,painted=0,scheduled=0,atWaypoint=false,waypointPause=0,emptySprayShakeUntil=0;
       const blipSpraySupply={level:.5,tier:'starter'},graffitiWidth=2048,graffitiHeight=512;
       const canvas={save(){},restore(){},translate(){},scale(){}};
-      const graffitiSurfaces={east:{context:canvas,texture:{},glowContext:canvas,glowCanvas:{width:512,height:128},glowTexture:{}}};
+      const graffitiSurfaces={east:{context:canvas,texture:{},glowContext:canvas,
+        canvas:{width:2048,height:512},glowCanvas:{width:512,height:128},glowTexture:{}}};
       const base=new THREE.Quaternion(),arm={quaternion:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),1)};
       let activeAlienGraffiti={side:'east',elapsed:0,duration:2,nextStroke:0,paintSavedAt:0,artConcept:{glowAccent:false},
         strokes:[{tip:{x:1,y:1}},{tip:{x:2,y:2}}],center:{x:0,y:0},width:1024,height:512,arm,armBase:base};
@@ -175,7 +179,8 @@ test('the last stroke can finish the artwork and empty the can at the same time'
     let atWaypoint=false,waypointPause=0,emptySprayShakeUntil=0,lastAlienGraffitiAt=0,xp=0;
     const blipSpraySupply={level:.5,tier:'starter'},graffitiWidth=2048,graffitiHeight=512;
     const canvas={save(){},restore(){},translate(){},scale(){}};
-    const graffitiSurfaces={east:{context:canvas,texture:{},glowContext:canvas,glowCanvas:{width:512,height:128},glowTexture:{}}};
+    const graffitiSurfaces={east:{context:canvas,texture:{},glowContext:canvas,
+      canvas:{width:2048,height:512},glowCanvas:{width:512,height:128},glowTexture:{}}};
     const graffitiStudioState={motifs:[],placements:{east:[]}},billboardState={graffitiSessions:0};
     const alienSprayCanGroup={visible:true,position:new THREE.Vector3(),rotation:{z:0}};
     const alienSprayMist={visible:true},alienSprayGlow={visible:true},characterMotion={rotation:{x:0}};
@@ -214,6 +219,7 @@ test('host completion learns the mural concept and records an episodic memory',a
     const blipSpraySupply={level:.5,tier:'cosmic'},graffitiWidth=2048,graffitiHeight=512;
     const canvas={save(){},restore(){},translate(){},scale(){}};
     const graffitiSurfaces={billboard:{context:canvas,texture:{},glowContext:canvas,
+      canvas:{width:2048,height:512},
       glowCanvas:{width:512,height:128},glowTexture:{}}};
     let activeAlienGraffiti={side:'billboard',elapsed:0,duration:.1,shakeRemaining:0,nextStroke:0,paintSavedAt:0,
       strokes:[{role:'letter-fill',tip:{x:1,y:1}}],center:{x:1,y:1},width:1024,height:512,canTier:'cosmic',artConcept};

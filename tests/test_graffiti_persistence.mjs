@@ -11,14 +11,14 @@ const legacySource=readFileSync(new URL('../src/legacy-music.js',import.meta.url
 const {isRetiredMusicKey,migrateRetiredMusicValue}=
   await import(`data:text/javascript;base64,${legacySource.toString('base64')}`);
 const graffitiSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
-const {BLIP_GRAFFITI_SURFACE_IDS}=
+const {BLIP_GRAFFITI_SURFACE_IDS,GARAGE_GRAFFITI_PANEL_IDS}=
   await import(`data:text/javascript;base64,${graffitiSource.toString('base64')}`);
 
 function harness(hostname,loadData){
   const context={hostname,loadData,requests:[],isRetiredMusicKey,migrateRetiredMusicValue,
     BLIP_GRAFFITI_SURFACE_IDS};
   runInNewContext(`
-    const graffitiSides=['east','west','billboard','skate','halfpipe','funbox'];
+    const graffitiSides=BLIP_GRAFFITI_SURFACE_IDS.slice();
     const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>\`glow-\${side}\`)];
     const graffitiImages={};
     const graffitiStudioState={xp:0,motifs:[],lastWall:null,placements:{east:[],west:[]}};
@@ -68,16 +68,21 @@ test('GitHub Pages skips file API and does not read old browser graffiti',async(
 });
 
 test('server restores and saves guestbook, settings, graffiti and skill from memory',async()=>{
+  const garageSnapshots=Object.fromEntries(GARAGE_GRAFFITI_PANEL_IDS.flatMap((id,index)=>[
+    [id,`data:image/png;base64,garage-${index}`],
+    [`glow-${id}`,`data:image/png;base64,garage-glow-${index}`]
+  ]));
   const data={localStorage:{underpassGraffitiSkill:'{"xp":5}', 'underpassGraffiti:skate':'data:image/png;base64,old',
     underpassGuestbook:'[{"name":"Visitor","message":"Hello"}]',underpassBatterySaver:'true',
     underpassShopState:'{"pence":75,"purchases":[],"paintLevel":32,"canTier":"pro"}'},
     graffiti:{east:'data:image/png;base64,east',west:'data:image/png;base64,west',
-      'glow-east':'data:image/png;base64,glow'}};
+      'glow-east':'data:image/png;base64,glow',...garageSnapshots}};
   const {api,requests}=harness('localhost',data);
   await api.initializeFileSave();
   assert.equal(api.graffitiStudioState.xp,5);
   assert.equal(api.graffitiImages.skate,'data:image/png;base64,old');
   assert.equal(api.graffitiImages['glow-east'],'data:image/png;base64,glow');
+  for(const [side,image] of Object.entries(garageSnapshots))assert.equal(api.graffitiImages[side],image);
   assert.equal(api.worldStore.getItem('underpassGuestbook'),data.localStorage.underpassGuestbook);
   assert.equal(api.worldStore.getItem('underpassBatterySaver'),'true');
   assert.equal(api.worldStore.getItem('underpassShopState'),data.localStorage.underpassShopState);
@@ -86,12 +91,23 @@ test('server restores and saves guestbook, settings, graffiti and skill from mem
   await api.postFileSave();
   const sent=JSON.parse(requests.find(request=>request.url.endsWith('save')).body);
   assert.equal(sent.graffiti.funbox,'data:image/png;base64,funbox');
+  for(const [side,image] of Object.entries(garageSnapshots))assert.equal(sent.graffiti[side],image);
   assert.equal(sent.graffitiStudio.xp,5);
   assert.deepEqual(sent.graffitiStudio.motifs,['cat']);
   assert.equal(sent.localStorage.underpassGuestbook,data.localStorage.underpassGuestbook);
   assert.equal(sent.localStorage.underpassBatterySaver,'true');
   assert.equal(sent.localStorage.underpassShopState,data.localStorage.underpassShopState);
   assert.equal(Object.keys(sent.localStorage).some(key=>key.startsWith('underpassGraffiti')),false);
+});
+
+test('garage co-op completion milestones persist in the server save snapshot',async()=>{
+  const state=JSON.stringify({version:1,completedDoors:[{id:'garages.001:bay-3',at:5000}]});
+  const {api,requests}=harness('localhost',{localStorage:{underpassGarageCoop:state}});
+  await api.initializeFileSave();
+  assert.equal(api.worldStore.getItem('underpassGarageCoop'),state);
+  await api.postFileSave();
+  const sent=JSON.parse(requests.find(request=>request.url.endsWith('save')).body);
+  assert.equal(sent.localStorage.underpassGarageCoop,state);
 });
 
 test('local legacy music state is removed while other saved data survives',async()=>{

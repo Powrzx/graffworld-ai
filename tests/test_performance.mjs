@@ -49,7 +49,8 @@ test('alien graffiti uploads only when new strokes are drawn',()=>{
     const texture={set needsUpdate(value){if(value)uploads++}};
     const paint={save(){},translate(){},scale(){},restore(){}};
     const mask={...paint};
-    const graffitiSurfaces={east:{context:paint,texture,glowContext:mask,glowCanvas:{width:512,height:128},glowTexture:{}}};
+    const graffitiSurfaces={east:{context:paint,texture,glowContext:mask,
+      canvas:{width:2048,height:512},glowCanvas:{width:512,height:128},glowTexture:{}}};
     const graffitiWidth=2048,graffitiHeight=512,blipSpraySupply={level:100,tier:'starter'};
     function consumeSprayStroke(supply){supply.level-=.5;return true}
     function saveShopState(){} function renderGraffShopSupply(){}

@@ -247,7 +247,8 @@ const blipToolHandlers=[
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
   'direct_graffiti_piece','social_chirp'
 ];
-const blipToolWallIds=['east','west','billboard','skate','halfpipe','funbox','garage'];
+const blipToolWallIds=['east','west','billboard','skate','halfpipe','funbox',
+  'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
 function toolArgsMatch(args,required,optional=[]){
   return args&&typeof args==='object'&&!Array.isArray(args)&&
     required.every(key=>Object.hasOwn(args,key))&&

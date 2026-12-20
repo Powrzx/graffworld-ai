@@ -5,13 +5,53 @@ import { readFile } from 'node:fs/promises';
 // Import as an ES module even when the host project has no package.json.
 const source = await readFile(new URL('../src/blip-graffiti-studio.js', import.meta.url), 'utf8');
 const { generateAlienPiece, drawBlipStroke, BLIP_GRAFFITI_SURFACE_IDS,
-  normalizeGeminiGraffitiDirective,createDirectedGraffitiArtConcept } = await import(
+  normalizeGeminiGraffitiDirective,createDirectedGraffitiArtConcept,isGarageBayDoorHit,
+  GARAGE_GRAFFITI_PANEL_IDS,isGarageGraffitiPanelId,garageBayDoorId,createGarageCoOpRegion,
+  createCoOpSprayPalette,validGarageCoOpState } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 );
 
-test('garage wall is a supported graffiti canvas',()=>{
-  assert.ok(BLIP_GRAFFITI_SURFACE_IDS.includes('garage'));
+test('garage graffiti has six independently addressed panel canvases',()=>{
+  assert.deepEqual(GARAGE_GRAFFITI_PANEL_IDS,[
+    'garage-door-2','garage-door-3','garage-door-4',
+    'garage-left-side','garage-right-side','garage-back-wall'
+  ]);
+  assert.ok(GARAGE_GRAFFITI_PANEL_IDS.every(id=>BLIP_GRAFFITI_SURFACE_IDS.includes(id)));
+  assert.ok(GARAGE_GRAFFITI_PANEL_IDS.every(isGarageGraffitiPanelId));
+  assert.equal(isGarageGraffitiPanelId('garage'),false);
   assert.equal(new Set(BLIP_GRAFFITI_SURFACE_IDS).size,BLIP_GRAFFITI_SURFACE_IDS.length);
+});
+
+test('garage bay hit classification and adjacent co-op painting regions stay within one bay',()=>{
+  const bounds={min:{x:0,y:0,z:0},max:{x:10,y:4,z:3}};
+  assert.equal(isGarageBayDoorHit({normal:{x:0,y:0,z:-1},point:{x:5,y:2,z:0},bounds}),true);
+  assert.equal(isGarageBayDoorHit({normal:{x:0,y:1,z:0},point:{x:5,y:3,z:0},bounds}),false);
+  assert.equal(isGarageBayDoorHit({normal:{x:1,y:0,z:0},point:{x:5,y:2,z:0},bounds}),false);
+  assert.equal(isGarageBayDoorHit({normal:{x:0,y:0,z:-1},point:{x:5,y:.1,z:0},bounds}),false);
+  assert.equal(garageBayDoorId('garages.001',{x:220}), 'garages.001:bay-2');
+  const region=createGarageCoOpRegion({x:100,y:250},{doorIndex:0});
+  assert.equal(region.blipHalf,'right');
+  assert.ok(region.center.x>102.4&&region.center.x<204.8);
+  assert.ok(region.center.y>=region.height/2&&region.center.y<=512-region.height/2);
+  assert.equal(createGarageCoOpRegion({x:180,y:250},{doorIndex:0}).blipHalf,'left');
+  assert.throws(()=>garageBayDoorId('arcade',{x:1}),/Invalid garage bay/);
+  const panelRegion=createGarageCoOpRegion({x:450,y:200},{width:512,height:512});
+  assert.equal(panelRegion.blipHalf,'left');
+  assert.ok(panelRegion.center.x<256);
+  assert.ok(panelRegion.width<256);
+});
+
+test('co-op palette keeps the active spray color and validates persisted completion IDs',()=>{
+  const palette=createCoOpSprayPalette('#12a4ef');
+  assert.equal(palette[0],'#12a4ef');
+  assert.equal(new Set(palette).size,3);
+  assert.throws(()=>createCoOpSprayPalette('red'),/Invalid co-op spray/);
+  assert.equal(validGarageCoOpState({version:1,completedDoors:[{id:'garages.001:bay-3',at:10}]}),true);
+  assert.equal(validGarageCoOpState({version:1,completedDoors:[{id:'garage-back-wall',at:10}]}),true);
+  assert.equal(validGarageCoOpState({version:1,completedDoors:[{id:'garage-roof',at:10}]}),false);
+  assert.equal(validGarageCoOpState({version:1,completedDoors:[
+    {id:'garages.001:bay-3',at:10},{id:'garages.001:bay-3',at:11}
+  ]}),false);
 });
 
 test('Gemini graffiti directions are normalized into a valid art concept',()=>{

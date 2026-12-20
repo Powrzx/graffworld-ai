@@ -9,10 +9,14 @@ const THREE=await import(threeUrl);
 const utilsSource=readFileSync(new URL('../vendor/BufferGeometryUtils.js',import.meta.url),'utf8')
   .replace("from 'three'",`from '${threeUrl}'`);
 const utilsUrl=`data:text/javascript;base64,${Buffer.from(utilsSource).toString('base64')}`;
+const graffitiSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
+const graffitiUrl=`data:text/javascript;base64,${graffitiSource.toString('base64')}`;
 const source=readFileSync(new URL('../src/world-dressing.js',import.meta.url),'utf8')
   .replace("from 'three'",`from '${threeUrl}'`)
-  .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`);
-const {createWorldDressing}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+  .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`)
+  .replace("from './blip-graffiti-studio.js'",`from '${graffitiUrl}'`);
+const {createWorldDressing,createGarageGraffitiPanels}=await import(
+  `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {createCharacterCollision,registerWorldDressingInteractions}=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
 const {createWorldZoneRegistry}=await import(
@@ -21,6 +25,28 @@ const {createWorldZoneRegistry}=await import(
 const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vector3(146.6,.05,119.9));
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
   box.max.z<bounds.min.z||box.min.z>bounds.max.z;
+
+test('garage graffiti panels are independent, flush planes and leave the open bay uncovered',()=>{
+  const root=new THREE.Mesh(new THREE.BoxGeometry(8,4,20),new THREE.MeshBasicMaterial());
+  root.position.set(140,2,-75);root.updateWorldMatrix(true,false);
+  const site={root,bounds:new THREE.Box3().setFromObject(root)};
+  const ids=['garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
+  const surfaces=Object.fromEntries(ids.map(id=>[id,{texture:new THREE.Texture()}]));
+  const panels=createGarageGraffitiPanels(THREE,site,surfaces);
+  assert.deepEqual(panels.map(panel=>panel.name),ids);
+  assert.equal(new Set(panels.map(panel=>panel.geometry)).size,6);
+  for(const panel of panels){
+    assert.equal(panel.material.transparent,true);
+    assert.equal(panel.material.alphaTest,.01);
+    assert.equal(panel.material.side,THREE.DoubleSide);
+    assert.equal(panel.material.map,surfaces[panel.name].texture);
+    assert.equal(panel.userData.graffitiPanelId,panel.name);
+  }
+  const front=panels.filter(panel=>panel.name.startsWith('garage-door-'));
+  assert.deepEqual(front.map(panel=>Number(panel.position.z.toFixed(2))),[-77.5,-72.5,-67.5]);
+  assert.ok(front.every(panel=>Math.abs(panel.position.x-(site.bounds.min.x-.015))<1e-6));
+  assert.ok(panels.every(panel=>panel.parent===null));
+});
 
 test('horizon and perimeter use bounded draw calls while registering four solid boundaries',()=>{
   const scene=new THREE.Scene(),dressing=createWorldDressing(scene,{bounds});

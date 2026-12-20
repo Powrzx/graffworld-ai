@@ -2,6 +2,7 @@ import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
 import { validBlipBrain,validCatBrains } from './characters-ai.js';
 import { validBoomboxPlaybackState,validLaunderetteState } from './poi-interactions.js';
+import { validGarageCoOpState,GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
 import { validWeatherState } from './world-environment.js';
 
 const url='https://wuwttkylumdnzghejnps.supabase.co';
@@ -17,15 +18,17 @@ const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoo
   'underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn','underpassBlipRequests',
   'underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory','underpassSleepState',
   'underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers','underpassEarthResearch',
-  'underpassCatBrains','underpassLaunderetteState']);
+  'underpassCatBrains','underpassLaunderetteState','underpassGarageCoop']);
 const hostManagedValues=new Set(['underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain',
   'underpassAlienIdentity','underpassPersonality','underpassComfySpots','underpassAlienBeacons',
   'underpassRadioTransmissions','underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn',
   'underpassBlipRequests','underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory',
   'underpassSleepState','underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers',
-  'underpassEarthResearch','underpassCatBrains','underpassLaunderetteState']);
+  'underpassEarthResearch','underpassCatBrains','underpassLaunderetteState','underpassGarageCoop']);
+const garagePanelGlowIds=GARAGE_GRAFFITI_PANEL_IDS.map(side=>`glow-${side}`);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox','garage',
-  'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox','glow-garage']);
+  ...GARAGE_GRAFFITI_PANEL_IDS,'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe',
+  'glow-funbox','glow-garage',...garagePanelGlowIds]);
 
 export function isOnlineWorld(location,fileSaveSupported=false){
   return /^https?:$/.test(location.protocol)&&!fileSaveSupported&&
@@ -33,7 +36,7 @@ export function isOnlineWorld(location,fileSaveSupported=false){
 }
 
 export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,onShopAction=()=>({ok:false,message:'Shop unavailable'}),
-  onOfferingRequest=()=>false,onVisitorRitualRequest=()=>false,onHostReady=()=>{},now=()=>Date.now(),
+  onOfferingRequest=()=>false,onVisitorRitualRequest=()=>false,onGarageCoopRequest=()=>false,onHostReady=()=>{},now=()=>Date.now(),
   makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
   const id=makeId();
@@ -43,7 +46,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   let wallQueue=Promise.resolve();
   let activityQueue=Promise.resolve();
   let state={walls:{},values:{}};
-  const pending=[],transfers=new Map(),shopRequests=new Map(),shopResults=new Map();
+  const pending=[],transfers=new Map(),shopRequests=new Map(),shopResults=new Map(),garageCoopRequests=new Set();
   function report(error){
     console.error('Live world sync:',error);
     onError(error);
@@ -180,6 +183,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
         (parsed.canTier===undefined||['starter','matte','budget','pro','cosmic'].includes(parsed.canTier))&&
         (parsed.currency===undefined||validCurrencyState(parsed.currency));
       if(name==='underpassLaunderetteState')return validLaunderetteState(parsed);
+      if(name==='underpassGarageCoop')return validGarageCoOpState(parsed);
     }catch(error){return false}
     return false;
   }
@@ -204,6 +208,23 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   }
   function validVisitorRitualRequest(ritual){
     return ['beatzDigger','snapper','treatGiver','nightOwl','graffPartner'].includes(ritual);
+  }
+  function validGarageCoopRequest(request){
+    return request&&typeof request==='object'&&!Array.isArray(request)&&
+      Object.keys(request).sort().join(',')==='color,normal,panelId,point,uv'&&
+      GARAGE_GRAFFITI_PANEL_IDS.includes(request.panelId)&&
+      typeof request.color==='string'&&/^#[\da-f]{6}$/i.test(request.color)&&
+      request.point&&typeof request.point==='object'&&!Array.isArray(request.point)&&
+      Object.keys(request.point).sort().join(',')==='x,y,z'&&
+      ['x','y','z'].every(axis=>Number.isFinite(request.point[axis])&&Math.abs(request.point[axis])<10000)&&
+      request.normal&&typeof request.normal==='object'&&!Array.isArray(request.normal)&&
+      Object.keys(request.normal).sort().join(',')==='x,y,z'&&
+      ['x','y','z'].every(axis=>Number.isFinite(request.normal[axis])&&Math.abs(request.normal[axis])<=1)&&
+      Math.abs(Math.hypot(request.normal.x,request.normal.y,request.normal.z)-1)<.05&&
+      request.uv&&typeof request.uv==='object'&&!Array.isArray(request.uv)&&
+      Object.keys(request.uv).sort().join(',')==='x,y'&&
+      Number.isFinite(request.uv.x)&&request.uv.x>=0&&request.uv.x<=1&&
+      Number.isFinite(request.uv.y)&&request.uv.y>=0&&request.uv.y<=1;
   }
   function mergeGuestbook(value){
     const entries=JSON.parse(state.values.underpassGuestbook||'[]');
@@ -272,6 +293,17 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(!isHost())return;
       if(!validVisitorRitualRequest(payload.ritual)){report(new Error('Invalid visitor ritual request'));return}
       try{onVisitorRitualRequest(payload.ritual)}
+      catch(error){report(error)}
+    }else if(event==='garage-coop-request'){
+      if(!isHost())return;
+      if(typeof payload.sender!=='string'||!payload.sender||payload.sender.length>128||
+        typeof payload.requestId!=='string'||!payload.requestId||payload.requestId.length>128||
+        !validGarageCoopRequest(payload.request)){report(new Error('Invalid garage co-op request'));return}
+      const requestKey=`${payload.sender}:${payload.requestId}`;
+      if(garageCoopRequests.has(requestKey))return;
+      garageCoopRequests.add(requestKey);
+      if(garageCoopRequests.size>256)garageCoopRequests.delete(garageCoopRequests.values().next().value);
+      try{onGarageCoopRequest(payload.request)}
       catch(error){report(error)}
     }else if(event==='shop-action'){
       if(!isHost()||typeof payload.request!=='string'||payload.request.length>128||
@@ -354,7 +386,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   async function start(){
     client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:true}}});
-    for(const event of ['value','guestbook-add','offering-request','visitor-ritual-request','wall','pose','sync-request','shop-action','shop-result']){
+    for(const event of ['value','guestbook-add','offering-request','visitor-ritual-request','garage-coop-request','wall','pose','sync-request','shop-action','shop-result']){
       channel.on('broadcast',{event},({payload})=>receive(event,payload));
     }
     channel.on('presence',{event:'sync'},elect);
@@ -451,6 +483,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     publish('visitor-ritual-request',{sender:id,ritual});
     return true;
   }
+  function requestGarageCoop(request){
+    if(!isGuest()||!validGarageCoopRequest(request))return false;
+    publish('garage-coop-request',{sender:id,requestId:makeId(),request});
+    return true;
+  }
   function requestShopAction(action,request=makeId()){
     if(!isGuest())return Promise.reject(new Error('Shared shop host is unavailable'));
     if(typeof request!=='string'||!request||request.length>128||shopRequests.has(request)){
@@ -486,5 +523,5 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     return activityQueue;
   }
   return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,requestOffering,
-    requestVisitorRitual,createEntryId:makeId};
+    requestVisitorRitual,requestGarageCoop,createEntryId:makeId};
 }

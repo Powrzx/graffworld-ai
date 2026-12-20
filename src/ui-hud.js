@@ -727,6 +727,14 @@ export function createDiary({worldStore,diaryList,diaryCount,getAlienIdentity}){
     worldStore.setItem('underpassDiary',JSON.stringify(savedLogs));renderLogs();
   }
   function log(text){logAt(text,Date.now())}
+  function logCoOpMural(doorId,at=Date.now()){
+    const panelId=['garage-door-2','garage-door-3','garage-door-4',
+      'garage-left-side','garage-right-side','garage-back-wall'].includes(doorId);
+    if(typeof doorId!=='string'||!panelId&&!/^garages(?:\.\d+)?:bay-\d{1,2}$/i.test(doorId)){
+      throw new TypeError('Garage co-op diary entry requires a valid panel ID');
+    }
+    logAt(`[CO-OP MURAL] Blip and the visitor painted ${doorId.replace(':',' · ')} together.`,at);
+  }
   function replaceLogs(value){
     const entries=JSON.parse(value);
     if(!Array.isArray(entries)||!entries.every(entry=>entry&&typeof entry.time==='string'&&typeof entry.text==='string')){
@@ -735,5 +743,5 @@ export function createDiary({worldStore,diaryList,diaryCount,getAlienIdentity}){
     savedLogs.splice(0,savedLogs.length,...entries.slice(-80));renderLogs();
   }
   renderLogs();
-  return {savedLogs,log,logAt,replaceLogs};
+  return {savedLogs,log,logAt,logCoOpMural,replaceLogs};
 }
