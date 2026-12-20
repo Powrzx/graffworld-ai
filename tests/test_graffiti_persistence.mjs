@@ -10,9 +10,13 @@ assert.ok(start>=0&&end>start);
 const legacySource=readFileSync(new URL('../src/legacy-music.js',import.meta.url));
 const {isRetiredMusicKey,migrateRetiredMusicValue}=
   await import(`data:text/javascript;base64,${legacySource.toString('base64')}`);
+const graffitiSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
+const {BLIP_GRAFFITI_SURFACE_IDS}=
+  await import(`data:text/javascript;base64,${graffitiSource.toString('base64')}`);
 
 function harness(hostname,loadData){
-  const context={hostname,loadData,requests:[],isRetiredMusicKey,migrateRetiredMusicValue};
+  const context={hostname,loadData,requests:[],isRetiredMusicKey,migrateRetiredMusicValue,
+    BLIP_GRAFFITI_SURFACE_IDS};
   runInNewContext(`
     const graffitiSides=['east','west','billboard','skate','halfpipe','funbox'];
     const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>\`glow-\${side}\`)];
@@ -45,7 +49,8 @@ test('startup does not access browser storage',()=>{
   const last=source.indexOf('\n    let fileSaveAvailable=',first);
   assert.ok(first>=0&&last>first);
   const window={get localStorage(){throw new Error('Startup accessed localStorage')}};
-  runInNewContext(source.slice(first,last),{window,sharedWorld:null,createWorldStore:()=>({})});
+  runInNewContext(source.slice(first,last),{window,sharedWorld:null,createWorldStore:()=>({}),
+    BLIP_GRAFFITI_SURFACE_IDS});
 });
 
 test('GitHub Pages skips file API and does not read old browser graffiti',async()=>{

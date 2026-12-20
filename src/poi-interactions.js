@@ -92,21 +92,37 @@ export function parseGuestbook(value){
 
 export function createWorldZoneRegistry(THREE){
   const zones=new Map(),discovered=new WeakSet();
-  function register({id,label,tags,position,radius=8}){
+  function register({id,label,tags,position,radius=8,object=null,visualTraits=[]}){
     if(typeof id!=='string'||!id||typeof label!=='string'||!label||!Array.isArray(tags)||
-      !tags.every(tag=>typeof tag==='string')||typeof position!=='function'||!Number.isFinite(radius)||radius<=0){
+      !tags.every(tag=>typeof tag==='string')||!Array.isArray(visualTraits)||
+      !visualTraits.every(trait=>typeof trait==='string')||typeof position!=='function'||
+      !Number.isFinite(radius)||radius<=0){
       throw new TypeError('Invalid world zone');
     }
     if(zones.has(id))throw new Error(`Duplicate world zone: ${id}`);
-    const zone={id,label,tags:tags.slice(),position,radius};zones.set(id,zone);return zone;
+    const bounds=object?new THREE.Box3().setFromObject(object,true):null;
+    const zone={id,label,tags:tags.slice(),position,radius,object,bounds,
+      visualTraits:visualTraits.slice(0,4)};zones.set(id,zone);return zone;
   }
   function discover(root){
     root.traverse(object=>{
       const metadata=object.userData?.worldZone;
       if(!metadata||discovered.has(object))return;
+      const existing=zones.get(metadata.id);
+      if(existing){
+        const bounds=new THREE.Box3().setFromObject(object,true);
+        if(existing.bounds)existing.bounds.union(bounds);
+        else existing.bounds=bounds;
+        if(!existing.object)existing.object=object;
+        if(!existing.visualTraits.length&&Array.isArray(metadata.visualTraits)){
+          existing.visualTraits=metadata.visualTraits.filter(trait=>typeof trait==='string').slice(0,4);
+        }
+        discovered.add(object);
+        return;
+      }
       const point=new THREE.Vector3();
+      register({...metadata,object,position:()=>object.getWorldPosition(point)});
       discovered.add(object);
-      register({...metadata,position:()=>object.getWorldPosition(point)});
     });
   }
   function nearest(position){
@@ -206,8 +222,8 @@ export function resolveBlipMemoryZoneId(worldZones,position){
   if(!position||![position.x,position.z].every(Number.isFinite))return 'cut-through';
   let best=null,bestDistance=Infinity;
   for(const zone of worldZones.all()){
-    const id=brainZoneAliases[zone.id],center=id&&zone.position();
-    if(!id||!center)continue;
+    const id=brainZoneAliases[zone.id]||zone.id,center=zone.position();
+    if(!center)continue;
     const distance=Math.hypot(center.x-position.x,center.z-position.z);
     if(distance<=zone.radius&&distance<bestDistance){best=id;bestDistance=distance}
   }

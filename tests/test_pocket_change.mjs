@@ -59,7 +59,8 @@ test('saved pickup state rejects invalid items, duplicate IDs, anchors, and exce
   assert.equal(currency.validCurrencyState({...state,items:[{...item,value:1}]}),false);
   assert.equal(currency.validCurrencyState({...state,items:[{...item,x:NaN}]}),false);
   assert.equal(currency.validCurrencyState({...state,recent:['a','b','c','d']}),false);
-  assert.equal(currency.validCurrencyState({...state,items:Array.from({length:6},(_,i)=>({...item,id:`${i}`,anchor:`${i}`}))}),false);
+  assert.equal(currency.validCurrencyState({...state,items:Array.from({length:currency.MAX_CURRENCY_PICKUPS+1},
+    (_,i)=>({...item,id:`${i}`,anchor:`${i}`}))}),false);
 });
 
 function pickupHarness(items){
@@ -94,23 +95,23 @@ function pickupHarness(items){
 }
 
 test('visuals restore, collection is atomic, and the active cap is respected',()=>{
-  const items=[5,10,20,50,100].map((value,i)=>({id:`item${i}`,anchor:`spot${i}`,value,x:i*2,y:.08,z:0}));
+  const items=[5,10,20,50,100,200].map((value,i)=>({id:`item${i}`,anchor:`spot${i}`,value,x:i*2,y:.08,z:0}));
   const api=pickupHarness(items);
-  assert.equal(api.snapshot().world.children.length,5);
+  assert.equal(api.snapshot().world.children.length,currency.MAX_CURRENCY_PICKUPS);
   const sevenSided=api.snapshot().coins[2].group.children[0].geometry.parameters.radialSegments;
   assert.equal(sevenSided,7);
   api.update(1,true);
-  assert.equal(api.snapshot().coins.length,5);
+  assert.equal(api.snapshot().coins.length,currency.MAX_CURRENCY_PICKUPS);
   api.fail(true);assert.equal(api.collect(0),false);
-  assert.equal(api.snapshot().pocketChangePence,0);assert.equal(api.snapshot().coins.length,5);
+  assert.equal(api.snapshot().pocketChangePence,0);assert.equal(api.snapshot().coins.length,currency.MAX_CURRENCY_PICKUPS);
   api.fail(false);assert.equal(api.collect(0),true);
   const after=api.snapshot();
-  assert.equal(after.pocketChangePence,5);assert.equal(after.coins.length,4);
+  assert.equal(after.pocketChangePence,5);assert.equal(after.coins.length,currency.MAX_CURRENCY_PICKUPS-1);
   assert.equal(after.saves.at(-1).pence,5);
-  assert.equal(after.saves.at(-1).currency.items.length,4);
+  assert.equal(after.saves.at(-1).currency.items.length,currency.MAX_CURRENCY_PICKUPS-1);
   assert.equal(after.saves.at(-1).currency.recent.at(-1),'spot0');
   api.update(2,true);
-  assert.equal(api.snapshot().coins.length,5);
+  assert.equal(api.snapshot().coins.length,currency.MAX_CURRENCY_PICKUPS);
   assert.ok(api.snapshot().currencyState.nextSpawnAt>Date.now());
 });
 

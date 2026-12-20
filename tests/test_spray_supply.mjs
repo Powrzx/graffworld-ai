@@ -53,14 +53,17 @@ test('live painting passes rank, mood, can tier and deliberate art choices to th
     const color={set(){}},alienSprayCanMaterial={color,emissive:color},alienSprayNozzle={material:{emissive:color}},mistMaterial={color};
     const thoughtBubble={style:{}},alienModel=null,boomboxTrack='',boomboxPlaying=false;
     const blipBrain=createBlipBrain(null,()=>.5);blipBrain.traits.boldVsMethodicalPainter=.1;
+    const estateInteractionState={version:1,deepOrbitUnlocked:false};
     const character={position:{x:0,z:0}},boombox={position:{x:0,z:0}},worldZones={},soundOn=true,boomboxVolume=1;
     function activePlaylistTrack(){return 'garage'}
+    function isUkGaragePlaying(){return true}
     function resolveBlipMemoryZoneId(){return null}
     function ownsBlipBrain(){return true}
     function saveBlipBrain(){} function renderBlipLearning(){}
     function graffitiSkillLevel(){return 'KING'}
     function alienGraffitiCenterUv(){return {}} function graffitiPixel(){return {x:1024,y:256}}
     function log(){} function scheduleAlienFreeWill(){} function startEmptySprayShake(){}
+    function playEstateTone(){} function recordBrainHobbySession(){}
     ${source.slice(start,end)}
     beginAlienGraffitiPainting('east');
     globalThis.result=activeAlienGraffiti;
@@ -133,10 +136,12 @@ test('empty can stops a piece mid-session, saves partial paint, and restores the
       const alienSprayMist={visible:true},alienSprayGlow={visible:true};
       const thoughtBubble={style:{}},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
       const blipBrain={activeGoalPlan:null};
+      const estateInteractionState={version:1,deepOrbitUnlocked:false};
       function ownsBlipBrain(){return false}
       function recordBlipSprayUse(){return false}
       function drawBlipStroke(){painted++} function saveShopState(){} function renderGraffShopSupply(){}
       function saveGraffitiSurface(){saved++} function showToast(){} function playAlienAnimation(){}
+      function playEstateTone(){} function recordBrainHobbySession(){}
       function scheduleAlienFreeWill(){scheduled++}
       ${source.slice(start,end)}
       updateAlienGraffiti(.1,1);
@@ -176,10 +181,12 @@ test('the last stroke can finish the artwork and empty the can at the same time'
     const thoughtBubble={style:{}},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
     function advanceBrainStep(){}
     const blipBrain={activeGoalPlan:null};
+    const estateInteractionState={version:1,deepOrbitUnlocked:false};
     function ownsBlipBrain(){return false}
     function recordBlipSprayUse(){return false}
     function drawBlipStroke(){} function saveShopState(){} function renderGraffShopSupply(){}
     function saveGraffitiSurface(){} function showToast(){} function playAlienAnimation(){} function scheduleAlienFreeWill(){}
+    function playEstateTone(){} function recordBrainHobbySession(){}
     function recordDiscovery(){} function recordWallGraffitiXp(){xp++} function postFileSave(){}
     function updateBillboardPosterStatus(){} function observePersonality(){}
     ${source.slice(start,end)}
@@ -218,12 +225,14 @@ test('host completion learns the mural concept and records an episodic memory',a
     const alienSprayMist={visible:true},alienSprayGlow={visible:true},characterMotion={rotation:{x:0}};
     const thoughtBubble={style:{}},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
     const personality={mood:'curious',lastResearch:null},needs={};
+    const estateInteractionState={version:1,deepOrbitUnlocked:false};
     function ownsBlipBrain(){return true}
     function saveBlipBrain(){saved++} function renderBlipLearning(){} function renderBlipIntent(){}
     function recordBrainEpisode(type,text,cooldown){recordBlipEpisode(blipBrain,type,text,Date.now(),cooldown);episodes.push(text)}
     function resolveBlipMemoryZoneId(){return 'skatepark'} function increaseFamiliarity(){}
     function drawBlipStroke(){} function saveShopState(){} function renderGraffShopSupply(){}
     function saveGraffitiSurface(){} function showToast(){} function playAlienAnimation(){}
+    function playEstateTone(){} function recordBrainHobbySession(){}
     function scheduleAlienFreeWill(){} function log(){} function recordDiscovery(){}
     function recordWallGraffitiXp(){} function postFileSave(){} function updateBillboardPosterStatus(){}
     function observePersonality(){} function advanceBrainStep(){}
@@ -248,7 +257,8 @@ test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affo
   const start=source.indexOf('    const paintPatrolZones=');
   const end=source.indexOf('    async function triggerAlienFreeWill(',start);
   assert.ok(start>=0&&end>start);
-  const context={THREE,bestAffordableSprayCan,findNearbyPaintCoin,chooseLuckyCoinZone:()=> 'underpass'};
+  const context={THREE,bestAffordableSprayCan,findNearbyPaintCoin,createBlipBrain,
+    chooseLuckyCoinZone:()=> 'underpass',coinIsInBlipSpotlight:()=>true};
   runInNewContext(`
       let pocketChangePence=0,coins=[],alienDecisionTarget=null,activeNeedsGoal=null,atWaypoint=false,
         waypointPause=0,nextAlienDecisionAt=0;
@@ -258,7 +268,8 @@ test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affo
         .map((id,i)=>({id,label:id,position:()=>new THREE.Vector3((i+1)*20,0,0)}))};
       const playerPlacement={find:(x,z)=>({x,y:0,z})};
       let isSleeping=false,activeAlienGraffiti=null;
-      const blipBrain={activeGoalPlan:{steps:['scavenge','restock'],index:0,targetPence:250}};
+      const blipBrain=createBlipBrain(null,()=>.5);
+      blipBrain.activeGoalPlan={steps:['scavenge','restock'],index:0,targetPence:250};
       const thoughtBubble={style:{}};
       function ownsBlipBrain(){return true}
       function advanceBrainStep(){blipBrain.activeGoalPlan.index++}

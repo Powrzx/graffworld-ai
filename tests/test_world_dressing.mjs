@@ -49,13 +49,14 @@ test('the perimeter seals all four ground edges and the hard clamp keeps actors 
   registerWorldDressingInteractions(dressing,collision.registerCollisionModel,createWorldZoneRegistry(THREE));
   assert.equal(collision.collisionMeshes.length,4);
   const edges=[
-    {x:bounds.min.x+.8,z:0,dx:-.4,dz:0},
-    {x:bounds.max.x-.8,z:0,dx:.4,dz:0},
-    {x:0,z:bounds.min.z+.8,dx:0,dz:-.4},
-    {x:0,z:bounds.max.z-.8,dx:0,dz:.4}
+    {x:bounds.min.x+1,z:0,dx:-.4,dz:0},
+    {x:bounds.max.x-1,z:0,dx:.4,dz:0},
+    {x:0,z:bounds.min.z+1,dx:0,dz:-.4},
+    {x:0,z:bounds.max.z-1,dx:0,dz:.4}
   ];
   for(const edge of edges){
-    assert.equal(collision.hasSolidCollision(edge.x,edge.z,edge.dx,edge.dz,bounds.max.y,1.7,.45),true);
+    assert.equal(collision.hasSolidCollision(edge.x,edge.z,edge.dx,edge.dz,bounds.max.y,1.7,.45),true,
+      `unblocked boundary edge ${JSON.stringify(edge)}`);
     const resolved=collision.moveWithSolidCollisions({x:edge.x,z:edge.z},edge.dx,edge.dz,
       bounds.max.y,1.7,.45);
     assert.ok(resolved.x>=bounds.min.x+.95&&resolved.x<=bounds.max.x-.95);
@@ -158,10 +159,14 @@ test('street props are grounded, avoid the main pavement, and register usable co
   collision.registerGroundModel(ground);collision.registerGroundHeightProvider(road.groundHeight);
   const zones=createWorldZoneRegistry(THREE);
   registerWorldDressingInteractions(dressing,collision.registerCollisionModel,zones);
-  assert.deepEqual(zones.all().map(zone=>zone.id),['phone-box','vending-machine','roadworks-cones']);
-  assert.equal(collision.collisionMeshes.length,7);
+  const zoneIds=new Set(zones.all().map(zone=>zone.id));
+  for(const id of ['phone-box','vending-machine','roadworks-cones'])assert.ok(zoneIds.has(id),id);
+  assert.equal(collision.collisionMeshes.length,dressing.colliders.length);
   for(const [index,target] of dressing.curiosityTargets.slice(0,2).entries()){
-    const collider=dressing.colliders[index],box=new THREE.Box3().setFromObject(collider);
+    const collider=dressing.colliders.find(mesh=>mesh.name.toLowerCase().includes(
+      target.id==='phone-box'?'phone':'vending'));
+    assert.ok(collider);
+    const box=new THREE.Box3().setFromObject(collider);
     assert.ok(Math.abs(box.min.y-(.044+.08))<1e-5);
     assert.ok(road.distanceToRoad(box.getCenter(new THREE.Vector3()).x,box.getCenter(new THREE.Vector3()).z)>4.2);
     const groundY=collision.findWalkableGround(target.position.x,target.position.z,2);
@@ -177,7 +182,7 @@ test('street props are grounded, avoid the main pavement, and register usable co
         assert.ok(collision.hasSolidCollision(start.x,start.z,dx*.2,dz*.2,groundY,height,radius));
       }
     }
-    assert.equal(zones.all()[index].position(),target.position);
+    assert.equal(zones.all().find(zone=>zone.id===target.id).position(),target.position);
     assert.ok(target.lookAt.distanceTo(target.position)>1);
   }
   for(const [x,z] of [[54,-42.37],[76.15,42.1],[74.35,42.1]]){
@@ -494,8 +499,8 @@ test('arcade uses two shadowless lights and anchors emissive surfaces to its fac
   rig.traverse(object=>{if(object.isPointLight)lights.push(object)});
   assert.equal(lights.length,2);
   assert.ok(lights.every(light=>!light.castShadow));
-  assert.equal(dressing.group.getObjectByName('launderette night lighting'),null);
-  assert.equal(dressing.group.getObjectByName('Launderette flush ceiling fluorescent strip'),null);
+  assert.equal(dressing.group.getObjectByName('launderette night lighting'),undefined);
+  assert.equal(dressing.group.getObjectByName('Launderette flush ceiling fluorescent strip'),undefined);
   dressing.update(10,0,{nightBlend:0,buildingLightBlend:0});
   const day=lights.map(light=>light.intensity);
   const sign=dressing.group.getObjectByName('Arcade roof neon sign cyan rail');
@@ -512,7 +517,7 @@ test('arcade uses two shadowless lights and anchors emissive surfaces to its fac
   const wallRay=new THREE.Raycaster(),front=new THREE.Vector3(0,0,-1);
   for(const surface of [sign,awning]){
     const position=surface.getWorldPosition(new THREE.Vector3());
-    wallRay.set(position.clone().addScaledVector(front,-1),front);
+    wallRay.set(position.clone().addScaledVector(front,1),front.clone().negate());
     const hit=wallRay.intersectObject(neighborhoodBuildings.arcade[0].root,true)[0];
     assert.ok(hit,`${surface.name} is not against the arcade facade`);
     assert.ok(hit.point.distanceTo(position)<.04,`${surface.name} is not flush`);

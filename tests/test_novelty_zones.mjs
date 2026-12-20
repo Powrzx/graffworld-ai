@@ -80,14 +80,20 @@ test('registered and subsequently added metadata zones are discovered at world p
   const registry=createWorldZoneRegistry(THREE),world=new THREE.Group(),parent=new THREE.Group();
   registry.register({id:'shop',label:'Shop',tags:['food'],position:()=>new THREE.Vector3(5,0,0),radius:3});
   world.add(parent);parent.position.set(20,0,4);
+  const taggedShop=new THREE.Group();
+  taggedShop.userData.worldZone={id:'shop',label:'Shop detail',tags:['food'],visualTraits:['brick'],radius:3};
+  parent.add(taggedShop);
   registry.discover(world);
   const added=new THREE.Group();added.position.set(2,0,0);
-  added.userData.worldZone={id:'garden',label:'Garden',tags:['shade'],radius:4};parent.add(added);
+  added.userData.worldZone={id:'garden',label:'Garden',tags:['shade'],visualTraits:['glass'],radius:4};parent.add(added);
   registry.discover(world);registry.discover(world);
   assert.deepEqual(registry.all().map(zone=>zone.id),['shop','garden']);
   assert.equal(registry.nearest(new THREE.Vector3(22,0,4)).id,'garden');
   assert.equal(registry.nearest(new THREE.Vector3(22,8,4)),null);
+  assert.equal(registry.all()[0].object,taggedShop);
+  assert.deepEqual(registry.all()[0].visualTraits,['brick']);
   assert.deepEqual(registry.all()[1].tags,['shade']);
+  assert.deepEqual(registry.all()[1].visualTraits,['glass']);
   assert.throws(()=>registry.register({id:'bad',label:'Bad',tags:[],position:()=>null,radius:0}),/Invalid world zone/);
 });
 
@@ -115,10 +121,12 @@ test('spatial learning maps shop, chippy, bus and uncovered path positions to ca
   registry.register({id:'shop',label:"Bossman's Shop",tags:[],position:()=>new THREE.Vector3(20,0,0),radius:4});
   registry.register({id:'chippy',label:'Late-Night Chippy',tags:[],position:()=>new THREE.Vector3(40,0,0),radius:4});
   registry.register({id:'bus',label:'Bus Stop',tags:[],position:()=>new THREE.Vector3(60,0,0),radius:4});
+  registry.register({id:'observatory',label:'New Observatory',tags:[],position:()=>new THREE.Vector3(80,0,0),radius:4});
   assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(5,0,0)),'graff-shop');
   assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(20,0,0)),'bossman');
   assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(40,0,0)),'chippy');
   assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(60,0,0)),'bus-stop');
+  assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(80,0,0)),'observatory');
   assert.equal(resolveBlipMemoryZoneId(registry,new THREE.Vector3(100,0,0)),'cut-through');
 });
 
@@ -205,6 +213,7 @@ function scene(zoneId,options={}){
   const zone={id:zoneId,label:zoneId,tags:['shade']};
   const logs=[],context={THREE,novelty:createNoveltyEngine(),companions:cats,
     worldZones:{nearest:()=>zone,discover(){}},world:{},
+    ownsBlipBrain:()=>false,
     character:{position:new THREE.Vector3(),rotation:{y:0}},alienDecisionTarget:null,
     skateRide:options.skating?{kind:'funbox'}:null,
     isSleeping:!!options.sleeping,isThinking:false,foodComaPending:false,weatherMode:options.snow?'snow':'clear',

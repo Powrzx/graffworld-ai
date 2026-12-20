@@ -57,6 +57,8 @@ function createRide(){
     function saveNeeds(){}
     function log(message){logs.push(message)}
     function showToast(){}
+    function ownsBlipBrain(){return true}
+    function recordBrainHobbySession(){}
     ${source.slice(start,end)}
     globalThis.ride={
       route:findSkateRoute,surface:halfpipeSurface,start:startSkateRide,step:updateSkateRide,

@@ -68,7 +68,7 @@ test('precipitation covers a 110-unit field, stays within 32 units, and blends r
   }
   camera.position.set(117,2,-123);
   particles.updateRainParticles(.016,1);
-  for(let i=0;i<positions.count;i++){
+  for(let i=0;i<particles.rain.geometry.drawRange.count;i++){
     assert.ok(positions.getX(i)>=62&&positions.getX(i)<=172);
     assert.ok(positions.getZ(i)>=-178&&positions.getZ(i)<=-68);
   }

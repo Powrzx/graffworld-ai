@@ -74,7 +74,7 @@ test('opening familiarity releases pointer lock and stops held camera controls',
   const context={createFamiliarityModal:options=>options.onOpen(),exitWalkPointerLock:()=>releases++,
     walkKeys:new Set(['KeyW']),orbitFlyKeys:new Set(['KeyA']),followLookKeys:new Set(['ArrowUp']),
     walkVelocity:new THREE.Vector3(1,2,3),orbitFlyVelocity:new THREE.Vector3(2,3,4),
-    mobileControls:{reset:()=>resets++}};
+    mobileControls:{reset:()=>resets++},createInteractionPrompt:()=>({})};
   runInNewContext(`let walkJumpRequested=true;${source.slice(start,end)}
     globalThis.jumpPending=()=>walkJumpRequested;`,context);
   assert.equal(releases,1);assert.equal(resets,1);
@@ -141,12 +141,13 @@ test('nearby use ignores the boombox itself but not an intervening wall',()=>{
     boombox:{position:new THREE.Vector3(1,0,0)},boomboxCollisionMeshes:[box],collisionMeshes:[],
     mobileInteractionPosition:new THREE.Vector3(),mobileInteractionDirection:new THREE.Vector3(),
     mobileInteractionRaycaster:{set(){},intersectObjects:()=>hits},
-    toggleBoomboxAudio:()=>used++,showToast:message=>{toast=message}};
+    toggleBoomboxAudio:()=>used++,showToast:message=>{toast=message},worldDressing:{},
+    nearestEstateInteraction:()=>null,isSleeping:false,cameraMode:'walk'};
   runInNewContext(`${source.slice(first,last)} globalThis.use=useNearbyMobileInteraction;`,context);
   context.use();assert.equal(used,1);
   hits=[{object:wall,distance:.1},{object:box,distance:1}];
   context.use();assert.equal(used,1);
-  assert.equal(toast,'NO NEARBY COUNTER OR BOOMBOX');
+  assert.equal(toast,'NO NEARBY INTERACTION');
 });
 
 test('nearby mobile use opens Graff Shop at its storefront',()=>{
@@ -156,7 +157,8 @@ test('nearby mobile use opens Graff Shop at its storefront',()=>{
   const context={camera:{position:new THREE.Vector3()},shopCounterReady:false,chippyVan:null,
     graffShop:{target:{position:new THREE.Vector3(1,0,0)}},openGraffShopMenu:()=>opened++,
     boombox:{position:new THREE.Vector3(10,0,0)},boomboxCollisionMeshes:[],mobileInteractionPosition:new THREE.Vector3(),
-    toggleBoomboxAudio(){},showToast(){}};
+    toggleBoomboxAudio(){},showToast(){},worldDressing:{},nearestEstateInteraction:()=>null,
+    isSleeping:false,cameraMode:'walk'};
   runInNewContext(`${source.slice(first,last)} globalThis.use=useNearbyMobileInteraction;`,context);
   context.use();assert.equal(opened,1);
 });

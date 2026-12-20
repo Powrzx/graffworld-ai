@@ -57,15 +57,28 @@ export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAI
   const attention=brain.attentionFocus;
   query('#brainScanAttention').textContent=attention&&attention.kind!=='none'&&attention.until>now
     ?`${attention.kind==='heard'?'HEARD':'EYEING'} · ${attention.label}`:'ATTENTION · SCANNING THE ESTATE';
-  for(const [id,nickname] of Object.entries(brainScanBuildingNames)){
-    const row=query(`[data-building="${id}"]`);
+  const structures=brain.spatialMemory||{},structureContainer=query('#brainScanStructures');
+  const structureRows=new Map(Array.from(structureContainer?.children||[])
+    .filter(row=>row.dataset?.building).map(row=>[row.dataset.building,row]));
+  for(const [id,memory] of Object.entries(structures)){
+    if(!memory||typeof memory.nickname!=='string'&&!Object.hasOwn(brainScanBuildingNames,id))continue;
+    let row=structureRows.get(id)||query(`[data-building="${id}"]`);
+    if(!row&&structureContainer){
+      const documentRef=structureContainer.ownerDocument||globalThis.document;
+      if(!documentRef?.createElement)continue;
+      row=documentRef.createElement('div');
+      row.className='brain-scan-structure';
+      row.dataset.building=id;
+      structureContainer.append(row);
+    }
     if(!row)continue;
-    const memory=brain.spatialMemory?.[id];
+    structureRows.set(id,row);
+    const nickname=memory.nickname||brainScanBuildingNames[id]||memory.knownName||id;
     row.textContent=memory?.nameLearned
-      ?`${memory.knownName} · LEARNED`
+      ?`${memory.knownName||memory.realName||nickname} · LEARNED`
       :memory?.discovered?`${nickname} · MAPPING ${Math.min(3,memory.observations)}/3`
         :`${nickname} · UNCHARTED`;
-    row.classList.toggle('is-learned',Boolean(memory?.nameLearned));
+    row.classList?.toggle('is-learned',Boolean(memory?.nameLearned));
   }
 
   const driveEntries=Object.entries(brain.driveScores||{});

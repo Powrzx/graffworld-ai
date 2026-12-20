@@ -38,6 +38,8 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
     'brainScanStandingFill'];
   const elements=new Map(ids.map(id=>[`#${id}`,{textContent:'',style:{setProperty(name,value){this[name]=value}},
     classList:{toggle(){}},setAttribute(name,value){this[name]=value}}]));
+  const structuresContainer={children:[],append(row){this.children.push(row)}};
+  elements.set('#brainScanStructures',structuresContainer);
   const rows=new Map();
   for(const id of ['creativeUrge','scavenge','social','curiosity','food','rest']){
     rows.set(`[data-drive="${id}"]`,{classList:{toggle(){}},setAttribute(){},
@@ -61,7 +63,9 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
     driveScores:{creativeUrge:.2,scavenge:.4,social:.3,curiosity:.82,food:.1,rest:.05},
     spatialMemory:{
       'community-garden':{discovered:true,knownName:'Crooked Timber Hut',nameLearned:false,observations:1},
-      arcade:{discovered:true,knownName:'Retro Arcade',nameLearned:true,observations:3}
+      arcade:{discovered:true,knownName:'Retro Arcade',nameLearned:true,observations:3},
+      observatory:{nickname:'Spinning-Window Box',realName:'New Observatory',
+        knownName:'Spinning-Window Box',discovered:false,isNewStructure:true,nameLearned:false,observations:0}
     },
     dailyBuffer:[{text:'Found a £2 coin.',at:1200}],coreBeliefs:[],treasuredMemories:[],
     musicMemory:{'jazzy-boom-bap':{id:'jazzy-boom-bap',label:'Jazzy Boom-Bap · Boom-Bap',listens:5,affinity:.8}},
@@ -70,7 +74,11 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   assert.equal(updateBrainScanUI(root,brain,2000),false);
   assert.equal(queries,0);
   root.hidden=false;
-  assert.equal(updateBrainScanUI(root,brain,2000,'GUEST SYNC'),true);
+  const previousDocument=globalThis.document;
+  globalThis.document={createElement:()=>({dataset:{},classList:{toggle(name,value){this[name]=value}}})};
+  try{
+    assert.equal(updateBrainScanUI(root,brain,2000,'GUEST SYNC'),true);
+  }finally{globalThis.document=previousDocument}
   assert.equal(elements.get('#brainScanBpm').textContent,'ALERT · 96 BPM');
   assert.equal(elements.get('#brainScanAuthority').textContent,'GUEST SYNC');
   assert.equal(elements.get('#brainScanGoal').textContent,'Explore a curiosity · Travel to a curiosity');
@@ -82,6 +90,7 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   assert.equal(elements.get('#brainScanStanding').textContent,'Familiar Face · 24/100');
   assert.equal(buildingRows.get('community-garden').textContent,'Crooked Timber Hut · MAPPING 1/3');
   assert.equal(buildingRows.get('arcade').textContent,'Retro Arcade · LEARNED');
+  assert.equal(structuresContainer.children[0].textContent,'Spinning-Window Box · UNCHARTED');
 });
 
 test('Blip reset requires a second click and reveals every beacon again',async()=>{

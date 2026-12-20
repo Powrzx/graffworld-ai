@@ -38,7 +38,8 @@ function createCameraInput(){
   controls.update();
   const looks=[];let cycles=0;
   const context={THREE,document,renderer:{domElement:canvas},camera,controls,HTMLElement,console,showToast(){},
-    followCamera:{look:(x,y)=>looks.push([x,y])},cycleFollowTarget:()=>cycles++};
+    followCamera:{look:(x,y)=>looks.push([x,y])},cycleFollowTarget:()=>cycles++,
+    nearestEstateInteraction:()=>null};
   runInNewContext(`
     let cameraMode='orbit',sprayMode=false,walkYaw=0,walkPitch=0,walkJumpRequested=false;
     const orbitLookEuler=new THREE.Euler(0,0,0,'YXZ'),orbitLookDirection=new THREE.Vector3();

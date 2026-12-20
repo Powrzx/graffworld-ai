@@ -38,6 +38,7 @@ function makeBoombox(savedTrack='playlist'){
     function changeNeed(){} function renderNeeds(){} function saveNeeds(){} function log(){}
     ${html.slice(start,end)}
     ${html.slice(audioStart,audioEnd)}
+    loadAudioCrate();
     globalThis.api={play:playSelectedBoomboxTrack,active:activePlaylistTrack,end(){
       const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
       trackAudio.get(selected)?.emit('ended');

@@ -563,8 +563,8 @@
         <p id="brainScanReason">Waiting for the next thought beat.</p>
         <p class="brain-scan-attention" id="brainScanAttention">ATTENTION · SCANNING THE ESTATE</p>
       </div>
-      <div class="brain-scan-section-title">SELF-DISCOVERED BUILDINGS</div>
-      <div class="brain-scan-structures">
+      <div class="brain-scan-section-title">SELF-DISCOVERED PLACES</div>
+      <div class="brain-scan-structures" id="brainScanStructures">
         <div class="brain-scan-structure" data-building="community-garden">Crooked Timber Hut · UNCHARTED</div>
         <div class="brain-scan-structure" data-building="substation-yard">Humming Brick Box · UNCHARTED</div>
         <div class="brain-scan-structure" data-building="control-yard">Tall Ladder Fortress · UNCHARTED</div>
@@ -830,7 +830,7 @@
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,
       registerWorldDressingInteractions,findNearbyPaintCoin,createBlipBrain,scoreBlipActions,
       planBlipGoal,advanceBlipGoal,blipGoalDescription,recordBlipZoneVisit,recordBlipCoinFind,
-      BLIP_MEMORY_ZONES,BLIP_BUILDING_NAMES,initializeBlipBuildingMemory,observeBlipBuilding,
+      BLIP_MEMORY_ZONES,detectNewWorldStructures,observeBlipBuilding,
       boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,
       blipMusicMemoryKey,recordBlipEpisode,recordBlipWeatherExperience,recordBlipSprayUse,summarizeBlipLearning,
       chooseGraffitiConcept,recordBlipArtCompletion,resetBlipMind,recordBlipHobbySession,
@@ -4429,7 +4429,8 @@
         if(coin.value!==200&&coin.value!==500)continue;
         const point=coin.group.position;
         if(!hasBlipSightline(point))continue;
-        const zone=BLIP_MEMORY_ZONES[resolveBlipMemoryZoneId(worldZones,point)]||'the estate';
+        const zoneId=resolveBlipMemoryZoneId(worldZones,point);
+        const zone=blipBrain.spatialMemory[zoneId]?.knownName||BLIP_MEMORY_ZONES[zoneId]||'the estate';
         visualTargets.push({label:`${coin.value===500?'£5 note':'£2 coin'} near ${zone}`,position:point});
       }
       const offering=blipBrain.pendingOffering;
@@ -4437,13 +4438,18 @@
         visualTargets.push({label:offering.label,position:offering.position});
       }
       const forwardX=Math.sin(character.rotation.y),forwardZ=Math.cos(character.rotation.y);
-      for(const [id,names] of Object.entries(BLIP_BUILDING_NAMES)){
+      for(const zone of worldZones.all()){
+        const id=zone.id,memory=blipBrain.spatialMemory[id];
+        if(!memory?.nickname||memory.nameLearned)continue;
         const site=neighborhoodBuildings?.[id]?.[0];
-        if(!site)continue;
-        const point=buildingSightPoint(site),dx=point.x-character.position.x,dz=point.z-character.position.z;
+        const bounds=site?.bounds||zone.bounds;
+        const rawPoint=bounds&&!bounds.isEmpty()?buildingSightPoint({bounds}):zone.position();
+        if(!rawPoint||![rawPoint.x,rawPoint.y,rawPoint.z].every(Number.isFinite))continue;
+        const point=rawPoint.isVector3?rawPoint:new THREE.Vector3(rawPoint.x,rawPoint.y,rawPoint.z);
+        const dx=point.x-character.position.x,dz=point.z-character.position.z;
         const distance=Math.hypot(dx,dz),dot=distance>.01?(dx*forwardX+dz*forwardZ)/distance:1;
         if(distance>22||!idleScan&&dot<Math.cos(65*Math.PI/180)||!hasBlipSightline(point,true))continue;
-        const memory=blipBrain.spatialMemory[id],label=memory?.knownName||names.nickname;
+        const label=memory.knownName||memory.nickname;
         const position={x:point.x,y:point.y,z:point.z};
         visualTargets.push({label,position});
         buildingSightings.push({id,position,distance});
@@ -4458,13 +4464,15 @@
       }
       let buildingEvent=null,buildingChanged=false;
       buildingSightings.sort((a,b)=>a.distance-b.distance);
-      for(const sighting of buildingSightings){
-        const event=observeBlipBuilding(blipBrain,sighting.id,{at:now,
-          earthFamiliarity:alienMemory.familiarity,position:sighting.position});
-        if(!event)continue;
-        buildingChanged=true;
-        if(event.type==='first-sight'||event.type==='name-learned'){
-          buildingEvent=event;break;
+      if(clock.elapsedTime>=sensoryPauseUntil){
+        for(const sighting of buildingSightings){
+          const event=observeBlipBuilding(blipBrain,sighting.id,{at:now,
+            earthFamiliarity:alienMemory.familiarity,position:sighting.position});
+          if(!event)continue;
+          buildingChanged=true;
+          if(event.type==='first-sight'||event.type==='name-learned'){
+            buildingEvent=event;break;
+          }
         }
       }
       if(buildingEvent)recordBuildingDiscovery(buildingEvent,now);
@@ -5901,7 +5909,7 @@
       playerEstateBounds=estateBounds.clone();
       playerEstateBounds.min.x+=collisionRadius+.5;playerEstateBounds.min.z+=collisionRadius+.5;
       playerEstateBounds.max.x-=collisionRadius+.5;playerEstateBounds.max.z-=collisionRadius+.5;
-      if(ownsBlipBrain()&&initializeBlipBuildingMemory(blipBrain,worldZones)){
+      if(ownsBlipBrain()&&detectNewWorldStructures(blipBrain,worldZones)){
         saveBlipBrain();renderBlipIntent();
       }
       try{walkLadders.install(model)}
@@ -5985,6 +5993,11 @@
       }catch(error){
         console.error('Road network could not be created:',error);showToast('ROAD NETWORK COULD NOT BE PLACED');
         if(!worldDressing)worldDressing=createWorldDressing(world,{bounds:estateBounds,neighborhoodBuildings});
+      }
+      try{worldZones.discover(model)}
+      catch(error){console.error('World zone discovery failed:',error);showToast('A WORLD ZONE COULD NOT BE REGISTERED')}
+      if(ownsBlipBrain()&&detectNewWorldStructures(blipBrain,worldZones)){
+        saveBlipBrain();renderBlipIntent();
       }
       renderer.shadowMap.needsUpdate=true;
       updateBillboardAnchorGround();
@@ -8661,7 +8674,7 @@
       for(const ritual of pendingVisitorRituals.splice(0))recordVisitorRitual(ritual,true);
       if(!hadBrainAuthority){
         hadBrainAuthority=true;alienDecisionTarget=null;nextAlienDecisionAt=time;nextBrainEvaluation=0;
-        if(neighborhoodBuildings)initializeBlipBuildingMemory(blipBrain,worldZones);
+        if(neighborhoodBuildings)detectNewWorldStructures(blipBrain,worldZones);
         saveBlipBrain();renderBlipIntent();
       }
       blipBrain.drives.creativeUrge=Math.min(1,blipBrain.drives.creativeUrge+dt/480);
@@ -10760,7 +10773,12 @@
       novelty.update(time);
       if(time>=nextZoneScan){
         nextZoneScan=time+30;
-        try{worldZones.discover(world)}
+        try{
+          worldZones.discover(world);
+          if(ownsBlipBrain()&&detectNewWorldStructures(blipBrain,worldZones)){
+            saveBlipBrain();renderBlipIntent();
+          }
+        }
         catch(error){console.error('World zone discovery failed:',error);showToast('A WORLD ZONE COULD NOT BE REGISTERED')}
       }
       const sample=time>=nextZoneSample;
@@ -11468,7 +11486,7 @@
       if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
       if(freeWillDebounceTimer){clearTimeout(freeWillDebounceTimer);freeWillDebounceTimer=null}
 
-      brainReadFailed=false;blipBrain=resetBlipMind();brainSupplyTier='matte';
+      brainReadFailed=false;blipBrain=resetBlipMind(Math.random,worldZones);brainSupplyTier='matte';
       pendingBlipSounds=[];sensoryPauseUntil=0;nextDaydreamAt=Date.now()+THREE.MathUtils.randFloat(90000,180000);
       nextWonderTellAt=0;wonderTellUntil=0;nextEmptyCanRattleAt=0;lastVisitorDistance=Infinity;
       localVisitorGreetingAt=0;nextLowEnergyStretchAt=0;lowEnergyStretchUntil=0;

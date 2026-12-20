@@ -20,7 +20,8 @@ const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8'
   .replace("'./world-environment.js'",`'${environmentUrl}'`);
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
-const {createBlipBrain,chooseGraffitiConcept,recordBlipArtCompletion,queueBlipOffering}=await import(actorUrl);
+const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlipArtCompletion,
+  queueBlipOffering}=await import(actorUrl);
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger}=await import(poiUrl);
 const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
@@ -104,9 +105,12 @@ test('discovered building names synchronize and persist only from the elected ho
   const brain=createBlipBrain(null,()=>.5);
   Object.assign(brain.spatialMemory.arcade,{isNewStructure:false,discovered:true,
     knownName:'Retro Arcade',nameLearned:true,observations:3,lastObservedAt:5000});
+  detectNewWorldStructures(brain,{all:()=>[{id:'observatory',label:'New Observatory',tags:['glass']}]});
   const state=JSON.stringify(brain);
   host.sync.setValue('underpassBlipBrain',state);await settle();
   assert.equal(guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)[1],state);
+  assert.equal(JSON.parse(guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)[1])
+    .spatialMemory.observatory.knownName,'Spinning-Window Box');
   guest.sync.setValue('underpassBlipBrain',JSON.stringify({...brain,
     spatialMemory:{...brain.spatialMemory,arcade:{...brain.spatialMemory.arcade,knownName:'Wrong Name'}}}));
   await settle();
@@ -324,7 +328,7 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   assert.equal(room.writes.at(-1).walls.east,image);
   assert.equal(room.writes.at(-1).walls.garage,image);
   assert.equal(room.writes.at(-1).values.underpassGuestbook,'[{"name":"A","message":"Hello"}]');
-  assert.deepEqual(guest.walls,[['east',image]]);
+  assert.deepEqual(guest.walls,[['east',image],['garage',image]]);
   room.disconnect([...room.channels][0]);await settle();
   assert.equal(guest.sync.isHost(),true);
   room.runSaves();await settle();

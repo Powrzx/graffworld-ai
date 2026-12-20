@@ -7,7 +7,7 @@ import { validWeatherState } from './world-environment.js';
 const url='https://wuwttkylumdnzghejnps.supabase.co';
 const key='sb_publishable_TmBdedkb_5UA-7Nz4kgc6Q_mMN7waHC';
 const channelName='last-stop-somewhere';
-const chunkSize=64000,maxImageLength=4000000,maxBrainLength=24000;
+const chunkSize=64000,maxImageLength=4000000,maxBrainLength=180000;
 const beaconIds=['billboard-ladder','embankment-ridge','bossman-back','flats-dark-corner','ufo-crater'];
 const transmissionIds=['home-relay-01','home-relay-02','home-relay-03','deep-orbit-relay'];
 const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds',
@@ -312,7 +312,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   async function start(){
     client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:true}}});
-    for(const event of ['value','guestbook-add','offering-request','wall','pose','sync-request','shop-action','shop-result']){
+    for(const event of ['value','guestbook-add','offering-request','visitor-ritual-request','wall','pose','sync-request','shop-action','shop-result']){
       channel.on('broadcast',{event},({payload})=>receive(event,payload));
     }
     channel.on('presence',{event:'sync'},elect);
