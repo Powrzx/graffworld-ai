@@ -2728,6 +2728,7 @@
     targetAnchors.garages=createTargetAnchor('Lock-up Garages',-50,92);
     targetAnchors.arcade=createTargetAnchor('Retro Arcade',0,92);
     targetAnchors.arcadeCabinetTop=createTargetAnchor('Arcade cabinet top',0,92);
+    targetAnchors.decorativeArcadeCabinetTop=createTargetAnchor('Display arcade cabinet top',0,92);
     targetAnchors.gardenRoof=createTargetAnchor('Potting shed roof',-27,-86);
     targetAnchors.substationRoof=createTargetAnchor('Substation roof',-107,-85);
     targetAnchors.controlYardRoof=createTargetAnchor('Control yard roof',116,-82);
@@ -2847,7 +2848,9 @@
       {id:'garage-roof',label:'Garage roof',anchor:targetAnchors.garageRoof,discoveryId:'garages',catsOnly:true,opinion:'A corrugated rooftop with a view across the estate.'},
       {id:'arcade-awning',label:'Retro arcade awning',anchor:targetAnchors.arcadeAwning,discoveryId:'arcade',opinion:'Neon colour and a dry awning make a cozy rainy-day nook.'},
       {id:'arcade-cabinet-top',label:'Arcade cabinet top',anchor:targetAnchors.arcadeCabinetTop,
-        discoveryId:'arcade',catsOnly:true,opinion:'A warm, high perch above the glowing arcade screen.'}
+        discoveryId:'arcade',catsOnly:true,opinion:'A warm, high perch above the glowing arcade screen.'},
+      {id:'arcade-display-cabinet-top',label:'Display arcade cabinet top',anchor:targetAnchors.decorativeArcadeCabinetTop,
+        discoveryId:'arcade',catsOnly:true,opinion:'A quiet perch beside the arcade’s bright screens.'}
     ];
     let alienHeight=characterHeight,tunnelWorldHeight=0,blipTargetHeight=0,catTargetHeight=0;
     let scaleVerificationLogged=false;
@@ -6235,6 +6238,11 @@
             worldDressing.arcadeCabinet.topAnchor.getWorldPosition(new THREE.Vector3()));
           targetAnchors.arcadeCabinetTop.updateMatrixWorld(true);
         }
+        if(worldDressing.decorativeArcadeCabinet){
+          targetAnchors.decorativeArcadeCabinetTop.position.copy(
+            worldDressing.decorativeArcadeCabinet.topAnchor.getWorldPosition(new THREE.Vector3()));
+          targetAnchors.decorativeArcadeCabinetTop.updateMatrixWorld(true);
+        }
         if(graffShop)worldDressing.curiosityTargets.push(graffShop.target);
         for(const node of worldDressing.roadNetwork.pavementNodes){
           const ground=findWalkableGround(node.x,node.z,3);
@@ -9587,6 +9595,7 @@
       mobileControls.reset();
     }});
     const estateUsePrompt=createInteractionPrompt();
+    const arcadeInteractionRadius=1.8;
     let nextCarAlarmChirpAt=0,lastAlarmEventUntil=0,lastCarActorPositions=new Map(),
       vendingSipUntil=0;
     function setMobileDrawer(drawer){
@@ -9705,7 +9714,8 @@
       if(estate){
         const target=estate==='phone'?worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()):
           estate==='arcade'?worldDressing?.arcadeCabinet?.approach:worldDressing?.vendingApproach;
-        if(target)consider(target,3.2,()=>useEstateInteraction(estate));
+        if(target)consider(target,estate==='arcade'?arcadeInteractionRadius:3.2,
+          ()=>useEstateInteraction(estate));
       }
       if(interact)interact();else showToast('NO NEARBY INTERACTION');
     }
@@ -9718,7 +9728,7 @@
       const phoneDistance=phone?Math.hypot(point.x-phone.x,point.z-phone.z):Infinity;
       const vendingDistance=vending?Math.hypot(point.x-vending.x,point.z-vending.z):Infinity;
       const arcadeDistance=arcade?Math.hypot(point.x-arcade.x,point.z-arcade.z):Infinity;
-      if(arcadeDistance<=3.2&&arcadeDistance<=phoneDistance&&arcadeDistance<=vendingDistance)return'arcade';
+      if(arcadeDistance<=arcadeInteractionRadius&&arcadeDistance<=phoneDistance&&arcadeDistance<=vendingDistance)return'arcade';
       if(phoneDistance<=3.2&&phoneDistance<=vendingDistance)return'phone';
       if(vendingDistance<=3.2)return'vending';
       return null;

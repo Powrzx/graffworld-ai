@@ -44,8 +44,12 @@ test('horizon and perimeter use bounded draw calls while registering four solid 
 
 test('one grounded pixel arcade cabinet has solid collision and a registered cat perch',()=>{
   const previousDocument=globalThis.document;
-  const context={fillRect(){},set fillStyle(value){this._fillStyle=value},get fillStyle(){return this._fillStyle}};
-  globalThis.document={createElement:()=>({getContext:()=>context})};
+  const screenDraws=[];
+  globalThis.document={createElement:()=>{
+    const draws=[],context={fillRect(...rect){draws.push(rect)},
+      set fillStyle(value){this._fillStyle=value},get fillStyle(){return this._fillStyle}};
+    screenDraws.push(draws);return{getContext:()=>context};
+  }};
   try{
     const scene=new THREE.Scene(),ground=new THREE.Mesh(new THREE.PlaneGeometry(294,240),
       new THREE.MeshBasicMaterial());
@@ -59,13 +63,44 @@ test('one grounded pixel arcade cabinet has solid collision and a registered cat
     dressing.group.updateMatrixWorld(true);
     const cabinet=dressing.arcadeCabinet;
     assert.ok(cabinet);
+    const decorative=dressing.decorativeArcadeCabinet;
+    assert.ok(decorative);
+    assert.equal(decorative.interactive,false);
+    assert.equal(decorative.approach,null);
+    assert.ok(decorative.topSurface);
+    assert.ok(decorative.topAnchor);
     assert.equal(cabinet.group.name,'Outdoor retro arcade cabinet');
+    assert.equal(decorative.group.name,'Decorative retro arcade cabinet');
     assert.equal(cabinet.groundY,.044);
     const front=new THREE.Vector3(-8,0,-88).normalize();
     const facadeLeft=new THREE.Vector3(-front.z,0,front.x);
-    const fromBuilding=cabinet.group.position.clone().sub(new THREE.Vector3(8,2,88));
-    assert.ok(Math.abs(fromBuilding.dot(front)-(Math.abs(front.x)*4+Math.abs(front.z)*2.5+.12))<1e-6);
-    assert.ok(Math.abs(fromBuilding.dot(facadeLeft)-1.2)<1e-6);
+    const buildingCenter=new THREE.Vector3(8,2,88);
+    const fromBuilding=cabinet.group.position.clone().sub(buildingCenter);
+    const rayOrigin=buildingCenter.clone().addScaledVector(front,
+      Math.abs(front.x)*4+Math.abs(front.z)*2.5+2).addScaledVector(facadeLeft,1.8);
+    rayOrigin.y=.76;
+    const facadeRay=new THREE.Raycaster(rayOrigin,front.clone().negate());
+    const facadeHit=facadeRay.intersectObject(building,true)[0];
+    assert.ok(facadeHit);
+    assert.ok(Math.abs(fromBuilding.dot(front)-(facadeHit.point.clone().sub(buildingCenter).dot(front)+.33))<1e-6);
+    assert.ok(Math.abs(fromBuilding.dot(facadeLeft)-1.8)<1e-6);
+    const collider=cabinet.group.getObjectByName('Arcade cabinet solid collider');
+    collider.updateWorldMatrix(true,false);
+    const bodyCorners=[];
+    for(const x of [-.34,.34])for(const z of [-.31,.31]){
+      bodyCorners.push(new THREE.Vector3(x,0,z).applyMatrix4(collider.matrixWorld));
+    }
+    const wallDistance=facadeHit.point.clone().sub(new THREE.Vector3(8,0,88)).dot(front);
+    const bodyBackDistance=Math.min(...bodyCorners.map(corner=>
+      corner.sub(new THREE.Vector3(8,0,88)).dot(front)))-wallDistance;
+    assert.ok(bodyBackDistance>=.019&&bodyBackDistance<.021);
+    assert.ok(decorative.position.clone().sub(cabinet.position).dot(facadeLeft)>0);
+    assert.ok(Math.abs(decorative.position.clone().sub(cabinet.position).dot(facadeLeft)-2)<1e-6);
+    assert.equal(dressing.colliders.filter(mesh=>mesh.name==='Arcade cabinet solid collider').length,1);
+    assert.equal(dressing.colliders.filter(mesh=>mesh.name==='Decorative arcade cabinet solid collider').length,1);
+    assert.equal(registeredGround[0],cabinet.topSurface);
+    assert.equal(registeredGround[1],decorative.topSurface);
+    assert.ok(dressing.colliders.includes(decorative.group.getObjectByName('Decorative arcade cabinet solid collider')));
     assert.equal(cabinet.texture.colorSpace,THREE.SRGBColorSpace);
     assert.equal(registeredGround[0],cabinet.topSurface);
     assert.ok(dressing.colliders.some(mesh=>mesh.name==='Arcade cabinet solid collider'));
@@ -74,6 +109,9 @@ test('one grounded pixel arcade cabinet has solid collision and a registered cat
     assert.equal(spheres,0);
     dressing.update(.2,1,{nightBlend:1,buildingLightBlend:1});
     assert.ok(cabinet.screenMaterial.emissiveIntensity>.2);
+    assert.ok(decorative.screenMaterial.emissiveIntensity>.2);
+    assert.equal(screenDraws.length,2);
+    assert.notDeepEqual(screenDraws[0],screenDraws[1]);
   }finally{globalThis.document=previousDocument}
 });
 
@@ -240,6 +278,21 @@ test('phone and vending lights soften by day, brighten by night, and the tube fl
   dressing.update(0,Math.PI/(2*1.17),{nightBlend:1});
   assert.ok(tube.emissiveIntensity<night[0]);
   assert.ok(phoneLight.intensity<night[2]);
+});
+
+test('Graff Shop vending machine sits closer to the facade and left in front of the window',()=>{
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(294,240),new THREE.MeshBasicMaterial());
+  ground.rotation.x=-Math.PI/2;ground.position.y=.044;ground.updateMatrixWorld(true);
+  const shopApproach=new THREE.Vector3(75,0,42);
+  const dressing=createWorldDressing(new THREE.Scene(),{
+    bounds,groundSurfaces:[ground],vendingAnchor:shopApproach
+  });
+  const machine=dressing.vendingMachine;
+  assert.ok(machine);
+  assert.ok(Math.abs(machine.position.x-(shopApproach.x+1.1))<1e-6);
+  assert.ok(Math.abs(machine.position.z-(shopApproach.z+1.9))<1e-6);
+  assert.ok(Math.abs(dressing.vendingApproach.x-(shopApproach.x-.5))<1e-6);
+  assert.ok(Math.abs(dressing.vendingApproach.z-(shopApproach.z+1.9))<1e-6);
 });
 
 test('existing model and skatepark cones join the same pool without static collisions',()=>{
@@ -516,7 +569,28 @@ test('distant lights smoothly brighten at night and fade in daylight',()=>{
   assert.throws(()=>dressing.update(.1,0,{}),TypeError);
 });
 
-test('arcade uses two shadowless lights and anchors emissive surfaces to its facade',()=>{
+test('named launderette lantern glass uses warm night-only emissive without mutating its source material',()=>{
+  const root=new THREE.Group(),wall=new THREE.Mesh(new THREE.BoxGeometry(6,5,4),new THREE.MeshStandardMaterial());
+  wall.position.y=2.5;root.add(wall);
+  const lantern=new THREE.Group();lantern.name='Wall Lantern';root.add(lantern);
+  const sourceMaterial=new THREE.MeshStandardMaterial({name:'Glass pane',transparent:true,opacity:.8,
+    emissive:'#202020',emissiveIntensity:.2});
+  const pane=new THREE.Mesh(new THREE.BoxGeometry(.1,.2,.08),sourceMaterial);
+  pane.position.set(-1.44,3.1,-2);lantern.add(pane);
+  root.position.set(0,0,30);root.updateMatrixWorld(true);
+  const site={root,bounds:new THREE.Box3().setFromObject(root)};
+  const dressing=createWorldDressing(new THREE.Scene(),{bounds,neighborhoodBuildings:{launderette:[site]}});
+  const paneMaterial=pane.material;
+  assert.notEqual(paneMaterial,sourceMaterial);
+  assert.equal(sourceMaterial.emissive.getHex(),0x202020);
+  dressing.update(10,0,{nightBlend:0,buildingLightBlend:0});
+  assert.equal(paneMaterial.emissiveIntensity,0);
+  dressing.update(10,0,{nightBlend:1,buildingLightBlend:1});
+  assert.ok(Math.abs(paneMaterial.emissiveIntensity-.65)<1e-9);
+  assert.equal(paneMaterial.emissive.getHex(),0xffcf87);
+});
+
+test('launderette lantern and arcade lights fade at night with flush facade placement',()=>{
   function building(name,x,z){
     const root=new THREE.Group();root.name=name;root.position.set(x,0,z);
     const shell=new THREE.Mesh(new THREE.BoxGeometry(6,5,4),new THREE.MeshStandardMaterial());
@@ -534,18 +608,53 @@ test('arcade uses two shadowless lights and anchors emissive surfaces to its fac
   rig.traverse(object=>{if(object.isPointLight)lights.push(object)});
   assert.equal(lights.length,2);
   assert.ok(lights.every(light=>!light.castShadow));
-  assert.equal(dressing.group.getObjectByName('launderette night lighting'),undefined);
+  const arcadeAmbient=lights.find(light=>light.name==='Arcade awning ambient light');
+  assert.ok(arcadeAmbient);
+  dressing.group.updateMatrixWorld(true);
+  const arcadeAmbientPosition=arcadeAmbient.getWorldPosition(new THREE.Vector3());
+  const arcadeBounds=neighborhoodBuildings.arcade[0].bounds;
+  assert.ok(arcadeAmbientPosition.y>arcadeBounds.min.y+arcadeBounds.getSize(new THREE.Vector3()).y*.6);
+  assert.equal(dressing.group.getObjectByName('Arcade awning pavement spill light'),undefined);
+  const laundryRig=dressing.group.getObjectByName('Launderette lantern lighting');
+  assert.ok(laundryRig);
+  const laundryLights=[];
+  laundryRig.traverse(object=>{if(object.isPointLight)laundryLights.push(object)});
+  assert.equal(laundryLights.length,1);
+  const lanternLight=laundryLights[0];
+  assert.equal(lanternLight.name,'Launderette wall lantern point light');
+  assert.equal(lanternLight.color.getHex(),0xffd28e);
+  assert.equal(lanternLight.distance,5.5);
+  assert.equal(lanternLight.decay,2);
+  assert.equal(lanternLight.castShadow,false);
+  const lanternGeometry=[];
+  laundryRig.traverse(object=>{if(object.isMesh)lanternGeometry.push(object)});
+  assert.equal(lanternGeometry.length,0);
+  dressing.group.updateMatrixWorld(true);
+  const lightPosition=lanternLight.getWorldPosition(new THREE.Vector3());
+  const laundryBounds=neighborhoodBuildings.launderette[0].bounds;
+  const laundrySize=laundryBounds.getSize(new THREE.Vector3());
+  const expectedBulbPosition=new THREE.Vector3(
+    laundryBounds.min.x+laundrySize.x*.6247,
+    laundryBounds.min.y+laundrySize.y*.5441,
+    laundryBounds.min.z+laundrySize.z*.8836+.18
+  );
+  assert.ok(lightPosition.distanceTo(expectedBulbPosition)<1e-6);
   assert.equal(dressing.group.getObjectByName('Launderette flush ceiling fluorescent strip'),undefined);
   dressing.update(10,0,{nightBlend:0,buildingLightBlend:0});
   const day=lights.map(light=>light.intensity);
+  assert.equal(lanternLight.intensity,0);
   const sign=dressing.group.getObjectByName('Arcade roof neon sign cyan rail');
   assert.ok(sign);
   const dayEmissive=sign.material.emissiveIntensity;
   dressing.update(.05,0,{nightBlend:.42,buildingLightBlend:.5});
   const transition=lights.map(light=>light.intensity);
+  const lanternTransition=lanternLight.intensity;
+  assert.ok(lanternTransition>0&&lanternTransition<1);
   assert.ok(sign.material.emissiveIntensity>dayEmissive);
   dressing.update(10,0,{nightBlend:1,buildingLightBlend:1});
   const night=lights.map(light=>light.intensity);
+  assert.ok(Math.abs(lanternLight.intensity-1)<1e-9);
+  assert.ok(Math.abs(arcadeAmbient.intensity-.5)<1e-9);
   for(let i=0;i<lights.length;i++)assert.ok(day[i]<transition[i]&&transition[i]<night[i]);
   const awning=dressing.group.getObjectByName('Arcade awning underside LED bar');
   assert.ok(awning);

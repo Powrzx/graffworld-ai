@@ -516,7 +516,7 @@ function buildVendingMachine(group,groundY,colliders,curiosityTargets,boxGeometr
   return {display,trim,light,group:machine,can,approach};
 }
 
-function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry){
+function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry,{decorative=false,leftOffset=1.8}={}){
   if(!site?.root||!site.bounds)return null;
   const bounds=site.bounds,size=bounds.getSize(new THREE.Vector3());
   if(size.x<=.5||size.y<=1||size.z<=.5)return null;
@@ -527,11 +527,27 @@ function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry){
   const facadeLeft=new THREE.Vector3(-front.z,0,front.x);
   const halfDepth=Math.abs(front.x)*size.x/2+Math.abs(front.z)*size.z/2;
   const yaw=Math.atan2(front.x,front.z);
-  const position=center.clone().addScaledVector(front,halfDepth+.12).addScaledVector(facadeLeft,1.2);
+  const raycaster=new THREE.Raycaster(),origin=center.clone()
+    .addScaledVector(front,halfDepth+2).addScaledVector(facadeLeft,leftOffset);
+  origin.y=bounds.min.y+.76;
+  raycaster.set(origin,front.clone().negate());
+  const hits=raycaster.intersectObject(site.root,true);
+  let facadeHit=null;
+  const normalMatrix=new THREE.Matrix3(),normal=new THREE.Vector3();
+  for(const hit of hits){
+    if(!hit.face)continue;
+    normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+    normal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
+    if(normal.dot(front)>.45){facadeHit=hit;break}
+  }
+  const position=facadeHit
+    ?facadeHit.point.clone().addScaledVector(front,.33)
+    :center.clone().addScaledVector(front,halfDepth+.33).addScaledVector(facadeLeft,leftOffset);
   const floorY=groundAt(position.x,position.z,bounds.min.y);
   if(!Number.isFinite(floorY))return null;
 
-  const cabinet=new THREE.Group();cabinet.name='Outdoor retro arcade cabinet';
+  const cabinet=new THREE.Group();cabinet.name=decorative
+    ?'Decorative retro arcade cabinet':'Outdoor retro arcade cabinet';
   cabinet.position.set(position.x,floorY,position.z);cabinet.rotation.y=yaw;group.add(cabinet);
   const shell=new THREE.MeshStandardMaterial({color:'#252439',roughness:.72,metalness:.22,flatShading:true});
   const edge=new THREE.MeshStandardMaterial({color:'#746493',roughness:.55,metalness:.3,flatShading:true});
@@ -561,14 +577,16 @@ function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry){
   buttons.position.set(.13,.74,.36);buttons.rotation.x=-.14;cabinet.add(buttons);
   const topSurface=new THREE.Mesh(new THREE.BoxGeometry(.74,.055,.66),
     new THREE.MeshStandardMaterial({color:'#514868',roughness:.62,metalness:.2}));
-  topSurface.name='Arcade cabinet top walkable surface';topSurface.position.set(0,1.55,0);
-  topSurface.receiveShadow=true;cabinet.add(topSurface);
+  topSurface.name=decorative?'Decorative arcade cabinet top walkable surface':'Arcade cabinet top walkable surface';
+  topSurface.position.set(0,1.55,0);topSurface.receiveShadow=true;cabinet.add(topSurface);
   const collider=new THREE.Mesh(new THREE.BoxGeometry(.68,1.52,.62),
     new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
-  collider.name='Arcade cabinet solid collider';collider.position.y=.76;cabinet.add(collider);colliders.push(collider);
-  const topAnchor=new THREE.Object3D();topAnchor.name='Arcade cabinet top comfy spot';
+  collider.name=decorative?'Decorative arcade cabinet solid collider':'Arcade cabinet solid collider';
+  collider.position.y=.76;cabinet.add(collider);colliders.push(collider);
+  const topAnchor=new THREE.Object3D();
+  topAnchor.name=decorative?'Decorative arcade cabinet top comfy spot':'Arcade cabinet top comfy spot';
   topAnchor.position.set(0,1.59,0);cabinet.add(topAnchor);
-  const approach=new THREE.Vector3(position.x+front.x*.85,floorY,position.z+front.z*.85);
+  const approach=decorative?null:new THREE.Vector3(position.x+front.x*.85,floorY,position.z+front.z*.85);
   let frame=0,lastDrawAt=-Infinity;
   function update(time,nightBlend){
     if(time-lastDrawAt<.14)return;
@@ -578,17 +596,28 @@ function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry){
       const x=(i*37+frame*3)%96,y=(i*53+Math.floor(frame/2))%96;
       context.fillStyle=i%3===0?'#62f3dc':'#c388ff';context.fillRect(x,y,2,2);
     }
-    const ufoX=16+(frame*3)%66;
-    context.fillStyle='#ff72d3';context.fillRect(ufoX,34,18,4);
-    context.fillRect(ufoX+4,30,10,4);context.fillStyle='#69f2de';
-    context.fillRect(ufoX+2,38,3,3);context.fillRect(ufoX+8,38,3,3);
-    context.fillRect(ufoX+14,38,3,3);
-    context.fillStyle='#f8e98d';context.fillRect(10,76,76,3);
+    if(decorative){
+      const orbitX=18+(frame*2)%60;
+      context.fillStyle='#61f2df';context.fillRect(orbitX,40,22,4);
+      context.fillRect(orbitX+4,36,14,4);context.fillRect(orbitX+8,32,6,4);
+      context.fillStyle='#f5df8b';context.fillRect(orbitX+10,20,4,12);
+      context.fillRect(orbitX+6,24,12,4);
+      context.fillStyle='#c38cff';context.fillRect(10,76,76,3);
+      context.fillRect(16,68,4,8);context.fillRect(36,68,4,8);
+      context.fillRect(56,68,4,8);context.fillRect(76,68,4,8);
+    }else{
+      const ufoX=16+(frame*3)%66;
+      context.fillStyle='#ff72d3';context.fillRect(ufoX,34,18,4);
+      context.fillRect(ufoX+4,30,10,4);context.fillStyle='#69f2de';
+      context.fillRect(ufoX+2,38,3,3);context.fillRect(ufoX+8,38,3,3);
+      context.fillRect(ufoX+14,38,3,3);
+      context.fillStyle='#f8e98d';context.fillRect(10,76,76,3);
+    }
     texture.needsUpdate=true;
     screenMaterial.emissiveIntensity=.2+Math.max(0,Math.min(1,nightBlend))*.75;
   }
   return {group:cabinet,screen,screenMaterial,texture,canvas,context,topSurface,topAnchor,
-    approach,groundY:floorY,position:cabinet.position,update};
+    approach,groundY:floorY,position:cabinet.position,interactive:!decorative,update};
 }
 
 function buildAlarmHatchback(group,groundY,colliders,boxGeometry){
@@ -887,6 +916,41 @@ function createNeighborhoodLighting(group,buildings){
     }
     return best;
   }
+  function findNamedLantern(site,target){
+    const fixtures=new Map(),lanternName=/lantern|wall[\s_-]*(?:lamp|light)|lamp[\s_-]*wall/i;
+    site.root.traverse(object=>{
+      if(!object.isMesh||!object.geometry)return;
+      let fixture=null;
+      for(let parent=object;parent&&parent!==site.root;parent=parent.parent){
+        if(lanternName.test(parent.name||'')){fixture=parent;break}
+      }
+      if(!fixture)return;
+      if(!fixtures.has(fixture))fixtures.set(fixture,{root:fixture,meshes:[]});
+      fixtures.get(fixture).meshes.push(object);
+    });
+    const matches=Array.from(fixtures.values()).map(fixture=>{
+      const bounds=new THREE.Box3().setFromObject(fixture.root);
+      return bounds.isEmpty()?null:{...fixture,position:bounds.getCenter(new THREE.Vector3())};
+    }).filter(Boolean);
+    matches.sort((a,b)=>a.position.distanceToSquared(target)-b.position.distanceToSquared(target));
+    return matches[0]||null;
+  }
+  function addLanternPaneGlow(mesh){
+    const materials=Array.isArray(mesh.material)?mesh.material.slice():[mesh.material];
+    let changed=false;
+    const next=materials.map(material=>{
+      if(!material?.emissive)return material;
+      const name=String(material.name||'').toLowerCase();
+      if(!/glass|pane/.test(name)&&!material.transparent&&!(material.opacity<.98))return material;
+      const glowing=material.clone(),dayColor=material.emissive.clone();
+      glowing.emissive.set('#ffcf87');glowing.emissiveIntensity=0;
+      glowingMaterials.push({material:glowing,dayIntensity:0,nightIntensity:.65,
+        dayColor,nightColor:new THREE.Color('#ffcf87')});
+      changed=true;
+      return glowing;
+    });
+    if(changed)mesh.material=Array.isArray(mesh.material)?next:next[0];
+  }
   function findAwningUnderside(site,centerPosition,frontDirection,halfDepth,width,height,minY){
     const up=new THREE.Vector3(0,1,0);
     let best=null,bestScore=Infinity;
@@ -961,11 +1025,33 @@ function createNeighborhoodLighting(group,buildings){
           new THREE.Vector3(),'#ff3bd4',.7);
       }
     }
-    const pavementWorld=center.clone().addScaledVector(front,halfDepth+.35);
-    pavementWorld.y=bounds.min.y+.3;
-    const pavementPosition=rig.worldToLocal(pavementWorld);
-    addPointLight(rig,'Arcade awning pavement spill light','#38e8ff',0,1.15,8,pavementPosition);
+    const awningAmbientWorld=center.clone().addScaledVector(front,halfDepth+.12);
+    awningAmbientWorld.y=bounds.min.y+size.y*.64;
+    const awningAmbientPosition=rig.worldToLocal(awningAmbientWorld);
+    addPointLight(rig,'Arcade awning ambient light','#38e8ff',0,.5,8,awningAmbientPosition);
   }
+  function buildLaunderette(site){
+    if(!site?.bounds||!site.root)return;
+    const bounds=site.bounds,size=bounds.getSize(new THREE.Vector3());
+    if(size.x<=.5||size.y<=1||size.z<=.5)return;
+    bounds.getCenter(center);
+    site.root.updateWorldMatrix(true,true);
+    // The GLB merges the lantern into its building mesh; use the measured bulb center and +Z wall normal.
+    const bulbPosition=new THREE.Vector3(
+      bounds.min.x+size.x*.6247,
+      bounds.min.y+size.y*.5441,
+      bounds.min.z+size.z*.8836+.18
+    );
+    const lantern=findNamedLantern(site,bulbPosition);
+    if(lantern)bulbPosition.copy(lantern.position);
+    if(lantern)for(const mesh of lantern.meshes)addLanternPaneGlow(mesh);
+    const rig=new THREE.Group();rig.name='Launderette lantern lighting';
+    rig.position.copy(center);group.add(rig);
+    rig.updateWorldMatrix(true,true);
+    const lightPosition=rig.worldToLocal(bulbPosition);
+    addPointLight(rig,'Launderette wall lantern point light','#ffd28e',0,1,5.5,lightPosition);
+  }
+  buildLaunderette(buildings?.launderette?.[0]);
   buildArcade(buildings?.arcade?.[0]);
   return blend=>{
     for(const state of lights){
@@ -995,22 +1081,30 @@ export function createWorldDressing(scene,options={}){
   const materials=buildHorizonSkyline(group,bounds,bounds.max.y);
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
   const updateNeighborhoodLighting=createNeighborhoodLighting(group,options.neighborhoodBuildings);
-  let phone=null,vending=null,arcadeCabinet=null,alarmCar=null,ambient=null;
+  let phone=null,vending=null,arcadeCabinet=null,decorativeArcadeCabinet=null,alarmCar=null,ambient=null;
   if(roadNetwork){
     const boxGeometry=new THREE.BoxGeometry(1,1,1);
     phone=buildPhoneBox(group,roadNetwork.groundAt(54,-42.37)+.08,colliders,curiosityTargets,boxGeometry);
     const shopApproach=options.vendingAnchor;
-    const vendingPosition=shopApproach?{x:shopApproach.x,z:shopApproach.z+2.6}:{x:76.15,z:42.1};
+    const vendingPosition=shopApproach
+      ?{x:shopApproach.x+1.1,z:shopApproach.z+1.9}
+      :{x:76.15,z:42.1};
     vending=buildVendingMachine(group,roadNetwork.groundAt(vendingPosition.x,vendingPosition.z)+.08,
       colliders,curiosityTargets,boxGeometry,vendingPosition);
-    arcadeCabinet=buildArcadeCabinet(group,options.neighborhoodBuildings?.arcade?.[0],
-      (x,z,referenceY)=>options.getGroundHeight?.(x,z,referenceY)??roadNetwork.groundAt(x,z),
-      colliders,boxGeometry);
+    const arcadeGroundAt=(x,z,referenceY)=>
+      options.getGroundHeight?.(x,z,referenceY)??roadNetwork.groundAt(x,z);
+    const arcadeSite=options.neighborhoodBuildings?.arcade?.[0];
+    arcadeCabinet=buildArcadeCabinet(group,arcadeSite,
+      arcadeGroundAt,colliders,boxGeometry);
+    decorativeArcadeCabinet=buildArcadeCabinet(group,arcadeSite,
+      arcadeGroundAt,colliders,boxGeometry,{decorative:true,leftOffset:3.8});
     alarmCar=buildAlarmHatchback(group,roadNetwork.groundAt(47.2,-41.2)+.08,colliders,boxGeometry);
     ambient=buildAmbientMicroLife(group,roadNetwork,colliders,curiosityTargets,options.streetlampHeads??[]);
   }
   scene.add(group);group.updateMatrixWorld(true);
-  if(arcadeCabinet)options.registerGroundModel?.(arcadeCabinet.topSurface);
+  for(const cabinet of [arcadeCabinet,decorativeArcadeCabinet]){
+    if(cabinet?.topSurface)options.registerGroundModel?.(cabinet.topSurface);
+  }
   const groundAt=(x,z,referenceY)=>{
     if(x<bounds.min.x||x>bounds.max.x||z<bounds.min.z||z>bounds.max.z)return null;
     if(options.getGroundHeight){
@@ -1055,6 +1149,7 @@ export function createWorldDressing(scene,options={}){
       }
     }
     arcadeCabinet?.update(elapsed,buildingGlow);
+    decorativeArcadeCabinet?.update(elapsed,buildingGlow);
     if(alarmCar){
       const alarming=actors?.alarming===true;
       alarmCar.hazards.forEach((light,index)=>{light.material.emissiveIntensity=
@@ -1064,7 +1159,7 @@ export function createWorldDressing(scene,options={}){
     if(ambient)ambient.update(elapsed,glow);
     conePool.update(dt,elapsed,actors);
   }
-  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,arcadeCabinet,
+  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,arcadeCabinet,decorativeArcadeCabinet,
     phoneBox:phone?.booth||null,
     phoneLight:phone?.light||null,vendingMachine:vending?.group||null,vendingCan:vending?.can||null,
     vendingApproach:vending?.approach||null,alarmCar,update,
