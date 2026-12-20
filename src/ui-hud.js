@@ -35,6 +35,60 @@ export function updateWeatherSelect(select,mode){
   return select.value===mode;
 }
 
+export function createOrbitLoader({root=globalThis.document,setTimeoutFn=globalThis.setTimeout,initialProgress=0}={}){
+  const overlay=root?.querySelector('#orbit-loader');
+  const progress=root?.querySelector('#orbit-loader-progress');
+  const percentage=root?.querySelector('#orbit-loader-percent');
+  const status=root?.querySelector('#orbit-loader-status');
+  const segments=Array.from(progress?.querySelectorAll('.orbit-loader-segment')||[]);
+  if(!overlay||!progress||!percentage||!status||segments.length===0){
+    throw new TypeError('Orbit loader requires its overlay, progress bar, percentage, status, and segments');
+  }
+  let current=0,finished=false,failed=false;
+  const statusFor=value=>value<=35?'TUNING ORBITAL FREQUENCY...'
+    :value<=75?'MATERIALIZING NEIGHBORHOOD BLOCKS...'
+      :value<=94?'WAKING BLIP, BINX & CHIP...':'SYNCING COSMIC ATMOSPHERE...';
+  function setProgress(value){
+    if(!Number.isFinite(value))throw new TypeError('Orbit loader progress must be a finite number');
+    if(finished||failed)return current;
+    current=Math.max(current,Math.min(100,Math.round(value)));
+    progress.setAttribute('aria-valuenow',String(current));
+    percentage.textContent=`${String(current).padStart(2,'0')}%`;
+    status.textContent=statusFor(current);
+    status.dataset.state='';
+    const filled=Math.round(current*segments.length/100);
+    segments.forEach((segment,index)=>segment.classList.toggle('is-lit',index<filled));
+    return current;
+  }
+  function showError(message){
+    if(finished)return false;
+    if(typeof message!=='string'||!message.trim())throw new TypeError('Orbit loader error requires a message');
+    failed=true;
+    status.textContent=message;
+    status.dataset.state='error';
+    return true;
+  }
+  function finish(){
+    if(finished||failed)return false;
+    setProgress(100);
+    finished=true;
+    overlay.classList.add('is-fading');
+    overlay.style.pointerEvents='none';
+    overlay.setAttribute('aria-hidden','true');
+    const hide=()=>{
+      overlay.hidden=true;
+      overlay.style.display='none';
+    };
+    overlay.addEventListener('transitionend',event=>{
+      if(event.target===overlay&&event.propertyName==='opacity')hide();
+    },{once:true});
+    setTimeoutFn(hide,500);
+    return true;
+  }
+  setProgress(initialProgress);
+  return{setProgress,showError,finish,get progress(){return current}};
+}
+
 export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAIN'){
   if(!root||root.hidden||!brain)return false;
   const query=selector=>root.querySelector(selector);
