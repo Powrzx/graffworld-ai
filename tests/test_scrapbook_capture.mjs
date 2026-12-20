@@ -5,7 +5,7 @@ import test from 'node:test';
 const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
 const {createScrapbook}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
-function setup({saved=[],renderFails=false,storageFails=false,getZoneCaption=()=>null,getTimeOfDay=()=>null}={}){
+function setup({saved=[],renderFails=false,storageFails=false,getZoneCaption=()=>null,getTimeOfDay=()=>null,onSnap=()=>{}}={}){
   const previous={document:globalThis.document,Image:globalThis.Image};
   const nodes=new Map(),canvases=[],anchors=[],toasts=[],calls=[],values=new Map(),photoModeTransitions=[];
   if(saved.length)values.set('underpassScrapbook',JSON.stringify(saved));
@@ -50,7 +50,7 @@ function setup({saved=[],renderFails=false,storageFails=false,getZoneCaption=()=
   }};
   const scrapbook=createScrapbook({THREE:{Vector2,MathUtils:{clamp:(v,a,b)=>Math.max(a,Math.min(b,v))}},
     renderer,scene,camera,worldStore,postFileSave:()=>{fileSaves++},showToast:value=>toasts.push(value),getAlienName:()=> 'Blip',
-    getZoneCaption,getTimeOfDay,onPhotoModeChange:active=>photoModeTransitions.push(active)});
+    getZoneCaption,getTimeOfDay,onSnap,onPhotoModeChange:active=>photoModeTransitions.push(active)});
   return {scrapbook,nodes,canvases,anchors,toasts,calls,values,renderer,scene,camera,
     photoModeTransitions,fileSaves:()=>fileSaves,cleanup(){globalThis.document=previous.document;globalThis.Image=previous.Image}};
 }
@@ -61,6 +61,26 @@ test('photo mode reports entry and exit for camera effects',()=>{
     s.nodes.get('#photoModeButton').click();
     s.nodes.get('#photoExit').click();
     assert.deepEqual(s.photoModeTransitions,[true,false]);
+  }finally{s.cleanup()}
+});
+
+test('vision notes attach to the right photo after later snaps and sticker edits',()=>{
+  const snaps=[],s=setup({onSnap:photo=>snaps.push(photo)});
+  try{
+    s.nodes.get('#photoSnap').click();s.scrapbook.capturePending();
+    s.nodes.get('#photoSnap').click();s.scrapbook.capturePending();
+    assert.deepEqual(snaps[0].region,{x:72,y:72,width:1776,height:1332});
+    s.nodes.get('#scrapbookGrid').children[0].children[1].children[2].click();
+    assert.equal(snaps[0].setVisionNote('The sky looks curious.'),true);
+    assert.equal(snaps[1].setVisionNote('A bright little corner.'),true);
+    const photos=JSON.parse(s.values.get('underpassScrapbook'));
+    assert.equal(photos[0].visionNote,'The sky looks curious.');
+    assert.equal(photos[1].visionNote,'A bright little corner.');
+    assert.deepEqual(photos[1].stickers,['cat-paw']);
+    const cards=s.nodes.get('#scrapbookGrid').children;
+    assert.equal(cards[0].children[1].textContent,'Blip: A bright little corner.');
+    assert.equal(cards[1].children[1].textContent,'Blip: The sky looks curious.');
+    assert.throws(()=>snaps[0].setVisionNote(''),/Invalid photo vision note/);
   }finally{s.cleanup()}
 });
 

@@ -29,6 +29,8 @@ const hostManagedValues=new Set(['underpassNeeds','underpassAlienMemory','underp
   'underpassEarthResearch','underpassCatBrains','underpassLaunderetteState','underpassGarageCoop',
   'underpassCosmicGarden','underpassEstateZines','underpassBoomboxBeats','underpassSculptures']);
 const garagePanelGlowIds=GARAGE_GRAFFITI_PANEL_IDS.map(side=>`glow-${side}`);
+const validVisionReaction=text=>typeof text==='string'&&text.length>0&&text.length<=240&&
+  text.trim()===text&&!/[\x00-\x1f\x7f]/.test(text);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox','garage',
   ...GARAGE_GRAFFITI_PANEL_IDS,'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe',
   'glow-funbox','glow-garage',...garagePanelGlowIds]);
@@ -40,7 +42,7 @@ export function isOnlineWorld(location,fileSaveSupported=false){
 
 export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,onShopAction=()=>({ok:false,message:'Shop unavailable'}),
   onOfferingRequest=()=>false,onVisitorRitualRequest=()=>false,onGarageCoopRequest=()=>false,
-  onVideoResearchRequest=()=>{},onLexiconRequest=()=>{},onHostReady=()=>{},now=()=>Date.now(),
+  onVideoResearchRequest=()=>{},onLexiconRequest=()=>{},onVisionReactionRequest=()=>{},onHostReady=()=>{},now=()=>Date.now(),
   makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
   const id=makeId();
@@ -310,6 +312,10 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(!isHost()||!validBlipLexiconWords(payload.words))return;
       try{Promise.resolve(onLexiconRequest(payload.words)).catch(report)}
       catch(error){report(error)}
+    }else if(event==='vision-reaction-request'){
+      if(!isHost()||!validVisionReaction(payload.text))return;
+      try{onVisionReactionRequest(payload.text)}
+      catch(error){report(error)}
     }else if(event==='garage-coop-request'){
       if(!isHost())return;
       if(typeof payload.sender!=='string'||!payload.sender||payload.sender.length>128||
@@ -403,7 +409,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:true}}});
     for(const event of ['value','guestbook-add','offering-request','visitor-ritual-request','garage-coop-request',
-      'video-research-request','lexicon-request','wall','pose','sync-request','shop-action','shop-result']){
+      'video-research-request','lexicon-request','vision-reaction-request','wall','pose','sync-request','shop-action','shop-result']){
       channel.on('broadcast',{event},({payload})=>receive(event,payload));
     }
     channel.on('presence',{event:'sync'},elect);
@@ -515,6 +521,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     publish('lexicon-request',{sender:id,target:hostId,words});
     return true;
   }
+  function requestVisionReaction(text){
+    if(!isGuest()||!validVisionReaction(text))return false;
+    publish('vision-reaction-request',{sender:id,target:hostId,text});
+    return true;
+  }
   function requestShopAction(action,request=makeId()){
     if(!isGuest())return Promise.reject(new Error('Shared shop host is unavailable'));
     if(typeof request!=='string'||!request||request.length>128||shopRequests.has(request)){
@@ -549,6 +560,6 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     }).catch(report);
     return activityQueue;
   }
-  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,requestOffering,requestVideoResearch,requestLexicon,
+  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,requestOffering,requestVideoResearch,requestLexicon,requestVisionReaction,
     requestVisitorRitual,requestGarageCoop,createEntryId:makeId};
 }

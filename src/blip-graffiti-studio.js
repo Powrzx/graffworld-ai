@@ -513,6 +513,28 @@ export function captureSharedGraffiti(canvas) {
   return image;
 }
 
+export function captureVisionJpeg(canvas,region=null,createCanvas=()=>document.createElement('canvas')){
+  if(!canvas||!Number.isFinite(canvas.width)||!Number.isFinite(canvas.height)||canvas.width<=0||canvas.height<=0)
+    throw new TypeError('A drawable vision source is required');
+  const bounds=region||{x:0,y:0,width:canvas.width,height:canvas.height};
+  if(![bounds.x,bounds.y,bounds.width,bounds.height].every(Number.isFinite)||
+    bounds.x<0||bounds.y<0||bounds.width<=0||bounds.height<=0||
+    bounds.x+bounds.width>canvas.width||bounds.y+bounds.height>canvas.height)
+    throw new TypeError('Invalid vision image bounds');
+  const scale=Math.min(512/bounds.width,512/bounds.height);
+  const image=createCanvas();
+  image.width=Math.max(1,Math.round(bounds.width*scale));
+  image.height=Math.max(1,Math.round(bounds.height*scale));
+  const context=image.getContext('2d');
+  if(!context)throw new Error('Vision image canvas is unavailable');
+  context.fillStyle='#eee9dc';context.fillRect(0,0,image.width,image.height);
+  context.drawImage(canvas,bounds.x,bounds.y,bounds.width,bounds.height,0,0,image.width,image.height);
+  const data=image.toDataURL('image/jpeg',.78);
+  if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data)||data.length>1000000)
+    throw new Error('Vision JPEG encoding failed');
+  return data;
+}
+
 export function captureZineMural(canvas,region=null,createCanvas=()=>document.createElement('canvas')){
   if(!canvas)throw new TypeError('A mural canvas is required');
   const thumbnail=createCanvas();thumbnail.width=96;thumbnail.height=48;

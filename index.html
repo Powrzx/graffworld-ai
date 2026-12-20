@@ -372,6 +372,7 @@
     .polaroid-stamp{position:absolute;right:4%;bottom:4%;display:flex;gap:3px;pointer-events:none}
     .polaroid-stamp svg{width:24px;height:24px;image-rendering:pixelated;filter:drop-shadow(0 1px 1px #0008)}
     .polaroid-caption{margin:8px 2px 5px;font:9px ui-monospace,monospace;line-height:1.4}
+    .polaroid-note{margin:8px 2px 5px;font:9px ui-monospace,monospace;line-height:1.4}
     .polaroid time{display:block;color:#6f716d;font:7px ui-monospace,monospace}
     .polaroid-sticker-controls{display:flex;justify-content:center;gap:3px;margin-top:8px}
     .polaroid-sticker-toggle{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;gap:2px;
@@ -742,7 +743,7 @@
   </div>
   <section class="settings panel" id="settingsPanel" aria-label="Gemini thought settings">
     <div class="panel-head"><span class="panel-title">Optional Gemini agent brain</span><span class="tiny">SESSION ONLY</span></div>
-    <p>Paste a Gemini API key to let Blip make tool-assisted decisions. It stays in memory for this session only.</p>
+    <p>Paste a Gemini API key to let Blip make tool-assisted decisions. It stays in memory for this session only. When Gemini is ready, new photos and finished graffiti may be sent to Gemini for visual reactions. Reactions are shared in the live world; photos are not sent through live sync.</p>
     <input id="apiKey" type="password" placeholder="Paste Gemini API key" autocomplete="off" aria-label="Gemini API key">
     <div class="settings-actions"><span class="tiny" id="keyStatus">USING LOCAL THOUGHTS</span>
       <span class="gemini-status-pill is-local" id="geminiSettingsStatus">LOCAL BRAIN ONLY</span>
@@ -980,7 +981,7 @@
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { isRetiredMusicKey,migrateRetiredMusicValue } from './src/legacy-music.js';
-    import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti,captureZineMural,
+    import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti,captureZineMural,captureVisionJpeg,
       BLIP_GRAFFITI_SURFACE_IDS,normalizeGeminiGraffitiDirective,
       createDirectedGraffitiArtConcept,isGarageGraffitiPanelId,createGarageCoOpRegion,
       createCoOpSprayPalette,GARAGE_GRAFFITI_PANEL_IDS,validGarageCoOpState } from './src/blip-graffiti-studio.js';
@@ -1002,7 +1003,8 @@
       catBrainRecentlyVisited,catHasForwardSightline,
       BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
       geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary,selectCosmicFeedResearch,
-      extractVideoTopic,videoTopicHobbies,extractBlipLexiconWords,createBlipLexiconLearner } from './src/characters-ai.js';
+      extractVideoTopic,videoTopicHobbies,extractBlipLexiconWords,createBlipLexiconLearner,
+      createBlipVisionInspector } from './src/characters-ai.js';
     import { discoverNeighborhoodBuildings,createArcadeCabinetController,createLaunderetteController,
       createArcadeCabinetAudio,createProceduralFootstepAudio,createBuildingMicroSoundscapes,
       validLaunderetteState,createCosmicGardenState,validCosmicGardenState,rollCosmicTelescopeUfoSighting,
@@ -1373,6 +1375,7 @@
           onGarageCoopRequest:request=>handleGarageCoopRequest(request),
           onVideoResearchRequest:videoId=>researchSharedVideoId(videoId),
           onLexiconRequest:words=>vocabularyLearner.learn(words.join(' ')),
+          onVisionReactionRequest:text=>receiveVisionReaction(text),
           onWall:(side,image)=>applySyncWall(side,image),
           onPose:pose=>{latestSyncPose=pose},
           onError:error=>{console.warn('Shared world update failed:',error);status.textContent='LIVE SYNC · ERROR'}
@@ -1451,7 +1454,10 @@
     root.appendChild(renderer.domElement);
     const controlsGuide=createControlsGuide({canvas:renderer.domElement,onOpenPhone:openPhoneModal});
     const scrapbook=createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,
-      getAlienName:()=>alienIdentity?.displayName,onSnap:()=>recordVisitorRitual('snapper'),
+      getAlienName:()=>alienIdentity?.displayName,onSnap:photo=>{
+        recordVisitorRitual('snapper');
+        inspectBlipVision('photo',photo.canvas,photo.region,'I want to keep this little moment.',photo.setVisionNote);
+      },
       getZoneCaption:()=>{
         const zoneId=resolveBlipMemoryZoneId(worldZones,camera.position);
         return blipKnownZoneName(blipBrain,zoneId);
@@ -2177,7 +2183,8 @@
     const graffitiMeshes=[],graffitiMeshSides=new WeakMap();
     const graffitiRaycaster=new THREE.Raycaster(),graffitiPointer=new THREE.Vector2(),graffitiHits=[];
     let graffitiWallsReady=false,garageGraffitiReady=false,graffitiDataReady=false,sprayMode=false,sprayDrawing=false;
-    let activeSpraySide=null,previousSprayUv=null,sprayStrokeBlueTunnel=false;
+    let activeSpraySide=null,previousSprayUv=null,sprayStrokeBlueTunnel=false,graffitiVisionTimer=null;
+    const graffitiVisionRegions=new Map();
     const sprayModeToggle=document.querySelector('#sprayModeToggle');
     const sprayTools=document.querySelector('#sprayTools');
     const sprayColorInput=document.querySelector('#sprayColor');
@@ -2547,6 +2554,14 @@
     function paintSpraySegment(side,startUv,endUv){
       const start=graffitiPixel(side,startUv),end=graffitiPixel(side,endUv);
       const color=selectedPaintRgb(),radius=Number(spraySizeInput.value);
+      if(graffitiVisionTimer!==null){clearTimeout(graffitiVisionTimer);graffitiVisionTimer=null}
+      const canvas=graffitiSurfaces[side].canvas,margin=Math.max(32,radius*2),previous=graffitiVisionRegions.get(side);
+      graffitiVisionRegions.set(side,{
+        left:Math.max(0,Math.min(previous?.left??Infinity,start.x-margin,end.x-margin)),
+        top:Math.max(0,Math.min(previous?.top??Infinity,start.y-margin,end.y-margin)),
+        right:Math.min(canvas.width,Math.max(previous?.right??-Infinity,start.x+margin,end.x+margin)),
+        bottom:Math.min(canvas.height,Math.max(previous?.bottom??-Infinity,start.y+margin,end.y+margin))
+      });
       if(sprayDrawing&&(side==='east'||side==='west')&&color.b>=120&&color.b>=color.g*.9&&color.b>color.r*1.2){
         sprayStrokeBlueTunnel=true;
       }
@@ -2643,6 +2658,15 @@
       nextAlienDecisionAt=0;
       return true;
     }
+    function flushGraffitiVision(){
+      if(graffitiVisionTimer!==null){clearTimeout(graffitiVisionTimer);graffitiVisionTimer=null}
+      const regions=[...graffitiVisionRegions];graffitiVisionRegions.clear();
+      for(const [side,bounds] of regions){
+        const region={x:bounds.left,y:bounds.top,width:bounds.right-bounds.left,height:bounds.bottom-bounds.top};
+        inspectBlipVision('graffiti',graffitiSurfaces[side].canvas,region,
+          'Those colours make me want to try an idea of my own.');
+      }
+    }
     function finishSprayStroke(event){
       if(!sprayDrawing)return;
       sprayDrawing=false;
@@ -2659,10 +2683,15 @@
       if(sprayStrokeBlueTunnel)noteBlipRequestEvent({type:'blue-graffiti'});
       sprayStrokeBlueTunnel=false;
       activeSpraySide=null;previousSprayUv=null;
+      if(graffitiVisionRegions.size){
+        if(graffitiVisionTimer!==null)clearTimeout(graffitiVisionTimer);
+        graffitiVisionTimer=setTimeout(flushGraffitiVision,2500);
+      }
       if(event&&renderer.domElement.hasPointerCapture(event.pointerId))renderer.domElement.releasePointerCapture(event.pointerId);
     }
     sprayModeToggle.addEventListener('click',()=>{
       sprayMode=!sprayMode;sprayModeToggle.textContent=`SPRAY: ${sprayMode?'ON':'OFF'}`;
+      if(!sprayMode){finishSprayStroke();flushGraffitiVision()}
       sprayModeToggle.setAttribute('aria-pressed',String(sprayMode));
       sprayModeToggle.classList.toggle('active',sprayMode);sprayTools.classList.toggle('active',sprayMode);
       document.body.classList.toggle('spray-mode',sprayMode);
@@ -5039,6 +5068,11 @@
         :session.side==='halfpipe'?'A splash of colour for the ramp.'
         :session.side==='skate'?'A little colour for the skate ledge.':'There. That wall needed a bit of me on it.';
       thoughtBubble.style.display='block';
+      const visionCanvas=graffitiSurfaces[session.side].canvas;
+      const visionLeft=Math.max(0,session.center.x-session.width/2),visionTop=Math.max(0,session.center.y-session.height/2);
+      inspectBlipVision('graffiti',visionCanvas,
+        {x:visionLeft,y:visionTop,width:Math.min(visionCanvas.width,session.center.x+session.width/2)-visionLeft,
+          height:Math.min(visionCanvas.height,session.center.y+session.height/2)-visionTop},thoughtBubble.textContent);
       lastAlienGraffitiAt=Date.now();activeAlienGraffiti=null;atWaypoint=true;waypointPause=time+2.2;
       advanceBrainStep('paint',{boldPaint:session.side==='billboard'});
       if(session.inspiration&&personality.lastResearch?.title===session.inspiration){
@@ -7972,6 +8006,43 @@
     }catch(error){console.warn('Local thought history could not be read:',error)}
     const apiInput=document.querySelector('#apiKey'),keyStatus=document.querySelector('#keyStatus');
     let geminiApiKey='';
+    let visionReactionSequence=0;
+    const visionInspector=createBlipVisionInspector({
+      getApiKey:()=>geminiApiKey,getStatus:()=>blipBrain.geminiStatus.mode
+    });
+    function receiveVisionReaction(text,show=true){
+      if(!ownsBlipBrain())return false;
+      if(show){thoughtBubble.textContent=text;thoughtBubble.style.display='block'}
+      log(`[VISION] ${text}`);return true;
+    }
+    function inspectBlipVision(kind,canvas,region,localText,setNote=null){
+      const currentBrain=blipBrain,guest=worldSync?.isGuest()===true,sequence=++visionReactionSequence;
+      const updateNote=text=>{
+        if(!setNote)return;
+        try{setNote(text)}
+        catch(error){console.error('Photo reaction could not be saved:',error);showToast('PHOTO REACTION COULD NOT BE SAVED')}
+      };
+      thoughtBubble.textContent=localText;thoughtBubble.style.display='block';updateNote(localText);
+      return (async()=>{
+        let reaction=null;
+        try{reaction=await visionInspector.inspect(kind,()=>captureVisionJpeg(canvas,region))}
+        catch(error){
+          console.warn('Gemini vision unavailable; using local commentary:',error);
+          if(error.status===429&&!guest&&currentBrain===blipBrain&&ownsBlipBrain()){
+            blipBrain.geminiStatus={...blipBrain.geminiStatus,mode:'COOLDOWN',
+              cooldownUntil:Date.now()+geminiCooldownMs()};
+            saveBlipBrain();refreshGeminiStatus();
+          }
+        }
+        if(guest?!worldSync?.isGuest():currentBrain!==blipBrain||!ownsBlipBrain())return;
+        const text=reaction||localText;
+        if(reaction)updateNote(reaction);
+        if(guest){
+          if(sequence===visionReactionSequence){thoughtBubble.textContent=text;thoughtBubble.style.display='block'}
+          if(!worldSync.requestVisionReaction(text))console.warn('Live host could not receive the vision reaction.');
+        }else receiveVisionReaction(text,sequence===visionReactionSequence);
+      })().catch(error=>{console.error('Vision reaction failed:',error);showToast('VISION REACTION FAILED')});
+    }
     apiInput.value='';
     worldStore.removeItem('underpassGeminiKey');
     function refreshGeminiStatus(){
@@ -8022,10 +8093,11 @@
       event.currentTarget.setAttribute('aria-label',collapsed?'Expand diary':'Collapse diary');
     });
     document.querySelector('#saveKey').addEventListener('click',()=>{
+      visionInspector.invalidate();
       geminiApiKey=apiInput.value.trim();
       updateKeyStatus();showToast(geminiApiKey?'Gemini key kept in session memory.':'Using the local thoughts.');scheduleAlienFreeWill();
     });
-    document.querySelector('#clearKey').addEventListener('click',()=>{apiInput.value='';geminiApiKey='';
+    document.querySelector('#clearKey').addEventListener('click',()=>{visionInspector.invalidate();apiInput.value='';geminiApiKey='';
       updateKeyStatus();showToast('Gemini key cleared.');scheduleAlienFreeWill()});
     const visualPreferenceInput=document.querySelector('#visualPreference');
     visualPreferenceInput.value=String(visualPreference);

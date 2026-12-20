@@ -360,14 +360,14 @@ function fakeRoom(initial={walls:{},values:{}}){
   return{createClient,channels,messages,writes,disconnect,setTimer,clearTimer,runSaves};
 }
 
-function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest,onLexiconRequest){
+function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest,onLexiconRequest,onVisionReactionRequest){
   const values=[],walls=[],poses=[],statuses=[],errors=[];let sequence=0;
   const sync=createWorldSync({createClient:room.createClient,now:()=>typeof joinedAt==='function'?joinedAt():joinedAt,
     makeId:()=>`${id}-${++sequence}`,
     setTimer:room.setTimer,clearTimer:room.clearTimer,
     onValue:(...args)=>values.push(args),onWall:(...args)=>walls.push(args),onPose:pose=>poses.push(pose),
     onStatus:status=>statuses.push(status),onError:error=>errors.push(error),onShopAction,onOfferingRequest,
-    onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest,onLexiconRequest});
+    onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest,onLexiconRequest,onVisionReactionRequest});
   return{sync,values,walls,poses,statuses,errors};
 }
 async function settle(){for(let i=0;i<100;i++)await Promise.resolve()}
@@ -382,6 +382,23 @@ test('guest video research requests reach only the elected host and reject inval
   assert.equal(guest.sync.requestVideoResearch('abcdefghijk'),true);
   await settle();
   assert.deepEqual(requests,['abcdefghijk']);
+});
+
+test('guest vision reactions send bounded text only to the host',async()=>{
+  const room=fakeRoom(),reactions=[];
+  const host=peer(room,'host',100,undefined,undefined,undefined,undefined,undefined,undefined,undefined,
+    text=>reactions.push(text));
+  const guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  assert.equal(host.sync.requestVisionReaction('The sky is bright.'),false);
+  assert.equal(guest.sync.requestVisionReaction('bad\ntext'),false);
+  assert.equal(guest.sync.requestVisionReaction('x'.repeat(241)),false);
+  assert.equal(guest.sync.requestVisionReaction('The sky is bright.'),true);
+  await settle();
+  assert.deepEqual(reactions,['The sky is bright.']);
+  const payload=room.messages.find(message=>message.event==='vision-reaction-request').payload;
+  assert.deepEqual(Object.keys(payload).sort(),['sender','target','text']);
+  assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
 });
 
 test('guest vocabulary requests deliver only valid words to the host and sync its brain',async()=>{

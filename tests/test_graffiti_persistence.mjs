@@ -145,7 +145,8 @@ test('local legacy music state is removed while other saved data survives',async
 });
 
 test('scrapbook is saved once and restored from the polaroid list',async()=>{
-  const photos=[{dataUrl:'data:image/png;base64,abc',caption:'Estate',cardComposited:true}];
+  const photos=[{dataUrl:'data:image/png;base64,abc',caption:'Estate',cardComposited:true,
+    visionNote:'A curious patch of sky.'}];
   const {api,requests}=harness('localhost',{localStorage:{underpassNeeds:'{}'},polaroids:photos});
   await api.initializeFileSave();
   assert.deepEqual(JSON.parse(api.worldStore.getItem('underpassScrapbook')),photos);

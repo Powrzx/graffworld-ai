@@ -194,7 +194,7 @@ test('the last stroke can finish the artwork and empty the can at the same time'
     function saveGraffitiSurface(){} function showToast(){} function playAlienAnimation(){} function scheduleAlienFreeWill(){}
     function playEstateTone(){} function recordBrainHobbySession(){}
     function recordDiscovery(){} function recordWallGraffitiXp(){xp++} function postFileSave(){}
-    function updateBillboardPosterStatus(){} function observePersonality(){}
+    function updateBillboardPosterStatus(){} function observePersonality(){} function inspectBlipVision(){}
     ${source.slice(start,end)}
     updateAlienGraffiti(.1,1);
     globalThis.result={activeAlienGraffiti,xp,level:blipSpraySupply.level,
@@ -242,17 +242,22 @@ test('host completion learns the mural concept and records an episodic memory',a
     function playEstateTone(){} function recordBrainHobbySession(){}
     function scheduleAlienFreeWill(){} function log(){} function recordDiscovery(){}
     function recordWallGraffitiXp(){} function postFileSave(){} function updateBillboardPosterStatus(){}
+    const vision=[];
     function observePersonality(){} function advanceBrainStep(){}
+    function inspectBlipVision(...args){vision.push(args)}
     ${source.slice(start,end)}
     updateAlienGraffiti(.2,2);
     globalThis.result={murals:blipBrain.artMemory.totalMurals,signature:blipBrain.artMemory.signatureStyle,
       motif:blipBrain.artMemory.favoriteMotif,activeConcept:blipBrain.activeArtConcept,
-      episode:episodes[0],episodeType:blipBrain.episodicMemories[0]?.type,saved};
+      episode:episodes[0],episodeType:blipBrain.episodicMemories[0]?.type,saved,vision};
   `,context);
   assert.equal(context.result.murals,1);
   assert.equal(context.result.motif,'cosmic');
   assert.equal(context.result.activeConcept,null);
   assert.equal(context.result.episodeType,'graffiti-piece');
+  assert.equal(context.result.vision.length,1);
+  assert.equal(context.result.vision[0][0],'graffiti');
+  assert.equal(context.result.vision[0][1].width,2048);
   assert.match(context.result.episode,/Cosmic Glow bubble piece with cosmic glyphs on the estate billboard/);
   assert.ok(context.result.saved>=2);
 });

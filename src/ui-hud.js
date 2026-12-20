@@ -708,7 +708,7 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
     typeof onSnap!=='function'||typeof onPhotoModeChange!=='function'){
     throw new TypeError('Scrapbook callbacks must be functions');
   }
-  let photoModeActive=false,photoZoom=1,photoTilt=0,pendingPhotoCaptures=0;
+  let photoModeActive=false,photoZoom=1,photoTilt=0,pendingPhotoCaptures=0,photoSequence=0;
   let scrapbookPhotos=[];
   try{
     const savedPhotos=JSON.parse(worldStore.getItem('underpassScrapbook')||'[]');
@@ -776,8 +776,13 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
         stickerControls.append(toggle);
       }
       button.addEventListener('click',()=>downloadPhoto(photo));
-      if(photo.cardComposited){card.classList.add('polaroid-composited');card.append(frame,stickerControls,button)}
-      else card.append(frame,caption,time,stickerControls,button);
+      if(photo.cardComposited){card.classList.add('polaroid-composited');card.append(frame)}
+      else card.append(frame,caption,time);
+      if(typeof photo.visionNote==='string'&&photo.visionNote){
+        const note=document.createElement('p');note.className='polaroid-note';
+        note.textContent=`Blip: ${photo.visionNote}`;card.append(note);
+      }
+      card.append(stickerControls,button);
       grid.append(card);
     }
   }
@@ -853,8 +858,18 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
     context.fillText(time,78,photoHeight+241,1764);
     const dataUrl=source.toDataURL('image/png');
     if(!dataUrl.startsWith('data:image/png;'))throw new Error('PNG encoding failed');
-    saveScrapbook([...scrapbookPhotos,{dataUrl,caption,time,timestamp:now.getTime(),cardComposited:true}].slice(-24));
-    onSnap();
+    let visionId;
+    do{visionId=`${now.getTime()}-${++photoSequence}`}
+    while(scrapbookPhotos.some(photo=>photo.visionId===visionId));
+    saveScrapbook([...scrapbookPhotos,{dataUrl,caption,time,timestamp:now.getTime(),cardComposited:true,visionId}].slice(-24));
+    const setVisionNote=note=>{
+      if(typeof note!=='string'||!note.trim()||note.length>240)throw new TypeError('Invalid photo vision note');
+      if(!scrapbookPhotos.some(photo=>photo.visionId===visionId))return false;
+      saveScrapbook(scrapbookPhotos.map(photo=>photo.visionId===visionId?{...photo,visionNote:note}:photo));
+      renderScrapbook();return true;
+    };
+    try{onSnap({canvas:source,region:{x:72,y:72,width:photoWidth,height:photoHeight},setVisionNote})}
+    catch(error){console.error('Polaroid reaction could not be started:',error);showToast('POLAROID REACTION FAILED')}
     showToast('POLAROID SAVED · SCRAPBOOK');
     renderScrapbook();
   }

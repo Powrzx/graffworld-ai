@@ -120,6 +120,13 @@ his saved, shared dictionary. In a live world a guest sends extracted words,
 not the full chat message, to the host. If Gemini is enabled, those words may
 be sent to Gemini for imagined definitions; local definitions work offline.
 
+When Gemini is ready and this tab has a key, newly snapped photos and finished
+graffiti may be downscaled and sent to Gemini for a visual reaction, at most
+once per 45 seconds per tab. Without Gemini, Blip uses local commentary.
+Photo notes remain in the local scrapbook; reaction text and diary entries are
+shared with the live world, but photo images are not sent through live sync.
+Guest tabs need their own session key and a Gemini-ready live host for vision.
+
 Public HTTP hosting connects to the `last-stop-somewhere` Supabase Realtime
 channel and loads `world_state` row `main` (`id text`, `data jsonb`,
 `updated_at timestamptz`). The row must exist, allow public select/update via
