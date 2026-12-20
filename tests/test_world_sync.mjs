@@ -21,7 +21,7 @@ const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8'
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
 const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlipArtCompletion,
-  queueBlipOffering}=await import(actorUrl);
+  queueBlipOffering,createCatBrains}=await import(actorUrl);
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
   createArcadeCabinetController}=await import(poiUrl);
@@ -98,6 +98,25 @@ test('seasonal weather state is validated, host-managed, and synchronized',async
   assert.equal(host.values.filter(([name])=>name==='underpassWeatherState').length,0);
   host.sync.setValue('underpassWeatherState',JSON.stringify({...JSON.parse(state),manualUntil:-1}));
   assert.match(host.errors.at(-1).message,/Invalid shared value/);
+});
+
+test('cat brain drives and spot memory synchronize and persist only from the host',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const brains=createCatBrains();
+  brains.binx.drives.curiosity=77;
+  brains.chip.recentSpots.push('Bus shelter bench');
+  const state=JSON.stringify(brains);
+  host.sync.setValue('underpassCatBrains',state);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassCatBrains').at(-1)[1],state);
+  const count=host.values.filter(([name])=>name==='underpassCatBrains').length;
+  guest.sync.setValue('underpassCatBrains',state);
+  assert.equal(host.values.filter(([name])=>name==='underpassCatBrains').length,count);
+  host.sync.setValue('underpassCatBrains',JSON.stringify({...brains,
+    chip:{...brains.chip,drives:{...brains.chip.drives,hunger:101}}}));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+  room.runSaves();await settle();
+  assert.equal(room.writes.at(-1).values.underpassCatBrains,state);
 });
 
 test('discovered building names synchronize and persist only from the elected host',async()=>{
@@ -360,12 +379,27 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   guest.sync.setValue('underpassGeminiKey','must-not-leak');
   guest.sync.setValue('underpassNeeds','{"energy":0}');
   const cat={x:0,y:0,z:0,yaw:0,bubble:null};
-  host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null},cats:{Binx:cat,Chip:cat}});
+  const telemetry={action:'play',tell:'tail high · paws ready',
+    drives:{energy:82,hunger:28,playfulness:82,curiosity:92,comfort:58},
+    attention:{kind:'sight',label:'pigeons',until:10,x:1,z:2}};
+  host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null},
+    cats:{Binx:{...cat,brain:telemetry},Chip:cat}});
   guest.sync.sendPose({blip:{x:9}});
   await settle();
   assert.deepEqual(host.walls,[['east',image],['garage',image]]);
   assert.deepEqual(host.values,[['underpassGuestbook','[{"name":"A","message":"Hello"}]']]);
   assert.equal(guest.poses.length,1);assert.equal(guest.poses[0].blip.x,1);
+  assert.equal(guest.poses[0].cats.Binx.brain.attention.label,'pigeons');
+  host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null},cats:{
+    Binx:{...cat,brain:{...telemetry,drives:{...telemetry.drives,energy:101}}},Chip:cat
+  }});
+  await settle();
+  assert.match(guest.errors.at(-1).message,/Invalid shared character state/);
+  host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null},cats:{
+    Binx:{...cat,bubble:'MRROOW!'},Chip:cat
+  }});
+  await settle();
+  assert.match(guest.errors.at(-1).message,/Invalid shared character state/);
   assert.equal(room.messages.some(message=>JSON.stringify(message).includes('must-not-leak')),false);
   assert.ok(room.messages.filter(message=>message.event==='wall').length>=3);
   room.runSaves();await settle();
@@ -378,7 +412,7 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).walls.east,image);
   assert.equal(room.writes.at(-1).walls.garage,image);
-  assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
+  assert.deepEqual(host.errors,[]);assert.equal(guest.errors.length,2);
 });
 
 test('a late joiner receives the host’s unsaved wall and values',async()=>{

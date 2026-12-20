@@ -1,6 +1,6 @@
 import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
-import { validBlipBrain } from './characters-ai.js';
+import { validBlipBrain,validCatBrains } from './characters-ai.js';
 import { validBoomboxPlaybackState } from './poi-interactions.js';
 import { validWeatherState } from './world-environment.js';
 
@@ -8,6 +8,7 @@ const url='https://wuwttkylumdnzghejnps.supabase.co';
 const key='sb_publishable_TmBdedkb_5UA-7Nz4kgc6Q_mMN7waHC';
 const channelName='last-stop-somewhere';
 const chunkSize=64000,maxImageLength=4000000,maxBrainLength=180000;
+const allowedCatEmotes=new Set(['💤','🐟','🐾','❓','❗','❤️','🎵']);
 const beaconIds=['billboard-ladder','embankment-ridge','bossman-back','flats-dark-corner','ufo-crater'];
 const transmissionIds=['home-relay-01','home-relay-02','home-relay-03','deep-orbit-relay'];
 const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoomboxTrack','underpassNeeds',
@@ -15,13 +16,14 @@ const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoo
   'underpassPersonality','underpassComfySpots','underpassAlienBeacons','underpassRadioTransmissions',
   'underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn','underpassBlipRequests',
   'underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory','underpassSleepState',
-  'underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers','underpassEarthResearch']);
+  'underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers','underpassEarthResearch',
+  'underpassCatBrains']);
 const hostManagedValues=new Set(['underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain',
   'underpassAlienIdentity','underpassPersonality','underpassComfySpots','underpassAlienBeacons',
   'underpassRadioTransmissions','underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn',
   'underpassBlipRequests','underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory',
   'underpassSleepState','underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers',
-  'underpassEarthResearch']);
+  'underpassEarthResearch','underpassCatBrains']);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox','garage',
   'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox','glow-garage']);
 
@@ -101,6 +103,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     try{
       const parsed=JSON.parse(value);
       if(name==='underpassWeatherState')return value.length<=2048&&validWeatherState(parsed);
+      if(name==='underpassCatBrains')return value.length<=12000&&validCatBrains(parsed);
       if(name==='underpassOfflineCatchup')return value.length<=1024&&parsed&&typeof parsed==='object'&&
         !Array.isArray(parsed)&&parsed.version===1&&Number.isFinite(parsed.lastActiveAt)&&parsed.lastActiveAt>=0;
       if(name==='underpassBlipBrain')return value.length<=maxBrainLength&&validBlipBrain(parsed);
@@ -219,7 +222,18 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   function validPose(pose){
     const actor=value=>value&&['x','y','z','yaw'].every(key=>Number.isFinite(value[key])&&Math.abs(value[key])<10000)&&
       (value.bubble===null||typeof value.bubble==='string'&&value.bubble.length<=2048);
-    return pose&&actor(pose.blip)&&pose.cats&&actor(pose.cats.Binx)&&actor(pose.cats.Chip);
+    const telemetry=brain=>brain&&typeof brain.action==='string'&&brain.action.length<=32&&
+      typeof brain.tell==='string'&&brain.tell.length<=80&&brain.drives&&
+      ['energy','hunger','playfulness','curiosity','comfort'].every(key=>
+        Number.isFinite(brain.drives[key])&&brain.drives[key]>=0&&brain.drives[key]<=100)&&
+      brain.attention&&['none','sight','sound','scent'].includes(brain.attention.kind)&&
+      typeof brain.attention.label==='string'&&brain.attention.label.length<=80&&
+      Number.isFinite(brain.attention.until)&&
+      (brain.attention.x===undefined||brain.attention.x===null||Number.isFinite(brain.attention.x))&&
+      (brain.attention.z===undefined||brain.attention.z===null||Number.isFinite(brain.attention.z));
+    const cat=value=>actor(value)&&(value.bubble===null||allowedCatEmotes.has(value.bubble))&&
+      (value.brain===undefined||telemetry(value.brain));
+    return pose&&actor(pose.blip)&&pose.cats&&cat(pose.cats.Binx)&&cat(pose.cats.Chip);
   }
   async function sendWall(side,image,target=null){
     const transfer=makeId(),total=Math.ceil(image.length/chunkSize);

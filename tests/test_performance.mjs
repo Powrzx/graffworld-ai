@@ -77,6 +77,8 @@ test('repeated companion speech extends visibility without redrawing',()=>{
   const context={};
   runInNewContext(`
     let uploads=0,draws=0;
+    const felineBubbleEmotes=new Set(['💤','🐟','🐾','❓','❗','❤️','🎵']);
+    function playCompanionVocal(){}
     const paint={clearRect(){draws++},fillRect(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){},fillText(){}};
     const bubble={context:paint,canvas:{width:256,height:96},sprite:{visible:false},
       texture:{set needsUpdate(value){if(value)uploads++}},renderedText:null};

@@ -890,10 +890,198 @@ export function initializeBlipBuildingMemory(brain,worldZones,buildingLandmarks=
   return detectNewWorldStructures(brain,worldZones,buildingLandmarks);
 }
 
-export function resetBlipMind(random=Math.random,worldZones=null,buildingLandmarks=[]){
+export function resetBlipMind(random=Math.random,worldZones=null,buildingLandmarks=[],catBrains=null){
   const brain=createBlipBrain(null,random);
   if(worldZones)detectNewWorldStructures(brain,worldZones,buildingLandmarks);
+  if(catBrains&&typeof catBrains==='object'&&!Array.isArray(catBrains)){
+    Object.assign(catBrains,createCatBrains());
+  }
   return brain;
+}
+
+const catBrainNames=['Binx','Chip'];
+const catDriveNames=['energy','hunger','playfulness','curiosity','comfort'];
+const catBrainDefaults={
+  Binx:{drives:{energy:82,hunger:28,playfulness:82,curiosity:92,comfort:58},
+    weights:{play:.92,perch:.9,explore:.88,food:.32,warmth:.3,social:.3,rest:.45},
+    favoritePerches:['Arcade cabinet top','Potting shed roof','Garage roof','Substation roof','Skate ledge']},
+  Chip:{drives:{energy:72,hunger:64,playfulness:42,curiosity:38,comfort:92},
+    weights:{play:.35,perch:.28,explore:.3,food:.92,warmth:1,social:.78,rest:.78},
+    favoritePerches:['Launderette dryer vent','Warm hatchback bonnet','Cardboard box',
+      'Bus shelter bench','Dry underpass corner']}
+};
+
+function validCatBrain(brain,name){
+  return brain&&brain.version===1&&brain.name===name&&brain.drives&&
+    catDriveNames.every(key=>Number.isFinite(brain.drives[key])&&brain.drives[key]>=0&&brain.drives[key]<=100)&&
+    brain.weights&&['play','perch','explore','food','warmth','social','rest'].every(key=>
+      Number.isFinite(brain.weights[key])&&brain.weights[key]>=0&&brain.weights[key]<=1)&&
+    Array.isArray(brain.recentSpots)&&brain.recentSpots.length<=12&&
+    brain.recentSpots.every(id=>typeof id==='string'&&id.length>0&&id.length<=80)&&
+    (brain.lastSpot===undefined||brain.lastSpot===null||
+      typeof brain.lastSpot==='string'&&brain.lastSpot.length<=80)&&
+    brain.favoritePerches&&typeof brain.favoritePerches==='object'&&!Array.isArray(brain.favoritePerches)&&
+    Object.entries(brain.favoritePerches).length<=32&&Object.entries(brain.favoritePerches).every(([id,count])=>
+      id.length>0&&id.length<=80&&Number.isSafeInteger(count)&&count>=0&&count<=1000000)&&
+    brain.attention&&['none','sight','sound','scent'].includes(brain.attention.kind)&&
+    typeof brain.attention.label==='string'&&brain.attention.label.length<=80&&
+    Number.isFinite(brain.attention.until)&&
+    (brain.attention.x===undefined||brain.attention.x===null||Number.isFinite(brain.attention.x))&&
+    (brain.attention.z===undefined||brain.attention.z===null||Number.isFinite(brain.attention.z))&&
+    (brain.state===undefined||typeof brain.state==='string'&&brain.state.length<=60)&&
+    typeof brain.action==='string'&&brain.action.length<=32&&
+    typeof brain.tell==='string'&&brain.tell.length<=80&&Number.isFinite(brain.updatedAt)&&brain.updatedAt>=0;
+}
+
+export function validCatBrains(catBrains){
+  return catBrains&&typeof catBrains==='object'&&!Array.isArray(catBrains)&&
+    catBrainNames.every(name=>validCatBrain(catBrains[name.toLowerCase()],name));
+}
+
+export function createCatBrain(name,saved=null){
+  if(!catBrainNames.includes(name))throw new TypeError('Cat brain requires Binx or Chip');
+  const defaults=catBrainDefaults[name],brain={
+    version:1,name,drives:{...defaults.drives},weights:{...defaults.weights},
+    recentSpots:[],favoritePerches:Object.fromEntries(defaults.favoritePerches.map(id=>[id,0])),
+    lastSpot:null,attention:{kind:'none',label:'',until:0,x:null,z:null},state:'wander',
+    action:'wander',tell:name==='Binx'?'ears forward · tail high':'soft eyes · paws tucked',updatedAt:0
+  };
+  if(saved&&saved.version===1&&saved.name===name){
+    for(const key of catDriveNames){
+      if(Number.isFinite(saved.drives?.[key]))brain.drives[key]=Math.max(0,Math.min(100,saved.drives[key]));
+    }
+    for(const key of Object.keys(brain.weights)){
+      if(Number.isFinite(saved.weights?.[key]))brain.weights[key]=Math.max(0,Math.min(1,saved.weights[key]));
+    }
+    if(Array.isArray(saved.recentSpots)){
+      brain.recentSpots=saved.recentSpots.filter(id=>typeof id==='string'&&id.length>0&&id.length<=80).slice(-12);
+    }
+    if(saved.favoritePerches&&typeof saved.favoritePerches==='object'&&!Array.isArray(saved.favoritePerches)){
+      brain.favoritePerches=Object.fromEntries(Object.entries(saved.favoritePerches)
+        .filter(([id,count])=>id.length>0&&id.length<=80&&Number.isSafeInteger(count)&&count>=0)
+        .slice(-32).map(([id,count])=>[id,Math.min(count,1000000)]));
+    }
+    if(typeof saved.lastSpot==='string'&&saved.lastSpot.length<=80)brain.lastSpot=saved.lastSpot;
+    if(saved.attention&&['none','sight','sound','scent'].includes(saved.attention.kind)&&
+      typeof saved.attention.label==='string'&&Number.isFinite(saved.attention.until)&&
+      (saved.attention.x===undefined||saved.attention.x===null||Number.isFinite(saved.attention.x))&&
+      (saved.attention.z===undefined||saved.attention.z===null||Number.isFinite(saved.attention.z))){
+      brain.attention={kind:saved.attention.kind,label:saved.attention.label.slice(0,80),
+        until:Math.max(0,saved.attention.until),x:Number.isFinite(saved.attention.x)?saved.attention.x:null,
+        z:Number.isFinite(saved.attention.z)?saved.attention.z:null};
+    }
+    if(typeof saved.state==='string')brain.state=saved.state.slice(0,60);
+    if(typeof saved.action==='string')brain.action=saved.action.slice(0,32);
+    if(typeof saved.tell==='string')brain.tell=saved.tell.slice(0,80);
+    if(Number.isFinite(saved.updatedAt)&&saved.updatedAt>=0)brain.updatedAt=saved.updatedAt;
+  }
+  return brain;
+}
+
+export function createCatBrains(saved=null){
+  const source=saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};
+  return{binx:createCatBrain('Binx',source.binx),chip:createCatBrain('Chip',source.chip)};
+}
+
+export function updateCatBrain(brain,{dt,time,phase='DUSK',weather='clear',moving=false,resting=false,
+  visitorNear=false,companionResting=false,stimuli=[]}={}){
+  if(!catBrainNames.includes(brain?.name)||!Number.isFinite(dt)||dt<0||
+    !Number.isFinite(time)||time<0||typeof phase!=='string'||typeof weather!=='string'||
+    !Array.isArray(stimuli))throw new TypeError('Cat brain update is invalid');
+  const elapsed=Math.min(dt,.5),drives=brain.drives;
+  drives.energy=Math.max(0,Math.min(100,drives.energy+(resting ? .22 : moving ? -.16 : -.035)*elapsed));
+  drives.hunger=Math.max(0,Math.min(100,drives.hunger+.075*elapsed));
+  drives.playfulness=Math.max(0,Math.min(100,drives.playfulness+(moving?-.018:.012)*elapsed));
+  drives.curiosity=Math.max(0,Math.min(100,drives.curiosity+.004*elapsed));
+  const cold=/rain|snow|drizzle/i.test(weather);
+  drives.comfort=Math.max(0,Math.min(100,drives.comfort+
+    (resting ? .1 : cold ? -.045 : visitorNear||companionResting ? .025 : -.006)*elapsed));
+  const stimulus=stimuli.filter(item=>item&&typeof item.label==='string'&&
+    ['sight','sound','scent'].includes(item.kind)&&Number.isFinite(item.distance)&&item.distance>=0&&item.distance<=20)
+    .sort((a,b)=>(a.kind==='sound'?0:1)-(b.kind==='sound'?0:1)||a.distance-b.distance)[0];
+  if(stimulus){
+    brain.attention={kind:stimulus.kind,label:stimulus.label.slice(0,80),
+      until:time+Math.max(1,stimulus.duration||3),
+      x:Number.isFinite(stimulus.x)?stimulus.x:null,z:Number.isFinite(stimulus.z)?stimulus.z:null};
+    if(stimulus.kind==='sight')drives.curiosity=Math.min(100,drives.curiosity+.02*elapsed);
+    if(stimulus.kind==='scent'&&brain.name==='Chip')drives.hunger=Math.min(100,drives.hunger+.015*elapsed);
+  }else if(time>=brain.attention.until){
+    brain.attention={kind:'none',label:'',until:0,x:null,z:null};
+  }
+  brain.state=brain.state||'wander';
+  const action=brain.action;
+  const tells={
+    Binx:{play:'tail high · paws ready',perch:'ears forward · surveying',explore:'nose twitch · ears pricked',
+      food:'whiskers forward · sniffing',warmth:'tail curled · tucked paws',social:'soft eyes · cautious approach',
+      rest:'loose curl · slow tail',zoomies:'tail bottle-brushed · spring-loaded',groom:'paw to muzzle · grooming'},
+    Chip:{play:'tail-tip twitch · watchful',perch:'ears alert · low lookout',explore:'nose working · slow steps',
+      food:'ears forward · hopeful sit',warmth:'paws tucked · seeking warmth',social:'slow blink · relaxed tail',
+      rest:'curled close · soft eyes',beg:'tail upright · hopeful mew',groom:'paw to muzzle · grooming'}
+  };
+  brain.tell=brain.attention.kind==='sound'&&brain.attention.until>time
+    ?'ears swivelling · listening':tells[brain.name][action]||tells[brain.name].rest;
+  brain.updatedAt=time;
+  return brain;
+}
+
+export function scoreCatUtilities(brain,{phase='DUSK',weather='clear',visitorNear=false,
+  companionResting=false,hasPlayTarget=false,hasFoodTarget=true,hasWarmTarget=true,
+  hasSoundTarget=false}={}){
+  if(!catBrainNames.includes(brain?.name)||!validCatBrain(brain,brain.name)||typeof phase!=='string'){
+    throw new TypeError('Cat utility input is invalid');
+  }
+  const {energy,hunger,playfulness,curiosity,comfort}=brain.drives,weight=brain.weights;
+  const lowEnergy=100-energy,lowComfort=100-comfort,night=/NIGHT|DUSK/i.test(phase),
+    cold=/rain|snow|drizzle/i.test(weather);
+  return{
+    play:hasPlayTarget?weight.play*(playfulness*.72+energy*.28):0,
+    perch:weight.perch*(curiosity*.76+energy*.24),
+    explore:weight.explore*(curiosity*.78+energy*.22),
+    investigate:hasSoundTarget?weight.explore*(curiosity*.48+playfulness*.24+energy*.12+24):0,
+    food:hasFoodTarget?weight.food*hunger:0,
+    warmth:hasWarmTarget?weight.warmth*(lowComfort*.76+lowEnergy*.24)+(cold?55:0):0,
+    social:weight.social*((visitorNear?85:25)+(companionResting?35:0)),
+    rest:weight.rest*(lowEnergy*.78+lowComfort*.22)+(energy<24?18:0)+(night&&energy<45?8:0)
+  };
+}
+
+export function chooseCatUtilityAction(brain,context={}){
+  const scores=scoreCatUtilities(brain,context);
+  return Object.keys(scores).sort((a,b)=>scores[b]-scores[a])[0]||'rest';
+}
+
+export function recordCatBrainSpot(brain,id,{perch=false}={}){
+  if(!validCatBrain(brain,brain?.name)||typeof id!=='string'||!id.trim()||id.length>80){
+    throw new TypeError('Cat spot memory is invalid');
+  }
+  const spot=id.trim();
+  brain.recentSpots=[...brain.recentSpots.filter(item=>item!==spot),spot].slice(-12);
+  brain.lastSpot=spot;
+  if(perch){
+    if(!Object.hasOwn(brain.favoritePerches,spot)&&Object.keys(brain.favoritePerches).length>=32){
+      delete brain.favoritePerches[Object.keys(brain.favoritePerches)[0]];
+    }
+    brain.favoritePerches[spot]=Math.min(1000000,(brain.favoritePerches[spot]||0)+1);
+  }
+  const drive=brain.name==='Binx'?'curiosity':'comfort';
+  brain.drives[drive]=Math.min(100,brain.drives[drive]+(perch?4:2));
+  return brain;
+}
+
+export function catBrainRecentlyVisited(brain,id){
+  if(!validCatBrain(brain,brain?.name)||typeof id!=='string')throw new TypeError('Cat spot query is invalid');
+  return brain.recentSpots.slice(-2).includes(id);
+}
+
+export function catHasForwardSightline(origin,yaw,target){
+  if(!origin||!target||![origin.x,origin.z,target.x,target.z,yaw].every(Number.isFinite)){
+    throw new TypeError('Cat sightline requires a heading and finite ground positions');
+  }
+  const dx=target.x-origin.x,dz=target.z-origin.z,distance=Math.hypot(dx,dz);
+  if(distance>20)return false;
+  if(distance<.001)return true;
+  const forwardX=Math.sin(yaw),forwardZ=Math.cos(yaw);
+  return(forwardX*dx+forwardZ*dz)/distance>=Math.cos(Math.PI*.36);
 }
 
 export function observeBlipBuilding(brain,id,{at=Date.now(),earthFamiliarity=0,position=null}={}){

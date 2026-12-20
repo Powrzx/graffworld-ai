@@ -295,6 +295,12 @@
     .brain-scan-decision p,.brain-scan-memory p{margin:5px 0 0;color:var(--hud-muted);font-size:10px;line-height:1.4;overflow-wrap:anywhere}
     .brain-scan-decision .brain-scan-attention{color:#91f0d7}
     .brain-scan-section-title{margin:11px 0 6px;color:#b8a8ff;font-size:9px}
+    .brain-scan-cat-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+    .brain-scan-cat-card{min-width:0;padding:8px;border:1px solid #8cebd044;border-radius:6px;background:#ffffff07}
+    .brain-scan-cat-card strong{display:block;color:#a5ffe6;font:700 10px ui-monospace,monospace;letter-spacing:.08em}
+    .brain-scan-cat-card span{display:block;margin-top:4px;color:var(--hud-muted);font:8px ui-monospace,monospace;line-height:1.35;overflow-wrap:anywhere}
+    .brain-scan-cat-card [data-cat-state]{color:var(--hud-text);font-weight:700}
+    .brain-scan-cat-card [data-cat-drive-summary]{color:#a5ffe6}
     .brain-scan-structures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px}
     .brain-scan-structure{overflow:hidden;color:var(--hud-muted);font:9px ui-monospace,monospace;text-overflow:ellipsis;white-space:nowrap}
     .brain-scan-structure.is-learned{color:#a5ffe6}
@@ -317,6 +323,7 @@
       .brain-scan-memory article{display:grid;grid-template-columns:105px minmax(0,1fr);gap:7px;align-items:start}
       .brain-scan-memory p{max-height:32px;margin:0}
       .brain-scan-drives,.brain-scan-hobbies{gap:7px}
+      .brain-scan-cat-cards{grid-template-columns:1fr}
       .brain-scan-authority{font-size:8px}
       .brain-scan-gemini{align-items:flex-start;flex-direction:column}
     }
@@ -646,6 +653,23 @@
         <p id="brainScanReason">Waiting for the next thought beat.</p>
         <p class="brain-scan-attention" id="brainScanAttention">ATTENTION · SCANNING THE ESTATE</p>
       </div>
+      <div class="brain-scan-section-title">BINX &amp; CHIP · FELINE STATUS</div>
+      <div class="brain-scan-cat-cards" aria-live="polite">
+        <article class="brain-scan-cat-card" data-cat-brain="binx">
+          <strong>BINX</strong><span data-cat-state>Binx · Wandering</span>
+          <span data-cat-tell>ears forward · tail high</span>
+          <span data-cat-attention>SENSING · THE ESTATE</span>
+          <span data-cat-drive-summary>TOP DRIVE · CURIOSITY</span>
+          <span data-cat-favorite-perch>FAVORITE PERCH · Not discovered yet</span>
+        </article>
+        <article class="brain-scan-cat-card" data-cat-brain="chip">
+          <strong>CHIP</strong><span data-cat-state>Chip · Wandering</span>
+          <span data-cat-tell>soft eyes · paws tucked</span>
+          <span data-cat-attention>SENSING · THE ESTATE</span>
+          <span data-cat-drive-summary>TOP DRIVE · COMFORT</span>
+          <span data-cat-favorite-perch>FAVORITE PERCH · Not discovered yet</span>
+        </article>
+      </div>
       <div class="brain-scan-section-title">SELF-DISCOVERED PLACES</div>
       <div class="brain-scan-structures" id="brainScanStructures">
         <div class="brain-scan-structure" data-building="community-garden">Crooked Timber Hut · UNCHARTED</div>
@@ -923,6 +947,8 @@
       chooseGraffitiConcept,recordBlipArtCompletion,resetBlipMind,recordBlipHobbySession,
       queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,
       updateBlipAttentionSpotlight,triggerDaydream,recordBlipVisitorRitual,blipVisitorGreeting,
+      createCatBrains,updateCatBrain,scoreCatUtilities,chooseCatUtilityAction,recordCatBrainSpot,
+      catBrainRecentlyVisited,catHasForwardSightline,
       BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
       geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary } from './src/characters-ai.js';
     import { discoverNeighborhoodBuildings,createArcadeCabinetController,
@@ -1036,6 +1062,19 @@
       if(syncReady)worldSync?.setValue(key,String(value));
     };
     worldStore.removeItem=key=>{removeWorldValue(key);if(key!=='underpassGeminiKey')queueWorldSave()};
+    let catBrains;
+    try{catBrains=createCatBrains(JSON.parse(worldStore.getItem('underpassCatBrains')||'null'))}
+    catch(error){console.warn('Cat brains could not be read:',error);catBrains=createCatBrains()}
+    let lastCatBrainSaveAt=0;
+    function restoreCatBrains(value){
+      const restored=createCatBrains(JSON.parse(value));
+      Object.assign(catBrains,restored);
+    }
+    function saveCatBrains(){
+      if(worldSync?.isGuest())return;
+      try{worldStore.setItem('underpassCatBrains',JSON.stringify(catBrains))}
+      catch(error){console.error('Cat brains could not be saved:',error);showToast('CAT BRAINS COULD NOT BE SAVED')}
+    }
     let networkInfo={pcUrl:'',phoneUrl:''};
     async function loadNetworkInfo(){
       const webPage=location.protocol==='http:'||location.protocol==='https:';
@@ -1247,7 +1286,10 @@
           onError:error=>{console.warn('Shared world update failed:',error);status.textContent='LIVE SYNC · ERROR'}
         });
         const initial=await worldSync.start();
-        for(const [name,value] of Object.entries(initial.values))setWorldValue(name,value);
+        for(const [name,value] of Object.entries(initial.values)){
+          setWorldValue(name,value);
+          if(name==='underpassCatBrains')restoreCatBrains(value);
+        }
         restoreBlipGraffitiProgress();
         Object.assign(graffitiImages,initial.walls);
       }catch(error){
@@ -2858,7 +2900,7 @@
     const scaleVerification={
       blip:null,binx:null,chip:null
     };
-    const companions=[];
+    const companions=[],catSoundEvents=[];
     let restSessionId=0,sleepDreamAt=0,wakeHopUntil=0;
     let sleepState={dreamCount:0,consolidations:0,lastSleepAt:0,dreamInspiredUntil:0};
     try{
@@ -2911,19 +2953,25 @@
       sprite.scale.set(1.25,.47,1);sprite.position.y=.92;sprite.visible=false;actor.add(sprite);
       return{canvas,context,texture,sprite,until:0,text:'',renderedText:null};
     }
+    const felineBubbleEmotes=new Set(['💤','🐟','🐾','❓','❗','❤️','🎵']);
     function setCompanionBubble(companion,text,time,duration=2.1){
       const bubble=companion.bubble;if(!bubble)return;
-      if(bubble.renderedText!==text){
+      const emote=felineBubbleEmotes.has(text)?text:/food|snack|mrr|meow|beg/i.test(text)?'🐟'
+        :/purr|rest|nap|sleep/i.test(text)?'💤':/[?]/.test(text)?'❓'
+          :/[!]/.test(text)?'❗':/music|chirp/i.test(text)?'🎵':'🐾';
+      if(bubble.renderedText!==emote){
         const context=bubble.context;context.clearRect(0,0,bubble.canvas.width,bubble.canvas.height);
         context.fillStyle='#252730';context.fillRect(12,8,232,72);
         context.fillStyle='#f1e7ce';context.fillRect(18,14,220,60);
         context.fillStyle='#252730';context.beginPath();context.moveTo(118,74);context.lineTo(133,74);context.lineTo(124,88);context.closePath();context.fill();
         context.fillStyle='#f1e7ce';context.beginPath();context.moveTo(119,72);context.lineTo(131,72);context.lineTo(124,83);context.closePath();context.fill();
         context.fillStyle='#252730';context.font='bold 27px monospace';context.textAlign='center';context.textBaseline='middle';
-        context.fillText(text,128,45,208);
-        bubble.renderedText=text;bubble.texture.needsUpdate=true;
+        context.fillText(emote,128,45,208);
+        bubble.renderedText=emote;bubble.texture.needsUpdate=true;
+        const vocal=emote==='💤'||emote==='❤️'?'purr':emote==='🐟'?'beg':'chirp';
+        playCompanionVocal(companion,vocal,time);
       }
-      bubble.text=text;bubble.sprite.visible=true;bubble.until=time+duration;
+      bubble.text=emote;bubble.sprite.visible=true;bubble.until=time+duration;
     }
     function measureModelWorldBounds(model){
       model.updateWorldMatrix(true,true);
@@ -2979,10 +3027,14 @@
     function prepareCompanionModel(companion,model){
       companion.model=model;companion.loaded=true;
       model.traverse(object=>{
+        if(object.isMesh&&/eye|pupil/i.test(object.name||'')){
+          companion.eyeMeshes.push({mesh:object,scale:object.scale.clone()});
+        }
         if(!object.isBone)return;
         const boneName=(object.name||'').toLowerCase();
         let kind=null;
-        if(boneName.includes('tail'))kind='tail';
+        if(boneName.includes('ear'))kind='ear';
+        else if(boneName.includes('tail'))kind='tail';
         else if(boneName.includes('head')||boneName.includes('neck'))kind='head';
         else if(/limb|leg|paw|foot|thigh|calf/.test(boneName))kind='leg';
         if(!kind)return;
@@ -2991,7 +3043,7 @@
         companion.bones.push({
           bone:object,base:object.quaternion.clone(),kind,
           phase:(left?Math.PI:0)+(rear?Math.PI:0)+(companion.bones.length%3)*.17,
-          axis:kind==='leg'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0)
+          axis:kind==='leg'||kind==='ear'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0)
         });
       });
       companion.bubble.sprite.position.y=companion.height+0.36;
@@ -3004,8 +3056,9 @@
       const modelSlot=new THREE.Group();motion.add(modelSlot);
       const companion={
         name,asset,actor,motion,modelSlot,model:null,loaded:false,height:.42,
+        brain:catBrains[name.toLowerCase()],eyeMeshes:[],pendingPerch:null,targetSpotId:null,
         bones:[],target:null,mode:'wander',
-        bubble,pauseUntil:0,nextBondDecisionAt:name==='Chip'?5+Math.random()*8:28+Math.random()*32,nextFollowUpdate:0,
+        bubble,pauseUntil:0,        nextBondDecisionAt:name==='Chip'?5+Math.random()*8:28+Math.random()*32,nextFollowUpdate:0,nextUtilityAt:0,
         lastHangoutAt:-Infinity,bondAnnounced:false,stuckElapsed:0,
         stuckAnchor:new THREE.Vector3(x,0,z),avoidanceSide:Math.random()<.5?-1:1,
         direction:new THREE.Vector3(),steered:new THREE.Vector3(),smoothed:new THREE.Vector3(),cachedWallNormal:new THREE.Vector3(),
@@ -3016,7 +3069,8 @@
         nextPlayAt:14+Math.random()*18,nextTailBatAt:45+Math.random()*45,nextStartleAt:0,nextVocalAt:0,nextTraitLogAt:0,
         nextFootballChaseAt:18+Math.random()*18,footballChaseStartedAt:0,
         nextBoxVisitAt:45+Math.random()*40,boxNapState:null,nextSnowPounceAt:0,nextSnowShelterAt:0,
-        nextLedgeVisitAt:25+Math.random()*20,nextArcadePerchAt:45+Math.random()*35,ledgeVisit:null,
+        nextLedgeVisitAt:25+Math.random()*20,nextArcadePerchAt:45+Math.random()*35,
+        zoomiesUntil:0,groomUntil:0,ledgeVisit:null,
         specialUntil:0,shopRun:false,foodOfferingId:null,roamMode:'wander',hopOffset:0,
         lastGraffitiSession:null,lastCuddleSession:-1,cuddleStartedAt:0,isNapping:false,
         restSession:-1,peekUntil:0,playTargetKind:null,tailBatDone:false,playOfferingId:null,
@@ -3074,6 +3128,7 @@
       if(position){
         const speeds={
           'food-rush':3.25,'shop-escort':2.35,'snow-shelter':2.5,'weather-shelter':2.5,startled:3.45,zoomies:3.3,pounce:2.25,
+          'sound-investigate':1.45,
           'arcade-hop':2.05,
           'tail-bat':2.1,'football-chase':2.8,'box-hop':2.05,
           'graffiti-watch':2.25,'shy-cuddle':1.05,cuddle:1.8,
@@ -3107,15 +3162,178 @@
       }
       return null;
     }
+    function chooseBinxRoofApproach(companion,anchor,id){
+      if(!anchor||!Number.isFinite(anchor.position?.x)||!Number.isFinite(anchor.position?.z))return null;
+      const roofY=findWalkableGround(anchor.position.x,anchor.position.z,anchor.position.y,1.5,.55);
+      if(roofY===null||roofY<pathHeight(anchor.position.z)+1)return null;
+      for(const radius of [2.2,3.1,4.1]){
+        for(let index=0;index<8;index++){
+          const angle=index*Math.PI/4,x=anchor.position.x+Math.cos(angle)*radius,
+            z=anchor.position.z+Math.sin(angle)*radius;
+          const target=companionGroundTarget(companion,x,z,pathHeight(z),true);
+          if(!target)continue;
+          companion.pendingPerch={id,position:new THREE.Vector3(anchor.position.x,roofY+.42,anchor.position.z)};
+          companion.roamMode='roof-approach';return target;
+        }
+      }
+      return null;
+    }
+    function noteCatSoundEvent(label,position,time=clock.elapsedTime){
+      if(worldSync?.isGuest()||typeof label!=='string'||!position||
+        ![position.x,position.z].every(Number.isFinite)||!Number.isFinite(time))return;
+      catSoundEvents.push({label:label.slice(0,80),x:position.x,z:position.z,until:time+5});
+      while(catSoundEvents.length>12)catSoundEvents.shift();
+      for(const companion of companions){
+        if(companion.loaded&&Math.hypot(companion.actor.position.x-position.x,
+          companion.actor.position.z-position.z)<=20)companion.nextUtilityAt=time;
+      }
+    }
+    function updateCompanionBrain(companion,dt,time,binx,chip){
+      const actor=companion.actor,stimuli=[];
+      const addStimulus=(label,position,kind='sight',duration=3)=>{
+        if(!position)return;
+        const distance=Math.hypot(actor.position.x-position.x,actor.position.z-position.z);
+        if(distance>20)return;
+        if(kind==='sight'&&!catHasForwardSightline(actor.position,actor.rotation.y,position))return;
+        stimuli.push({label,kind,distance,duration,x:position.x,z:position.z});
+      };
+      for(const bird of estatePigeons?.birds||[])addStimulus('pigeons',bird.group?.position);
+      if(courtyardFootball)addStimulus('estate football',courtyardFootball.group.position);
+      const coin=coins.find(entry=>entry.group?.visible!==false&&entry.group?.position&&
+        Math.hypot(actor.position.x-entry.group.position.x,actor.position.z-entry.group.position.z)<24);
+      if(coin)addStimulus('Pocket Change',coin.group.position,'sight',4);
+      if(chippyVan?.group)addStimulus('Late-Night Chippy',chippyVan.group.position,'scent',5);
+      if(targetAnchors.shop?.position)addStimulus("Bossman's Counter",targetAnchors.shop.position,'scent',5);
+      for(const offering of offeringQueue){
+        if(isFoodOffering(offering.label))addStimulus('food scent',offering.position,'scent',4);
+      }
+      for(const sound of catSoundEvents){
+        if(sound.until>time)addStimulus(sound.label,{x:sound.x,z:sound.z},'sound',sound.until-time);
+      }
+      for(let index=catSoundEvents.length-1;index>=0;index--){
+        if(catSoundEvents[index].until<=time)catSoundEvents.splice(index,1);
+      }
+      const visitorNear=cameraMode==='walk'&&!isWalking&&Math.hypot(actor.position.x-camera.position.x,
+        actor.position.z-camera.position.z)<3.2;
+      const other=companion===binx?chip:binx;
+      const companionResting=!!other?.loaded&&['box-nap','ledge-watch','chippy-watch','cat-cuddle','cuddle'].includes(other.mode);
+      updateCatBrain(companion.brain,{dt,time,phase:lastTimePhaseUI||'DUSK',weather:weatherMode,
+        moving:!!companion.target,resting:['box-nap','ledge-watch','weather-shelter','snow-shelter',
+          'warm-rest','cat-cuddle','cuddle','groom'].includes(companion.mode),
+        visitorNear,companionResting,stimuli});
+      companion.brain.state=companion.mode;
+      const activeTell=companion.mode==='zoomies'?'zoomies':
+        companion.mode==='groom'?'groom':companion.mode==='warm-rest'?'warmth':
+          companion.mode==='cat-cuddle'?'social':
+            companion.name==='Chip'&&['shop-watch','chippy-watch'].includes(companion.mode)&&
+              companion.brain.drives.hunger>45?'beg':null;
+      if(activeTell){
+        companion.brain.action=activeTell;
+        companion.nextUtilityAt=time+2;
+      }else if(time>=companion.nextUtilityAt){
+        companion.brain.action=chooseCatUtilityAction(companion.brain,{
+          phase:lastTimePhaseUI||'DUSK',weather:weatherMode,visitorNear,companionResting,
+          hasPlayTarget:companion.name==='Binx',hasFoodTarget:companion.name==='Chip',
+          hasWarmTarget:companion.name==='Chip',
+          hasSoundTarget:companion.brain.attention.kind==='sound'&&companion.brain.attention.until>time
+        });
+        companion.nextUtilityAt=time+THREE.MathUtils.randFloat(4,8);
+      }
+    }
     function chooseCompanionRoamCandidate(companion,time){
       if(!collisionMeshes.length)return null;
       companion.roamMode='wander';
+      const utilityAction=companion.brain.action;
+      if(utilityAction==='investigate'&&companion.brain.attention.kind==='sound'&&
+        companion.brain.attention.until>time&&Number.isFinite(companion.brain.attention.x)&&
+        Number.isFinite(companion.brain.attention.z)){
+        const sound=companion.brain.attention;
+        if(companion.name==='Binx'&&/football/i.test(sound.label)&&courtyardFootball){
+          const target=companionGroundTarget(companion,courtyardFootball.group.position.x,
+            courtyardFootball.group.position.z,courtyardFootball.groundY,false);
+          if(target){
+            companion.footballChaseStartedAt=time;companion.roamMode='football-chase';return target;
+          }
+        }
+        const target=companionGroundTarget(companion,sound.x,sound.z,companion.actor.position.y,false);
+        if(target){companion.roamMode='sound-investigate';return target}
+      }
+      if(companion.name==='Binx'&&utilityAction==='perch'){
+        const roofs=[
+          [targetAnchors.gardenRoof,'Potting shed roof'],
+          [targetAnchors.substationRoof,'Substation roof'],
+          [targetAnchors.garageRoof,'Garage roof'],
+          [targetAnchors.controlYardRoof,'Control yard roof']
+        ].filter(([,id])=>!catBrainRecentlyVisited(companion.brain,id))
+          .sort((a,b)=>(companion.brain.favoritePerches[b[1]]||0)-(companion.brain.favoritePerches[a[1]]||0));
+        for(const [anchor,id] of roofs){
+          const target=chooseBinxRoofApproach(companion,anchor,id);
+          if(target)return target;
+        }
+      }
+      if(companion.name==='Chip'&&utilityAction==='warmth'){
+        const warmCar=worldDressing?.alarmCar;
+        if(warmCar?.position&&Number.isFinite(warmCar.roofY)&&
+          !catBrainRecentlyVisited(companion.brain,'Warm hatchback bonnet')){
+          for(const radius of [2,2.7,3.4]){
+            for(let index=0;index<8;index++){
+              const angle=index*Math.PI/4,x=warmCar.position.x+Math.cos(angle)*radius,
+                z=warmCar.position.z+Math.sin(angle)*radius;
+              const target=companionGroundTarget(companion,x,z,pathHeight(z),true);
+              if(!target)continue;
+              companion.pendingPerch={id:'Warm hatchback bonnet',
+                position:new THREE.Vector3(warmCar.position.x,warmCar.roofY+.22,warmCar.position.z)};
+              companion.roamMode='roof-approach';return target;
+            }
+          }
+        }
+        if(cardboardBox&&!cardboardBox.occupant&&!companion.boxNapState&&
+          !catBrainRecentlyVisited(companion.brain,'Cardboard box')){
+          const target=companionGroundTarget(companion,cardboardBox.x,cardboardBox.z,cardboardBox.groundY,false);
+          if(target){
+            cardboardBox.occupant=companion.name;companion.boxNapState='approach';
+            companion.targetSpotId='Cardboard box';companion.roamMode='box-hop';return target;
+          }
+        }
+        const warmSpots=[
+          [targetAnchors.launderetteVent,'Launderette dryer vent'],
+          [targetAnchors.busStop,'Bus shelter bench'],
+          [targetAnchors.shelter,'Dry underpass corner']
+        ].filter(([,id])=>!catBrainRecentlyVisited(companion.brain,id))
+          .sort((a,b)=>{
+            const distanceA=Math.hypot(companion.actor.position.x-a[0].position.x,
+              companion.actor.position.z-a[0].position.z);
+            const distanceB=Math.hypot(companion.actor.position.x-b[0].position.x,
+              companion.actor.position.z-b[0].position.z);
+            return distanceA-(companion.brain.favoritePerches[a[1]]||0)*1.25-
+              distanceB+(companion.brain.favoritePerches[b[1]]||0)*1.25;
+          });
+        for(const [spot,id] of warmSpots){
+          if(!spot?.position)continue;
+          const target=companionGroundTarget(companion,spot.position.x,spot.position.z,spot.position.y,false);
+          if(target){companion.targetSpotId=id;return target}
+        }
+      }
+      if(companion.name==='Chip'&&utilityAction==='food'){
+        const chippyTarget=chippyVan?.open&&chippyVan.chipSpot
+          ?companionGroundTarget(companion,chippyVan.chipSpot.x,chippyVan.chipSpot.z,chippyVan.chipSpot.y,false):null;
+        if(chippyTarget){companion.roamMode='chippy-approach';return chippyTarget}
+        const target=nearbyCompanionTarget(companion,anchorPosition(targetAnchors.shop),false,'shop');
+        if(target){companion.roamMode='shop-watch';return target}
+      }
+      if(companion.name==='Chip'&&utilityAction==='social'&&binx?.loaded&&
+        ['box-nap','ledge-watch','weather-shelter','snow-shelter','warm-rest','cat-cuddle','cuddle'].includes(binx.mode)){
+        const target=nearbyCompanionTarget(companion,binx.actor.position,false,'follow');
+        if(target){companion.roamMode='cat-cuddle';return target}
+      }
       const arcadeCabinet=worldDressing?.arcadeCabinet;
       const arcadeApproach=arcadeCabinet?.approach;
       const arcadePerchInviting=nightBlend>.25||rainIntensity>.25||weatherSnowIntensity>.2;
+      const arcadePerchChance=companion.name==='Binx'
+        ?(utilityAction==='perch' ? .5 : .12) : .025;
       if(arcadeApproach&&arcadePerchInviting&&time>=companion.nextArcadePerchAt&&
         Math.hypot(companion.actor.position.x-arcadeApproach.x,
-          companion.actor.position.z-arcadeApproach.z)<16&&Math.random()<.28){
+          companion.actor.position.z-arcadeApproach.z)<16&&Math.random()<arcadePerchChance){
         companion.nextArcadePerchAt=time+THREE.MathUtils.randFloat(70,110);
         const target=companionGroundTarget(companion,arcadeApproach.x,arcadeApproach.z,
           companion.actor.position.y,false);
@@ -3135,17 +3353,19 @@
         const target=nearbyCompanionTarget(companion,anchorPosition(targetAnchors.shop),false,'shop');
         if(target){companion.roamMode='shop-watch';return target}
       }
-      if(companion.name==='Binx'&&time>=companion.nextPlayAt){
+      if(companion.name==='Binx'&&utilityAction==='play'&&time>=companion.nextPlayAt){
         companion.nextPlayAt=time+THREE.MathUtils.randFloat(24,42);
         const playTarget=chooseBinxPlayTarget(companion,time);
         if(playTarget){companion.roamMode='pounce';return playTarget}
       }
-      if(companion.name==='Binx'&&time>=companion.nextZoomiesAt&&Math.random()<.76){
+      const nocturnal=/NIGHT|DUSK/i.test(lastTimePhaseUI||'');
+      if(companion.name==='Binx'&&nocturnal&&companion.brain.drives.energy>70&&
+        companion.brain.drives.playfulness>70&&time>=companion.nextZoomiesAt&&Math.random()<.34){
         companion.nextZoomiesAt=time+THREE.MathUtils.randFloat(75,125);
         const roam=findRandomOpenGroundTarget({local:true,minDistance:9,maxDistance:22,origin:companion.actor.position});
         if(roam){
           const target=companionGroundTarget(companion,roam.position.x,roam.position.z,roam.position.y,true);
-          if(target){companion.roamMode='zoomies';return target}
+          if(target){companion.zoomiesUntil=time+15;companion.roamMode='zoomies';return target}
         }
       }
       if(companion.name==='Binx'&&Math.random()<.18){
@@ -3237,7 +3457,7 @@
       chip.shopRun=false;chip.foodOfferingId=null;chip.nextFollowUpdate=time+2;
       const target=nearbyCompanionTarget(chip,anchorPosition(targetAnchors.shop),false,'shop');
       if(target)setCompanionTarget(chip,target,'shop-watch');
-      chip.nextBegAt=time+2;setCompanionBubble(chip,'MRROOW!',time,2.4);
+      chip.nextBegAt=time+2;setCompanionBubble(chip,'🐟',time,2.4);
       playCompanionVocal(chip,'beg');
       addCompanionProgress('Chip','shopRuns');
       thoughtBubble.textContent=`Chip won't stop yelling outside Bossman's for chicken wings. ${snack.name} does smell brilliant, mind.`;
@@ -3251,7 +3471,7 @@
       if(!target)return;
       chip.foodOfferingId=offering.id;chip.nextFollowUpdate=0;
       setCompanionTarget(chip,target,'food-rush');
-      setCompanionBubble(chip,'feed me?',clock.elapsedTime,2.6);
+      setCompanionBubble(chip,'🐟',clock.elapsedTime,2.6);
       playCompanionVocal(chip,'beg');
       addCompanionProgress('Chip','foodBegs');
       thoughtBubble.textContent='Chip spotted the snack first. He is already sprinting.';
@@ -3282,7 +3502,7 @@
         if(!target)continue;
         companion.nextStartleAt=time+10;companion.specialUntil=time+3.4;companion.peekUntil=time+2.6;
         companion.target=target;setCompanionTarget(companion,target,'startled');
-        setCompanionBubble(companion,'!',time,.7);
+        setCompanionBubble(companion,'❗',time,.7);
         if(Math.random()<.14)playCompanionVocal(companion,'chirp');
         addCompanionProgress('Binx','startles');
         if(time-companion.nextTraitLogAt>45){
@@ -3303,7 +3523,7 @@
       }
       binx.target=null;binx.mode='football-bat';binx.specialUntil=time+1.4;
       binx.playfulHopUntil=time+1.35;binx.nextFootballChaseAt=time+THREE.MathUtils.randFloat(12,20);
-      setCompanionBubble(binx,'boing!',time,1.5);playCompanionVocal(binx,'chirp');
+      setCompanionBubble(binx,'🐾',time,1.5);playCompanionVocal(binx,'chirp');
       if(time-binx.nextTraitLogAt>35){
         binx.nextTraitLogAt=time;thoughtBubble.textContent='Binx batted the battered football away and chased after it again.';
         thoughtBubble.style.display='block';log('Binx chased the battered football, batted it across the concrete, and raced after it.');
@@ -3322,7 +3542,12 @@
       if(!cardboardBox||cardboardBox.occupant||isSleeping||time<companion.nextBoxVisitAt||
         companion.mode!=='wander'||companion.target)return;
       companion.nextBoxVisitAt=time+THREE.MathUtils.randFloat(65,105);
-      if(Math.random()>.48)return;
+      const napUtility=scoreCatUtilities(companion.brain,{phase:lastTimePhaseUI||'DUSK',
+        weather:weatherMode,hasPlayTarget:companion.name==='Binx',
+        hasFoodTarget:companion.name==='Chip',hasWarmTarget:companion.name==='Chip'});
+      const napChance=companion.name==='Chip'
+        ?THREE.MathUtils.clamp((napUtility.warmth+napUtility.rest)/150,.2,.88):.35;
+      if(Math.random()>napChance)return;
       const target=companionGroundTarget(companion,cardboardBox.x,cardboardBox.z,cardboardBox.groundY,false);
       if(!target)return;
       cardboardBox.occupant=companion.name;companion.boxNapState='approach';
@@ -3334,7 +3559,7 @@
       companion.boxNapState=null;companion.motion.rotation.x=0;companion.motion.rotation.z=0;
       setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+2;
       const thought=`Heh... ${companion.name}'s ears are the only thing poking out of that Bossman box.`;
-      setCompanionBubble(companion,'...',time,2.4);
+      setCompanionBubble(companion,'💤',time,2.4);
       thoughtBubble.textContent=thought;thoughtBubble.style.display='block';
       log(`Blip laughed as ${companion.name} hopped into the cardboard box and curled up with only their ears poking out.`);
     }
@@ -3356,7 +3581,7 @@
       thoughtBubble.style.display='block';
       changeNeed('joy',7);changeNeed('calm',9);renderNeeds();saveNeeds();
       if(companion.name==='Chip'){
-        setCompanionBubble(companion,resting?'prrr!':'MRROOW!',time,2.4);
+        setCompanionBubble(companion,resting?'❤️':'🐟',time,2.4);
         playCompanionVocal(companion,resting?'purr':'greeting');
         addCompanionProgress('Chip',resting?'cuddles':'bond');
         thoughtBubble.textContent=resting
@@ -3430,11 +3655,18 @@
     const companionParentRotation=new THREE.Quaternion();
     function updateCompanionPose(companion,dt,time,moving){
       const isChip=companion.name==='Chip',gait=time*(isChip?12.4:8.6)+companion.gaitPhase;
-      const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch'||
-        companion.mode==='chippy-watch'||companion.mode==='arcade-watch';
+      const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch'||companion.mode==='warm-rest'||
+        companion.mode==='chippy-watch'||companion.mode==='arcade-watch'||
+        companion.mode==='cat-cuddle'||companion.mode==='groom';
       const skyWatching=companion.mode==='gravity-leak';
       const pigeonStalking=companion.mode==='pigeon-stalk',
         pigeonWatching=companion.mode==='pigeon-watch'||companion.mode==='billboard-watch';
+      const soundFocus=companion.brain?.attention?.kind==='sound'&&companion.brain.attention.until>time&&
+        Number.isFinite(companion.brain.attention.x)&&Number.isFinite(companion.brain.attention.z);
+      const soundYaw=soundFocus?Math.atan2(companion.brain.attention.x-companion.actor.position.x,
+        companion.brain.attention.z-companion.actor.position.z):companion.actor.rotation.y;
+      let relativeSoundYaw=THREE.MathUtils.euclideanModulo(soundYaw-companion.actor.rotation.y+Math.PI,
+        Math.PI*2)-Math.PI;
       let hop=moving?Math.pow(Math.max(0,Math.sin(gait)),1.6)*(isChip?.075:.052):0;
       if(companion.mode==='box-hop')hop+=Math.abs(Math.sin(time*12))* .18;
       if(companion.mode==='arcade-hop')hop=Math.max(hop,Math.max(0,Math.sin(time*5))*1.7);
@@ -3461,6 +3693,11 @@
       if(companion.name==='Binx'&&companion.mode==='peek'&&!worldSync?.isGuest()){
         companion.actor.rotation.y=Math.atan2(camera.position.x-companion.actor.position.x,camera.position.z-companion.actor.position.z);
       }
+      if(soundFocus&&!moving&&!worldSync?.isGuest()&&!skyWatching){
+        companion.actor.rotation.y=soundYaw;
+      }
+      relativeSoundYaw=THREE.MathUtils.euclideanModulo(soundYaw-companion.actor.rotation.y+Math.PI,
+        Math.PI*2)-Math.PI;
       for(const pose of companion.bones){
         const wave=Math.sin(gait+pose.phase);
         let angle=0;
@@ -3480,13 +3717,27 @@
           if(pose.kind==='tail')angle=.55+Math.sin(time*1.5+pose.phase)*.08;
           else if(pose.kind==='head')angle=.16;
           else if(pose.kind==='leg')angle=.58;
+        }else if(pose.kind==='ear'){
+          angle=soundFocus?-.31+THREE.MathUtils.clamp(relativeSoundYaw,-.7,.7)*.2:
+            companion.brain?.attention?.until>time?-.18:
+            companion.brain?.action==='social'?.12:Math.sin(time*1.7+pose.phase)*.035;
         }else if(pigeonStalking&&pose.kind==='leg')angle=.38+Math.sin(gait+pose.phase)*.1;
-        else if(pose.kind==='tail')angle=Math.sin(time*(isChip?3.4:2.7)+pose.phase)*(isChip?.25:.31);
-        else if(pose.kind==='head')angle=Math.sin(time*.85+pose.phase)*
-          (companion.mode==='wall-watch'||companion.mode==='ufo-curious'?.18:.08);
+        else if(pose.kind==='tail'){
+          const action=companion.brain?.action;
+          const lift=['play','perch','explore','investigate','social','beg','zoomies'].includes(action)?-.32:
+            ['rest','warmth','groom'].includes(action) ? .2 : 0;
+          angle=Math.sin(time*(isChip?3.4:2.7)+pose.phase)*(isChip?.25:.31)+lift;
+        }
+        else if(pose.kind==='head')angle=soundFocus?THREE.MathUtils.clamp(relativeSoundYaw,-.7,.7)*.42:
+          Math.sin(time*.85+pose.phase)*(companion.mode==='wall-watch'||companion.mode==='ufo-curious'?.18:.08);
         else if(moving)angle=wave*.24;
         companion.scratchQuaternion.setFromAxisAngle(pose.axis,angle);
         pose.bone.quaternion.copy(pose.base).multiply(companion.scratchQuaternion);
+      }
+      const slowBlink=companion.brain?.action==='social'&&
+        Math.sin(time*.72+companion.gaitPhase)>.985;
+      for(const eye of companion.eyeMeshes){
+        eye.mesh.scale.set(eye.scale.x,eye.scale.y*(slowBlink?.12:1),eye.scale.z);
       }
       if(companion.bubble.until<=time)companion.bubble.sprite.visible=false;
     }
@@ -3505,9 +3756,15 @@
         const up=visit.phase==='up',from=up?visit.start:visit.lookout,to=up?visit.lookout:visit.start;
         actor.position.lerpVectors(from,to,THREE.MathUtils.smoothstep(progress,0,1));
         actor.position.y+=Math.sin(Math.PI*progress)*(visit.kind==='ramp'?1:
-          visit.kind==='crate' ? .65 : .3);
+          visit.kind==='crate'?.65:visit.kind==='roof'?.45:.3);
         if(progress>=1){
-          if(up){visit.phase='watch';visit.until=time+8;setCompanionBubble(companion,'...',time,2)}
+        if(up){
+          visit.phase='watch';visit.until=time+8;setCompanionBubble(companion,'🐾',time,2);
+          const perchId=companion.pendingPerch?.id||
+            (visit.kind==='arcade'?'Arcade cabinet top':visit.kind==='ledge'?'Skate ledge':null);
+          if(perchId)recordCatBrainSpot(companion.brain,perchId,{perch:true});
+          companion.pendingPerch=null;
+        }
           else{companion.ledgeVisit=null;setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+2}
         }
       }
@@ -3521,6 +3778,7 @@
       const binx=getCompanion('Binx'),chip=getCompanion('Chip');
       for(const companion of companions){
         if(!companion.loaded)continue;
+        updateCompanionBrain(companion,dt,time,binx,chip);
         const actor=companion.actor;
         if(companion.ledgeVisit&&!gravityLeak){updateBinxLedgeVisit(companion,dt,time);continue}
         const raycastNow=companionRaycastFrame%2===0;
@@ -3532,7 +3790,7 @@
         if(gravityLeak){
           companion.mode='gravity-leak';companion.target=null;
           if(companion.bubble.text!=='?'||!companion.bubble.sprite.visible){
-            setCompanionBubble(companion,'?',time,Math.max(0,gravityLeak.end-time));
+            setCompanionBubble(companion,'❓',time,Math.max(0,gravityLeak.end-time));
           }
           updateCompanionPose(companion,dt,time,false);
           normalizeCharacter(actor,companion.model,catTargetHeight,groundY,companion.hopOffset);
@@ -3661,7 +3919,7 @@
         }
         if(companion.name==='Binx'&&companion.mode==='startled'&&!companion.target&&time>=companion.peekUntil){
           companion.mode='peek';companion.pauseUntil=time+2.4;companion.specialUntil=time+2.4;
-          setCompanionBubble(companion,'...',time,1.4);
+          setCompanionBubble(companion,'💤',time,1.4);
         }else if(companion.name==='Binx'&&companion.mode==='peek'&&time>=companion.pauseUntil){
           setCompanionTarget(companion,null,'wander');
         }
@@ -3672,11 +3930,26 @@
           if(target){companion.tailBatDone=false;setCompanionTarget(companion,target,'zoomies');companion.specialUntil=time+2}
           else setCompanionTarget(companion,null,'wander');
         }
-        if(['ridge-watch','ufo-curious','wall-watch','zoomies','pounce'].includes(companion.mode)&&
-          !companion.target&&time>=companion.specialUntil){
-          if(companion.mode==='zoomies')addCompanionProgress('Binx','zoomies');
+        if(companion.mode==='zoomies'&&!companion.target&&time<companion.zoomiesUntil){
+          const roam=findRandomOpenGroundTarget({local:true,minDistance:5,maxDistance:13,origin:actor.position});
+          const target=roam&&companionGroundTarget(companion,roam.position.x,roam.position.z,roam.position.y,true);
+          if(target){setCompanionTarget(companion,target,'zoomies');companion.specialUntil=companion.zoomiesUntil}
+        }
+        if(companion.mode==='zoomies'&&time>=companion.zoomiesUntil){
+          companion.target=null;companion.brain.action='groom';
+          companion.brain.drives.playfulness=Math.max(0,companion.brain.drives.playfulness-24);
+          companion.mode='groom';companion.specialUntil=time+4.5;
+          companion.groomUntil=companion.specialUntil;
+          addCompanionProgress('Binx','zoomies');
+        }else if(companion.mode==='groom'&&time>=companion.groomUntil){
           setCompanionTarget(companion,null,'wander');
         }
+        if(['ridge-watch','ufo-curious','wall-watch','pounce'].includes(companion.mode)&&
+          !companion.target&&time>=companion.specialUntil){
+          setCompanionTarget(companion,null,'wander');
+        }
+        if(companion.mode==='cat-cuddle'&&time>=companion.specialUntil)setCompanionTarget(companion,null,'wander');
+        if(companion.mode==='warm-rest'&&time>=companion.specialUntil)setCompanionTarget(companion,null,'wander');
         if(companion.escortUfo){
           if(alienDecisionTarget?.action!=='investigate_ufo_crash'){
             companion.escortUfo=false;
@@ -3749,8 +4022,7 @@
           setCompanionTarget(companion,null,'wander');
         }
         if(companion.name==='Chip'&&companion.mode==='shop-watch'&&!companion.target&&time>=companion.nextBegAt&&!companion.shopRun){
-          const phrases=['MRROOW!','feed me?','mrrp!'];
-          setCompanionBubble(companion,phrases[Math.floor(Math.random()*phrases.length)],time,2.4);
+          setCompanionBubble(companion,'🐟',time,2.4);
           playCompanionVocal(companion,'beg');addCompanionProgress('Chip','foodBegs');
           companion.nextBegAt=time+THREE.MathUtils.randFloat(12,18);
           if(time-companion.nextTraitLogAt>45){
@@ -3788,7 +4060,8 @@
           companion.nextFollowUpdate=time+1.25;
         }
         if(!companion.escortUfo&&companion.name==='Chip'&&!companion.shopRun&&
-          !['food-rush','food-greed','startled','peek','cuddle','shop-watch','box-hop','box-nap','snow-shelter','weather-shelter',
+          !['food-rush','food-greed','startled','peek','cuddle','cat-cuddle','warm-rest','shop-watch',
+            'box-hop','box-nap','snow-shelter','weather-shelter',
             'pigeon-stalk','pigeon-watch','billboard-watch','zone-gather','chippy-approach','chippy-watch'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(6,11);
@@ -3828,6 +4101,9 @@
         if(companion.mode==='pigeon-watch'&&time>=companion.specialUntil){
           setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
         }
+        if(companion.mode==='sound-watch'&&time>=companion.specialUntil){
+          setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
+        }
         if(['zone-gather','billboard-watch'].includes(companion.mode)&&time>=companion.specialUntil){
           setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
         }
@@ -3841,17 +4117,40 @@
           const dx=companion.target.x-actor.position.x,dz=companion.target.z-actor.position.z;
           const distance=Math.hypot(dx,dz);
           if(distance<=.34){
-            if(['wander','ridge-watch','ufo-curious','wall-watch','shop-watch','zoomies','pounce'].includes(companion.mode)){
+            if(['wander','ridge-watch','ufo-curious','wall-watch','shop-watch','zoomies','pounce','roof-approach'].includes(companion.mode)){
               rememberRoamSpot(companion.recentSpots,actor.position);
             }
+            if(companion.targetSpotId){
+              const spotId=companion.targetSpotId;
+              recordCatBrainSpot(companion.brain,spotId,
+                {perch:/vent|roof|bonnet|perch|bench|box/i.test(companion.targetSpotId)});
+              companion.targetSpotId=null;
+              if(companion.name==='Chip'&&/Launderette|Bus shelter|Dry underpass/i.test(spotId)){
+                companion.mode='warm-rest';companion.specialUntil=time+8;companion.brain.action='warmth';
+              }
+            }
             companion.target=null;companion.stuckElapsed=0;companion.pauseUntil=time+THREE.MathUtils.randFloat(1.4,3.6);
+            if(companion.mode==='sound-investigate'){
+              companion.mode='sound-watch';companion.specialUntil=time+2.6;
+              companion.brain.action='explore';companion.nextUtilityAt=time+2;
+              setCompanionBubble(companion,'❓',time,2.4);
+            }
+            if(companion.mode==='roof-approach'&&companion.pendingPerch){
+              companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone(),
+                kind:'roof',lookout:companion.pendingPerch.position.clone()};
+              companion.mode='ledge-watch';actor.rotation.y=Math.PI/2;
+              setCompanionBubble(companion,'❗',time,2);
+            }
+            if(companion.mode==='cat-cuddle'){
+              companion.specialUntil=time+8;companion.brain.action='social';
+            }
             if(companion.mode==='zone-gather'){
-              companion.specialUntil=time+6;setCompanionBubble(companion,'...',time,2);
+              companion.specialUntil=time+6;setCompanionBubble(companion,'💤',time,2);
             }
             if(companion.mode==='billboard-watch'){
               companion.specialUntil=time+6;
               actor.rotation.y=Math.atan2(billboardScreenCenter.x-actor.position.x,billboardScreenCenter.z-actor.position.z);
-              setCompanionBubble(companion,'!',time,2);
+              setCompanionBubble(companion,'❗',time,2);
             }
             if((companion.mode==='ledge-approach'&&skateLedge)||(companion.mode==='ramp-approach'&&halfpipe&&skateRide?.kind!=='halfpipe')||
               (companion.mode==='crate-approach'&&skateArea)){
@@ -3865,7 +4164,7 @@
             }
             if(companion.mode==='box-hop'&&companion.boxNapState==='approach'){
               companion.boxNapState='inside';companion.mode='box-nap';companion.pauseUntil=time+THREE.MathUtils.randFloat(5,8);
-              companion.actor.rotation.y=0;setCompanionBubble(companion,'...',time,2.2);
+              companion.actor.rotation.y=0;setCompanionBubble(companion,'💤',time,2.2);
               if(companion.name==='Chip')playCompanionVocal(companion,'purr');
             }
             if(companion.mode==='arcade-hop'){
@@ -3875,10 +4174,10 @@
                 companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone(),
                   kind:'arcade',lookout:perch};
                 companion.mode='ledge-watch';actor.rotation.y=Math.PI/2;
-                setCompanionBubble(companion,'!',time,2);
+                setCompanionBubble(companion,'❗',time,2);
               }else{
                 companion.mode='arcade-watch';companion.specialUntil=time+8;
-                setCompanionBubble(companion,'!',time,2);
+                setCompanionBubble(companion,'❗',time,2);
               }
             }
             if(companion.name==='Chip'&&companion.mode==='chippy-approach'){
@@ -3900,9 +4199,10 @@
             if(companion.mode==='food-rush'){
               const offering=offerings.find(entry=>entry.id===companion.foodOfferingId);
               companion.mode='food-greed';companion.target=null;companion.specialUntil=time+3.6;
+              companion.brain.drives.hunger=Math.max(0,companion.brain.drives.hunger-35);
               companion.completedFoodOfferingIds.add(companion.foodOfferingId);
               companion.playfulHopUntil=time+3.4;companion.pauseUntil=time+3.6;
-              setCompanionBubble(companion,'MRROOW!',time,2.8);playCompanionVocal(companion,'greeting');
+              setCompanionBubble(companion,'🐟',time,2.8);playCompanionVocal(companion,'greeting');
               addCompanionProgress('Chip','offerings');
               if(offering)startEatingTreatPile(companion,offering,time);
             }
@@ -3911,6 +4211,7 @@
             if(reachedTreat&&companion.mode!== 'food-greed'){
               companion.mode='food-greed';companion.target=null;
               companion.specialUntil=time+3.6;companion.pauseUntil=time+3.6;
+              companion.brain.drives.hunger=Math.max(0,companion.brain.drives.hunger-35);
               startEatingTreatPile(companion,reachedTreat,time);
             }
             if(companion.mode==='shop-watch'){
@@ -3918,8 +4219,9 @@
               companion.specialUntil=time+THREE.MathUtils.randFloat(12,24);
             }
             if(companion.mode==='pounce'){
+              companion.brain.drives.playfulness=Math.max(0,companion.brain.drives.playfulness-18);
               companion.specialUntil=time+2.5;companion.playfulHopUntil=time+2.5;
-              setCompanionBubble(companion,'?!',time,1.8);addCompanionProgress('Binx','pounces');
+              setCompanionBubble(companion,'❗',time,1.8);addCompanionProgress('Binx','pounces');
               if(time-companion.nextTraitLogAt>45){
                 companion.nextTraitLogAt=time;
                 const note=companion.playTargetKind==='smoke'?'Binx pounced at a curl of smoke from the crashed saucer.'
@@ -3931,7 +4233,7 @@
               }
             }
             if(companion.mode==='zoomies'){
-              companion.specialUntil=time+1.8;companion.playfulHopUntil=time+1.8;
+              companion.specialUntil=companion.zoomiesUntil;companion.playfulHopUntil=time+1.8;
               if(time-companion.nextTraitLogAt>45){
                 companion.nextTraitLogAt=time;thoughtBubble.textContent='Binx tore across the courtyard in a sudden burst of zoomies.';
                 thoughtBubble.style.display='block';log('Binx sprinted a cheeky loop across the courtyard, then stopped to look innocent.');
@@ -3942,7 +4244,7 @@
             }
             if(companion.mode==='tail-bat'&&!companion.tailBatDone){
               companion.tailBatDone=true;companion.specialUntil=time+1.1;
-              chip.playfulHopUntil=time+1.2;setCompanionBubble(chip,'MRRP!',time,1.5);
+              chip.playfulHopUntil=time+1.2;setCompanionBubble(chip,'🎵',time,1.5);
               playCompanionVocal(chip,'chirp');addCompanionProgress('Binx','tailBats');
               if(time-companion.nextTraitLogAt>45){
                 companion.nextTraitLogAt=time;thoughtBubble.textContent="Caught Binx batting at Chip's tail before darting off again.";
@@ -3971,7 +4273,7 @@
               companion.lastCuddleSession=restSessionId;companion.cuddleStartedAt=time;companion.isNapping=false;
               addCompanionProgress('Chip','cuddles');addCompanionProgress('Chip','bond');
               changeNeed('calm',9);changeNeed('joy',7);renderNeeds();saveNeeds();
-              setCompanionBubble(companion,'prrr!',time,3);
+              setCompanionBubble(companion,'❤️',time,3);
               thoughtBubble.textContent='Chip curled tight against my ankles and purred me into a deeper rest.';
               thoughtBubble.style.display='block';
             }
@@ -4058,6 +4360,9 @@
           companion.actor.position.y=ground+Math.max(0,companion.hopOffset);
         }
       }
+      if(!worldSync?.isGuest()&&time-lastCatBrainSaveAt>=12){
+        saveCatBrains();lastCatBrainSaveAt=time;
+      }
     }
     let chipChippyVisitActive=false,blipChippyVisitUntil=0;
     function updateChippyVisitors(time){
@@ -4131,7 +4436,7 @@
         chipChippyVisitActive=true;
       }
       if(chipChippyVisitActive&&chip?.mode==='chippy-watch'&&time>=chip.chippyNextMeowAt){
-        setCompanionBubble(chip,'mrrp?',time,2.2);
+        setCompanionBubble(chip,'🐟',time,2.2);
         playCompanionVocal(chip,'beg',time);
         chip.chippyNextMeowAt=time+THREE.MathUtils.randFloat(6,9);
       }
@@ -6496,7 +6801,9 @@
           estateInteractionState.ringUntil=now+25000;
           estateInteractionState.nextRingAt=now+phoneRingCooldownMs();changed=true;
           log('The retro phone box outside the Flats began ringing into the dusk.');
-          noteBlipSoundEvent('Distant phone ring by the Flats',worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()));
+          const phonePosition=worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3());
+          noteBlipSoundEvent('Distant phone ring by the Flats',phonePosition);
+          noteCatSoundEvent('Ringing phone box',phonePosition);
         }
         if(changed)saveEstateInteractions();
       }
@@ -6674,6 +6981,7 @@
         estateInteractionState.alarmCooldownUntil=now+60000;
         saveEstateInteractions();
         noteBlipSoundEvent('Vintage car alarm nearby',car.position);
+        noteCatSoundEvent('Hatchback car alarm',car.position);
         thoughtBubble.textContent='That sudden car alarm startled me! The whole street is chirping.';
         thoughtBubble.style.display='block';blipBrain.currentBpmLabel='ALERT · 96 BPM';
         blipBrain.heartbeatAt=now;saveBlipBrain();playAlienAnimation('look');
@@ -6812,7 +7120,7 @@
         companion.shopRun=false;companion.escortUfo=false;companion.foodOfferingId=null;companion.isNapping=false;
         companion.actor.position.copy(position);companion.cachedGroundY=position.y;
         companion.actor.rotation.y=companion.name==='Binx'?.72:0;companion.hopOffset=0;
-        setCompanionBubble(companion,'?',start,30);
+        setCompanionBubble(companion,'❓',start,30);
       }
       if(courtyardFootball)courtyardFootball.velocity.y=Math.max(courtyardFootball.velocity.y,1);
       thoughtBubble.textContent='The gravity has gone funny... Binx and Chip are watching the sky.';
@@ -7606,6 +7914,7 @@
       ball.velocity.z=ball.velocity.z*.24+directionZ/directionLength*power;
       ball.velocity.y=Math.max(ball.velocity.y,.72);
       ball.lastKickAt=time;ball.lastKickSource=source;ball.lastKickSourceAt=time;
+      noteCatSoundEvent('Kicked football',ball.group.position,time);
       return true;
     }
     function kickFootballFromActor(position,rotationY,power,source,time){
@@ -8154,6 +8463,10 @@
       if(worldDressing&&/cone|traffic/i.test(label))offering.position=worldDressing.registerCone(group).pivot.position;
       else registerCollisionModel(group);
       offerings.push(offering);offeringQueue.push(offering);
+      if(isFoodOffering(label)){
+        noteCatSoundEvent('Treat toss',offering.position);
+        playEstateTone('chime');
+      }
       while(offerings.length>12){
         const removed=offerings.shift();worldDressing?.unregisterCone(removed.group);world.remove(removed.group);
         removed.group.traverse(object=>{if(collisionMeshSet.has(object)){collisionMeshSet.delete(object);const index=collisionMeshes.indexOf(object);if(index>=0)collisionMeshes.splice(index,1)}});
@@ -8175,7 +8488,7 @@
       offering.group.traverse(object=>{
         if(object.isMesh){offering.meshes.push(object);object.castShadow=false}
       });
-      setCompanionBubble(companion,companion.name==='Chip'?'MRROOW!':'Mrrp!',time,2.2);
+      setCompanionBubble(companion,companion.name==='Chip'?'🐟':'🎵',time,2.2);
       playCompanionVocal(companion,companion.name==='Chip'?'greeting':'chirp');
     }
     function updateEatingTreatPiles(time){
@@ -9366,6 +9679,9 @@
         return{ok:true,message:`Directed the next mural on ${directive.wallId}: ${directive.concept}`};
       },
       social_chirp:({action})=>{
+        const chirpPosition=character.getWorldPosition(new THREE.Vector3());
+        noteCatSoundEvent("Blip's social chirp",chirpPosition);
+        playEstateTone('chime');
         if(action==='feed_pigeons'){
           const point=character.getWorldPosition(new THREE.Vector3());
           const ground=alienGroundHeight(point.x,point.z,point.y);
@@ -9386,7 +9702,7 @@
         for(const [index,cat] of available.entries()){
           const ground=alienGroundHeight(destination.x+(index?1:-1),destination.z,destination.y);
           setCompanionTarget(cat,new THREE.Vector3(destination.x+(index?1:-1),ground,destination.z),'wander');
-          setCompanionBubble(cat,'!',clock.elapsedTime,2);
+          setCompanionBubble(cat,'❗',clock.elapsedTime,2);
         }
         thoughtBubble.textContent='Binx! Chip! Let us wander together for a little while.';
         thoughtBubble.style.display='block';
@@ -10981,7 +11297,7 @@
     }
     function renderBrainScan(){
       updateBrainScanUI(document.querySelector('#blipBrainScanPanel'),blipBrain,Date.now(),
-        ownsBlipBrain()?'HOST LIVE':'GUEST SYNC');
+        ownsBlipBrain()?'HOST LIVE':'GUEST SYNC',catBrains);
     }
     function selectBlipTab(tab){
       stopBrainScanRenderer();
@@ -11433,7 +11749,7 @@
           setCompanionTarget(cat,null,watch?'pigeon-watch':'wander');
           if(watch){
             cat.actor.rotation.y=Math.atan2(position.x-cat.actor.position.x,position.z-cat.actor.position.z);
-            cat.specialUntil=now+3;setCompanionBubble(cat,'?',now,2.5);
+            cat.specialUntil=now+3;setCompanionBubble(cat,'❓',now,2.5);
           }else cat.pauseUntil=now+1;
         }
       });
@@ -11925,6 +12241,11 @@
           const cat=latestSyncPose?.cats?.[companion.name];
           if(!companion.loaded||!cat||!interpolateWorldActor(companion.actor,cat,dt))continue;
           if(typeof cat.state==='string')companion.mode=cat.state.slice(0,60);
+          if(cat.brain){
+            companion.brain.action=cat.brain.action;companion.brain.tell=cat.brain.tell;
+            companion.brain.drives={...cat.brain.drives};companion.brain.attention={...cat.brain.attention};
+            companion.brain.state=cat.state;
+          }
           updateCompanionPose(companion,dt,time,cat.moving===true);
           if(typeof cat.bubble==='string')setCompanionBubble(companion,cat.bubble,time,.4);
           else companion.bubble.sprite.visible=false;
@@ -11978,7 +12299,9 @@
         lastSyncBroadcast=time;
         const actorState=actor=>({x:actor.position.x,y:actor.position.y,z:actor.position.z,yaw:actor.rotation.y});
         const cats=Object.fromEntries(companions.map(cat=>[cat.name,{...actorState(cat.actor),state:cat.mode,
-          moving:!!cat.target,bubble:cat.bubble.sprite.visible?cat.bubble.text:null}]));
+          moving:!!cat.target,bubble:cat.bubble.sprite.visible?cat.bubble.text:null,
+          brain:{action:cat.brain.action,tell:cat.brain.tell,drives:{...cat.brain.drives},
+            attention:{...cat.brain.attention}}}]));
         worldSync.sendPose({blip:{...actorState(character),state:alienDecisionTarget?.action||'idle',moving:isWalking,sleeping:isSleeping,
           animation:activeAlienAction===alienAnimationActions.walk?'walk':
             activeAlienAction===alienAnimationActions.look?'look':'idle',bubble:thoughtBubble.textContent},cats});
@@ -12098,6 +12421,11 @@
         try{
           if(name==='underpassDiary')replaceLogs(value);
           else if(name==='underpassGuestbook'){guestbookEntries=parseGuestbook(value);renderGuestbook()}
+          else if(name==='underpassCatBrains'){
+            restoreCatBrains(value);
+            for(const companion of companions)companion.brain=catBrains[companion.name.toLowerCase()];
+            setWorldValue(name,value);
+          }
           else if(name==='underpassBlipBrain'){
             blipBrain=createBlipBrain(JSON.parse(value));brainReadFailed=false;renderBlipIntent();
           }
@@ -12223,7 +12551,17 @@
       if(blipRequestTimer){clearTimeout(blipRequestTimer);blipRequestTimer=null}
       if(freeWillDebounceTimer){clearTimeout(freeWillDebounceTimer);freeWillDebounceTimer=null}
 
-      brainReadFailed=false;blipBrain=resetBlipMind(Math.random,worldZones);brainSupplyTier='matte';
+      brainReadFailed=false;blipBrain=resetBlipMind(Math.random,worldZones,[],catBrains);brainSupplyTier='matte';
+      catSoundEvents.length=0;
+      for(const companion of companions){
+        companion.brain=catBrains[companion.name.toLowerCase()];
+        companion.pendingPerch=null;companion.targetSpotId=null;companion.nextUtilityAt=0;
+        if(companion.loaded){
+          setCompanionTarget(companion,null,'wander');
+          companion.brain.state='wander';
+          companion.bubble.sprite.visible=false;companion.bubble.until=0;
+        }
+      }
       pendingBlipSounds=[];sensoryPauseUntil=0;nextDaydreamAt=Date.now()+THREE.MathUtils.randFloat(90000,180000);
       nextWonderTellAt=0;wonderTellUntil=0;nextEmptyCanRattleAt=0;lastVisitorDistance=Infinity;
       localVisitorGreetingAt=0;nextLowEnergyStretchAt=0;lowEnergyStretchUntil=0;
@@ -12270,7 +12608,7 @@
       renderBlipRequests();updateAntennaInteraction();updateSignalUi();updateTunerAudio();
       thoughtBubble.textContent='Everything feels brand new again...';thoughtBubble.style.display='block';
 
-      saveBlipBrain();saveNeeds();saveAlienMemory();saveAlienIdentity();saveComfySpotState();
+      saveBlipBrain();saveCatBrains();saveNeeds();saveAlienMemory();saveAlienIdentity();saveComfySpotState();
       savePersonality();saveShopState();saveSleepState();saveBlipData('underpassBlipRequests',blipRequests);
       worldStore.setItem('underpassBlipGraffitiProgress',JSON.stringify(graffitiStudioState));
       worldStore.setItem('underpassBlipBuilds','[]');

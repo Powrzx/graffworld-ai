@@ -25,6 +25,57 @@ const brainScanStepNames={
   travel_explore:'Travel to a curiosity',inspect:'Inspect the place',travel_arcade:'Walk to the arcade cabinet',
   play_arcade:'Play a round',travel_rest:'Find a comfy spot',sleep:'Rest and recharge'
 };
+const catActionLabels={
+  wander:'WANDERING',play:'READY TO PLAY',perch:'SEEKING A PERCH',explore:'SCOUTING',
+  investigate:'INVESTIGATING A SOUND',food:'FOLLOWING A SCENT',warmth:'SEEKING WARMTH',social:'SOCIAL',rest:'RESTING',
+  zoomies:'ZOOMIES',groom:'GROOMING',beg:'HOPING FOR A SNACK'
+};
+const catStateLabels={
+  'pigeon-stalk':'Stalking Pigeons','pigeon-watch':'Watching Pigeons',
+  'football-chase':'Chasing Football','football-bat':'Batted Football',
+  'warm-rest':'Toasting at a Warm Spot','box-nap':'Napping in a Cardboard Box',
+  'shop-watch':'Waiting for a Snack','chippy-watch':'Waiting at the Chippy',
+  'cat-cuddle':'Curled Up with a Friend','cuddle':'Curled Up Nearby','ledge-watch':'Watching from a Perch',
+  'weather-shelter':'Sheltering from the Weather','snow-shelter':'Sheltering from Snow',
+  'zoomies':'Zoomies','groom':'Grooming','pounce':'Pouncing','food-greed':'Eating a Treat',
+  'sound-watch':'Listening to a Sound','wander':'Wandering'
+};
+const catDriveLabels={
+  energy:'Energy',hunger:'Hunger',playfulness:'Playfulness',curiosity:'Curiosity',comfort:'Comfort'
+};
+
+export function updateCatBrainHud(root,catBrains){
+  if(!root||!catBrains)return false;
+  for(const name of ['Binx','Chip']){
+    const brain=catBrains[name.toLowerCase()];
+    if(!brain?.drives)continue;
+    const row=root.querySelector(`[data-cat-brain="${name.toLowerCase()}"]`);
+    if(!row)continue;
+    const state=brain.state==='warm-rest'&&brain.lastSpot
+      ?`Toasting by ${brain.lastSpot}`
+      :catStateLabels[brain.state]||catActionLabels[brain.action]||'WANDERING';
+    const stateNode=row.querySelector('[data-cat-state]');
+    if(stateNode)stateNode.textContent=`${name} · ${state}`;
+    const tell=row.querySelector('[data-cat-tell]');
+    if(tell)tell.textContent=brain.tell||'ears alert · observing';
+    const attention=row.querySelector('[data-cat-attention]');
+    if(attention)attention.textContent=brain.attention?.label
+      ?`${brain.attention.kind.toUpperCase()} · ${brain.attention.label}`:'SENSING · THE ESTATE';
+    const pressures={
+      energy:100-brain.drives.energy,hunger:brain.drives.hunger,playfulness:brain.drives.playfulness,
+      curiosity:brain.drives.curiosity,comfort:100-brain.drives.comfort
+    };
+    const leadingDrive=Object.keys(pressures).sort((a,b)=>pressures[b]-pressures[a])[0];
+    const driveValue=Math.round(Math.max(0,Math.min(100,pressures[leadingDrive]||0)));
+    const driveNode=row.querySelector('[data-cat-drive-summary]');
+    if(driveNode)driveNode.textContent=`TOP DRIVE · ${catDriveLabels[leadingDrive].toUpperCase()} ${driveValue}%`;
+    const favorite=Object.entries(brain.favoritePerches||{}).filter(([,count])=>count>0)
+      .sort((a,b)=>b[1]-a[1])[0]?.[0]||'Not discovered yet';
+    const perchNode=row.querySelector('[data-cat-favorite-perch]');
+    if(perchNode)perchNode.textContent=`FAVORITE PERCH · ${favorite}`;
+  }
+  return true;
+}
 
 export function updateWeatherSelect(select,mode){
   if(!select||!['clear','drizzle','rain','snow'].includes(mode)){
@@ -109,7 +160,7 @@ export function createOrbitLoader({root=globalThis.document,setTimeoutFn=globalT
   return{setProgress,showError,finish,get progress(){return current}};
 }
 
-export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAIN'){
+export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAIN',catBrains=null){
   if(!root||root.hidden||!brain)return false;
   const query=selector=>root.querySelector(selector);
   const pulse=query('#brainScanPulse'),bpmLabel=brain.currentBpmLabel||'CURIOUS · 68 BPM';
@@ -194,6 +245,7 @@ export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAI
   const standing=Math.max(0,Math.min(100,brain.blipStanding||0));
   query('#brainScanStanding').textContent=`${brainStandingTier(standing)} · ${Math.round(standing)}/100`;
   query('#brainScanStandingFill').style.width=`${standing}%`;
+  if(catBrains)updateCatBrainHud(root,catBrains);
   return true;
 }
 

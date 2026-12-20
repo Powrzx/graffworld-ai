@@ -49,6 +49,9 @@ test('familiarity learning renderer presents opinions, art identity and timestam
 
 test('brain scan avoids DOM work while closed and renders live telemetry while open',async()=>{
   const {updateBrainScanUI}=await import(url);
+  const characterSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
+  const {createCatBrains,recordCatBrainSpot}=await import(
+    `data:text/javascript;base64,${characterSource.toString('base64')}`);
   const ids=['brainScanPulse','brainScanBpm','brainScanAuthority','brainScanRing','brainScanCountdown',
     'brainScanGeminiStatus','brainScanLastTool',
     'brainScanGoal','brainScanReason','brainScanAttention','brainScanDailyCount','brainScanDailyPreview','brainScanBeliefCount',
@@ -72,6 +75,13 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
     const row={textContent:'',classList:{toggle(name,value){this[name]=value}}};
     buildingRows.set(id,row);rows.set(`[data-building="${id}"]`,row);
   }
+  const catFields=new Map();
+  for(const name of ['binx','chip']){
+    const fields=new Map(['state','tell','attention','drive-summary','favorite-perch']
+      .map(field=>[`[data-cat-${field}]`,{textContent:''}]));
+    catFields.set(name,fields);
+    rows.set(`[data-cat-brain="${name}"]`,{querySelector:selector=>fields.get(selector)});
+  }
   let queries=0;
   const root={hidden:true,querySelector(selector){queries++;return elements.get(selector)||rows.get(selector)}};
   const brain={currentBpmLabel:'ALERT · 96 BPM',heartbeatIntervalMs:5000,heartbeatAt:1000,
@@ -91,13 +101,16 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
     musicMemory:{'jazzy-boom-bap':{id:'jazzy-boom-bap',label:'Jazzy Boom-Bap · Boom-Bap',listens:5,affinity:.8}},
     hobbies:{streetArt:{xp:35},radioAstronomy:{xp:0},catWhispering:{xp:0},skateCulture:{xp:0},urbanScavenging:{xp:0}},
     blipStanding:24};
+  const catBrains=createCatBrains();
+  catBrains.binx.state='pigeon-stalk';
+  recordCatBrainSpot(catBrains.binx,'Arcade cabinet top',{perch:true});
   assert.equal(updateBrainScanUI(root,brain,2000),false);
   assert.equal(queries,0);
   root.hidden=false;
   const previousDocument=globalThis.document;
   globalThis.document={createElement:()=>({dataset:{},classList:{toggle(name,value){this[name]=value}}})};
   try{
-    assert.equal(updateBrainScanUI(root,brain,2000,'GUEST SYNC'),true);
+    assert.equal(updateBrainScanUI(root,brain,2000,'GUEST SYNC',catBrains),true);
   }finally{globalThis.document=previousDocument}
   assert.equal(elements.get('#brainScanBpm').textContent,'ALERT · 96 BPM');
   assert.equal(elements.get('#brainScanAuthority').textContent,'GUEST SYNC');
@@ -114,6 +127,10 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   assert.equal(buildingRows.get('community-garden').textContent,'Crooked Timber Hut · MAPPING 1/3');
   assert.equal(buildingRows.get('arcade').textContent,'Retro Arcade · LEARNED');
   assert.equal(structuresContainer.children[0].textContent,'Spinning-Window Box · UNCHARTED');
+  assert.equal(catFields.get('binx').get('[data-cat-state]').textContent,'Binx · Stalking Pigeons');
+  assert.equal(catFields.get('binx').get('[data-cat-drive-summary]').textContent,'TOP DRIVE · CURIOSITY 96%');
+  assert.equal(catFields.get('binx').get('[data-cat-favorite-perch]').textContent,
+    'FAVORITE PERCH · Arcade cabinet top');
 });
 
 test('Gemini status pill exposes ready, cooldown, and local-only states',async()=>{

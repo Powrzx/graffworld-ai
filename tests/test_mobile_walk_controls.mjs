@@ -138,6 +138,7 @@ test('nearby use ignores the boombox itself but not an intervening wall',()=>{
   assert.ok(first>=0&&last>first);
   const box={},wall={};let hits=[{object:box,distance:1}],used=0,toast='';
   const context={camera:{position:new THREE.Vector3(0,1.1,0)},shopCounterReady:false,chippyVan:null,graffShop:null,
+    arcadeInteractionRadius:1.8,
     boombox:{position:new THREE.Vector3(1,0,0)},boomboxCollisionMeshes:[box],collisionMeshes:[],
     mobileInteractionPosition:new THREE.Vector3(),mobileInteractionDirection:new THREE.Vector3(),
     mobileInteractionRaycaster:{set(){},intersectObjects:()=>hits},
@@ -155,6 +156,7 @@ test('nearby mobile use opens Graff Shop at its storefront',()=>{
   const last=source.indexOf('    function endMobileSpray(){',first);
   let opened=0;
   const context={camera:{position:new THREE.Vector3()},shopCounterReady:false,chippyVan:null,
+    arcadeInteractionRadius:1.8,
     graffShop:{target:{position:new THREE.Vector3(1,0,0)}},openGraffShopMenu:()=>opened++,
     boombox:{position:new THREE.Vector3(10,0,0)},boomboxCollisionMeshes:[],mobileInteractionPosition:new THREE.Vector3(),
     toggleBoomboxAudio(){},showToast(){},worldDressing:{},nearestEstateInteraction:()=>null,
