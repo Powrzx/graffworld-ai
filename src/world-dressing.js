@@ -590,11 +590,20 @@ function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry,{decorativ
   topAnchor.name=decorative?'Decorative arcade cabinet top comfy spot':'Arcade cabinet top comfy spot';
   topAnchor.position.set(0,1.59,0);cabinet.add(topAnchor);
   const approach=decorative?null:new THREE.Vector3(position.x+front.x*.85,floorY,position.z+front.z*.85);
-  let frame=0,lastDrawAt=-Infinity;
+  let frame=0,lastDrawAt=-Infinity,playFlashUntil=0;
+  function triggerPlay(time,duration=1.2){
+    if(decorative||!Number.isFinite(time)||time<0||!Number.isFinite(duration)||duration<=0){
+      throw new TypeError('Arcade play flash requires an interactive cabinet and valid timing');
+    }
+    playFlashUntil=Math.max(playFlashUntil,time+duration);
+  }
   function update(time,nightBlend){
     const blend=Math.max(0,Math.min(1,nightBlend));
     const pulse=.9+.1*(.5+.5*Math.sin(time*2.7+(decorative?1.1:0)));
-    screenLight.intensity=blend*(decorative?.16:.2)*pulse;
+    const playFlash=!decorative&&time<playFlashUntil;
+    const flashPulse=playFlash ? Math.max(0,Math.sin(time*22)) : 0;
+    screenLight.intensity=blend*(decorative?.16:.2)*pulse+flashPulse*.2;
+    screenMaterial.emissiveIntensity=.2+blend*.75+flashPulse*.6;
     if(time-lastDrawAt<.14)return;
     lastDrawAt=time;frame++;
     context.fillStyle=nightBlend>.18?'#100e28':'#151729';context.fillRect(0,0,96,96);
@@ -619,11 +628,16 @@ function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry,{decorativ
       context.fillRect(ufoX+14,38,3,3);
       context.fillStyle='#f8e98d';context.fillRect(10,76,76,3);
     }
+    if(playFlash&&flashPulse>.35){
+      context.fillStyle='#fff5bd';
+      for(const [x,y] of [[43,27],[51,27],[35,35],[59,35],[43,43],[51,43],[35,51],[59,51]]){
+        context.fillRect(x,y,4,4);
+      }
+    }
     texture.needsUpdate=true;
-    screenMaterial.emissiveIntensity=.2+Math.max(0,Math.min(1,nightBlend))*.75;
   }
   return {group:cabinet,screen,screenMaterial,screenLight,texture,canvas,context,topSurface,topAnchor,
-    approach,groundY:floorY,position:cabinet.position,interactive:!decorative,update};
+    approach,groundY:floorY,position:cabinet.position,interactive:!decorative,triggerPlay,update};
 }
 
 function buildAlarmHatchback(group,groundY,colliders,boxGeometry){

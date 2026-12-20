@@ -394,6 +394,14 @@ export function generateAlienPiece({ level = 'Toy', topic = '', motifs = [], sty
       motifDot(78, 43, 3, '#fc77b6');
     }
   }
+  if(artConcept&&/\b(pixel|retro|arcade)\b/i.test(artConcept.inspirationNote)){
+    const cells=[[0,4],[1,3],[2,3],[3,2],[4,2],[5,1],[6,1],[7,0],[8,0],[9,1]];
+    cells.forEach(([column,row],index)=>{
+      const x=680+column*8,y=80+row*8,size=6;
+      path('retro-pixel',[['M',x,y],['L',x+size,y],['L',x+size,y+size],
+        ['L',x,y+size],['Z']],{fill:palette[index%palette.length],opacity:.86});
+    });
+  }
   if(artConcept?.motifs?.length){
     const positions=[[760,26,.45],[850,145,.45],[760,263,.45]];
     artConcept.motifs.forEach((value,index)=>{

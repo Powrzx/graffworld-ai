@@ -3015,7 +3015,7 @@
         nextPlayAt:14+Math.random()*18,nextTailBatAt:45+Math.random()*45,nextStartleAt:0,nextVocalAt:0,nextTraitLogAt:0,
         nextFootballChaseAt:18+Math.random()*18,footballChaseStartedAt:0,
         nextBoxVisitAt:45+Math.random()*40,boxNapState:null,nextSnowPounceAt:0,nextSnowShelterAt:0,
-        nextLedgeVisitAt:25+Math.random()*20,ledgeVisit:null,
+        nextLedgeVisitAt:25+Math.random()*20,nextArcadePerchAt:45+Math.random()*35,ledgeVisit:null,
         specialUntil:0,shopRun:false,foodOfferingId:null,roamMode:'wander',hopOffset:0,
         lastGraffitiSession:null,lastCuddleSession:-1,cuddleStartedAt:0,isNapping:false,
         restSession:-1,peekUntil:0,playTargetKind:null,tailBatDone:false,playOfferingId:null,
@@ -3109,6 +3109,17 @@
     function chooseCompanionRoamCandidate(companion,time){
       if(!collisionMeshes.length)return null;
       companion.roamMode='wander';
+      const arcadeCabinet=worldDressing?.arcadeCabinet;
+      const arcadeApproach=arcadeCabinet?.approach;
+      const arcadePerchInviting=nightBlend>.25||rainIntensity>.25||weatherSnowIntensity>.2;
+      if(arcadeApproach&&arcadePerchInviting&&time>=companion.nextArcadePerchAt&&
+        Math.hypot(companion.actor.position.x-arcadeApproach.x,
+          companion.actor.position.z-arcadeApproach.z)<16&&Math.random()<.28){
+        companion.nextArcadePerchAt=time+THREE.MathUtils.randFloat(70,110);
+        const target=companionGroundTarget(companion,arcadeApproach.x,arcadeApproach.z,
+          companion.actor.position.y,false);
+        if(target){companion.roamMode='arcade-hop';return target}
+      }
       if(companion.name==='Binx'&&skateLedge&&time>=companion.nextLedgeVisitAt){
         companion.nextLedgeVisitAt=time+THREE.MathUtils.randFloat(65,100);
         const choice=Math.random();
@@ -3857,8 +3868,17 @@
               if(companion.name==='Chip')playCompanionVocal(companion,'purr');
             }
             if(companion.mode==='arcade-hop'){
-              companion.mode='arcade-watch';companion.specialUntil=time+8;
-              setCompanionBubble(companion,'!',time,2);
+              const arcadeTop=worldDressing?.arcadeCabinet?.topAnchor;
+              if(arcadeTop){
+                const perch=arcadeTop.getWorldPosition(new THREE.Vector3());
+                companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone(),
+                  kind:'arcade',lookout:perch};
+                companion.mode='ledge-watch';actor.rotation.y=Math.PI/2;
+                setCompanionBubble(companion,'!',time,2);
+              }else{
+                companion.mode='arcade-watch';companion.specialUntil=time+8;
+                setCompanionBubble(companion,'!',time,2);
+              }
             }
             if(companion.name==='Chip'&&companion.mode==='chippy-approach'){
               companion.mode='chippy-watch';
@@ -4634,6 +4654,14 @@
       if(!ownsBlipBrain()||!alienModelLoaded)return;
       const visualTargets=[],buildingSightings=[];
       const idleScan=!alienDecisionTarget&&!activeAlienGraffiti&&!isSleeping&&Math.random()<.22;
+      const arcadeScreen=worldDressing?.arcadeCabinet?.screen;
+      if(arcadeScreen){
+        const point=arcadeScreen.getWorldPosition(new THREE.Vector3());
+        if(Math.hypot(point.x-character.position.x,point.z-character.position.z)<=22&&
+          hasBlipSightline(point,true)){
+          visualTargets.push({label:'Retro Arcade cabinet screen',position:point});
+        }
+      }
       for(const coin of coins){
         if(coin.value!==200&&coin.value!==500)continue;
         const point=coin.group.position;
@@ -6343,7 +6371,8 @@
     });
 
     let routeIndex=0,atWaypoint=false,waypointPause=0,nextAlienDecisionAt=0,blipBreatherUntil=0;
-    let alienDecisionTarget=null,isThinking=false,pendingFreeWill=false,freeWillDebounceTimer=null,arcadePlayUntil=0;
+    let alienDecisionTarget=null,isThinking=false,pendingFreeWill=false,freeWillDebounceTimer=null,arcadePlayUntil=0,
+      arcadePlayArm=null,arcadePlayArmBase=null;
     const homeworldTransmissions=[
       {id:'home-relay-01',title:'HOME RELAY 01 · VEYRA ORBIT',message:'The blue twin moons are rising over the glass dunes. Your old room light is still on, little pilot.'},
       {id:'home-relay-02',title:'HOME RELAY 02 · FAMILY CHANNEL',message:'We can hear the cargo-pod purrs. Keep Binx and Chip close; the star-map remembers all three of you.'},
@@ -6566,26 +6595,47 @@
       if(worldSync&&!worldSync.isHost()){
         showToast('WAIT FOR THE LIVE HOST');return false;
       }
+      const cabinet=worldDressing?.arcadeCabinet;
+      if(autonomous&&(!cabinet||
+        Math.hypot(character.position.x-cabinet.approach.x,character.position.z-cabinet.approach.z)>1.8)){
+        return false;
+      }
+      const balanceBefore=pocketChangePence,joyBefore=needs.joy,wonderBefore=needs.wonder;
       const transaction=arcadeCabinetController.play();
       if(!transaction.ok){
         if(transaction.message!=='Need 50p Pocket Change')showToast(transaction.message.toUpperCase());
         return false;
       }
       arcadeAudio.playCelebration();
+      cabinet?.triggerPlay(clock.elapsedTime);
       changeNeed('joy',15);changeNeed('wonder',12);saveNeeds();renderNeeds();
       if(ownsBlipBrain()){
-        recordBrainEpisode('arcade-play','Played the outdoor Retro Arcade and watched a little pixel UFO.',0);
-        blipBrain.treasuredMemories.push({id:`arcade-${Date.now()}`,kind:'note',
-          text:'A bright pixel UFO danced across the arcade screen.',at:Date.now()});
+        const now=Date.now();
+        const takeaway=autonomous&&blipBrain.drives.creativeUrge>=.78
+          ?'A bright pixel UFO left a trail I could turn into a retro cosmic tag.'
+          :autonomous&&wonderBefore<45
+            ?'The tiny pixel ship made a whole new universe fit on one screen.'
+            :autonomous&&joyBefore<50
+              ?'Button-mashing the little pixel ship distracted me from my worries.'
+              :autonomous&&balanceBefore>=450
+                ?'I felt lucky spending a spare 50p on that bright pixel ship.'
+                :'The arcade screen is full of bright little pixels; I want to remember that.';
+        recordBrainEpisode('arcade-play',takeaway,now,0);
+        blipBrain.treasuredMemories.push({id:`arcade-${now}`,kind:'note',text:takeaway,at:now});
         blipBrain.treasuredMemories=blipBrain.treasuredMemories.slice(-5);
         saveBlipBrain();renderBlipLearning();
       }
-      const cabinet=worldDressing?.arcadeCabinet;
       if(autonomous){
-        arcadePlayUntil=clock.elapsedTime+3.1;
+        arcadePlayUntil=clock.elapsedTime+5;
+        if(arcadePlayArm&&arcadePlayArmBase)arcadePlayArm.quaternion.copy(arcadePlayArmBase);
+        arcadePlayArm=alienModel?.getObjectByName('RightArm')||null;
+        arcadePlayArmBase=arcadePlayArm?.quaternion.clone()||null;
         alienDecisionTarget={action:'arcade_play',position:character.position.clone(),reached:true,
           waypoints:[],lookAt:cabinet?.approach||null};
-        thoughtBubble.textContent='The tiny pixel ship is doing loops! I must press the buttons faster.';
+        thoughtBubble.textContent=blipBrain.drives.creativeUrge>=.78
+          ?'That blocky little UFO would make a brilliant retro tag.'
+          :wonderBefore<45?'The tiny pixel ship made me forget everything else for a moment.':
+            'The tiny pixel ship is doing loops! I must press the buttons faster.';
         thoughtBubble.style.display='block';
       }else if(!preserveNavigation&&cabinet&&ownsBlipBrain()&&navigationReady&&!isSleeping&&!activeAlienGraffiti&&
         Math.hypot(character.position.x-cabinet.approach.x,character.position.z-cabinet.approach.z)<18){
@@ -6600,18 +6650,7 @@
         thoughtBubble.textContent='That little pixel ship looks fun. I want to see it up close.';
         thoughtBubble.style.display='block';
       }
-      if(cabinet){
-        targetAnchors.arcadeCabinetTop.position.copy(
-          cabinet.topAnchor.getWorldPosition(new THREE.Vector3()));
-        targetAnchors.arcadeCabinetTop.updateMatrixWorld(true);
-        const binx=getCompanion('Binx');
-        if(binx?.loaded&&!binx.shopRun&&!binx.boxNapState&&!binx.ledgeVisit){
-          const perch=targetAnchors.arcadeCabinetTop.position;
-          setCompanionTarget(binx,new THREE.Vector3(perch.x,perch.y,perch.z),'arcade-hop');
-          binx.specialUntil=clock.elapsedTime+6;
-        }
-      }
-      log('[ARCADE] Played the outdoor Retro Arcade for 50p.');
+      log(`[ARCADE] Played the outdoor Retro Arcade for 50p.${autonomous&&ownsBlipBrain()?` ${blipBrain.dailyBuffer.at(-1)?.text||''}`:''}`);
       showToast('ARCADE PLAY · JOY +15 · WONDER +12');
       renderPocketChange();void postFileSave();
       return true;
@@ -9098,9 +9137,18 @@
       }
       if(step==='travel_arcade'){
         const cabinet=worldDressing?.arcadeCabinet;
-        if(!cabinet||pocketChangePence<50||
-          !assignBrainDestination(cabinet.approach,'brain_arcade','Retro Arcade cabinet',cabinet.approach)){
+        if(!cabinet||pocketChangePence<50){
           cancelBlipPlan();
+        }else{
+          const route=underpassAccessWaypoints(cabinet.approach).concat([
+            {position:cabinet.approach.clone(),objectName:'Retro Arcade cabinet'}
+          ]);
+          const first=route.shift();
+          alienDecisionTarget={action:'brain_arcade',
+            position:(first?.position||cabinet.approach).clone(),
+            objectName:first?.objectName||'Retro Arcade cabinet',waypoints:route,
+            lookAt:cabinet.approach.clone(),reached:false,pace:1};
+          atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
         }
         return;
       }
@@ -9125,13 +9173,15 @@
       blipBrain.drives.socialBattery=Math.min(1,blipBrain.drives.socialBattery+dt/600);
       if(time<nextBrainEvaluation)return;
       nextBrainEvaluation=time+BLIP_BRAIN_HEARTBEAT_MS/1000;
+      const now=Date.now();
+      scanBlipAttention(now);
+      maybeTriggerDaydream(time,now);
       const input={needs,paintLevel:blipSpraySupply.level,pocketChange:pocketChangePence,nightBlend,weather:weather.value,
         canBuyFood:canBuyBossmanSnack(),hasCats:companions.some(cat=>cat.loaded),canPaint:graffitiWallsReady,
         arcadeAvailable:Boolean(worldDressing?.arcadeCabinet),forceRest:foodComaPending,
+        attentionFocus:blipBrain.attentionFocus,position:character.position,mood:personality?.mood,now,
         alertUntil:estateInteractionState.alarmUntil};
-      updateBlipBrainTelemetry(blipBrain,input,Date.now());
-      scanBlipAttention(Date.now());
-      maybeTriggerDaydream(time,Date.now());
+      updateBlipBrainTelemetry(blipBrain,input,now);
       if(blipBrain.pendingOffering){
         const noticed=blipBrain.attentionFocus.kind==='eyeing'&&
           blipBrain.attentionFocus.label===blipBrain.pendingOffering.label;
@@ -9184,8 +9234,8 @@
           timeOfDay:nightBlend>.78?'NIGHT':nightBlend>.32?'DUSK':'DAY',
           attention:blipBrain.attentionFocus,pocketChange:pocketChangePence,worldState
         });
-        const prompt=`You are Blip, a gentle amnesiac vinyl-toy alien exploring an unfamiliar but comforting British estate. Keep thoughts brief, in character, and grounded in the supplied state. Respect current needs, weather, the live attention spotlight, memories, beliefs, hobbies, and available coins. Never claim an action before its tool result confirms it. Use at most one world tool when it meaningfully helps; avoid repetitive purchases, research, or graffiti. For graffiti, direct only a currently usable wall. If no tool is needed, return a regular decision. Current cognitive state: ${JSON.stringify(snapshot)}`;
-        const systemInstruction="Blip may inspect the billboard only when the world state says it is available. Do not invent actions, discoveries, or companion behavior. Use one function call at most per thought. Return a short in-character thought and a valid target_action and diary_entry when you can; after a function call, use its result before describing what happened.";
+        const prompt=`You are Blip, a gentle amnesiac vinyl-toy alien exploring an unfamiliar but comforting British estate. Keep thoughts brief, in character, and grounded in the supplied state. Respect current needs, weather, the live attention spotlight, memories, beliefs, hobbies, and available coins. The arcade is an optional choice, not a routine: weigh its 50p price against saving for 250p–450p spray cans, your Creative Urge, stimulation needs, recent arcade memories, and whether the actual cabinet screen is in your attention spotlight. If you choose it from a distance, the arcade tool begins a walk-up and charges only when you arrive. Never claim an action before its tool result confirms it. Use at most one world tool when it meaningfully helps; avoid repetitive purchases, research, or graffiti. For graffiti, direct only a currently usable wall. If no tool is needed, return a regular decision. Current cognitive state: ${JSON.stringify(snapshot)}`;
+        const systemInstruction="Blip may inspect the billboard only when the world state says it is available. The arcade tool is optional and should never be treated as a timer or forced trigger. Do not invent actions, discoveries, or companion behavior. Use one function call at most per thought. Return a short in-character thought and a valid target_action and diary_entry when you can; after a function call, use its result before describing what happened.";
         const generationConfig={
           responseMimeType:'application/json',
           responseSchema:{type:'OBJECT',properties:{
@@ -9267,14 +9317,21 @@
           {ok:false,message:entry?.interpretation||'Earth archive search returned no result'};
       },
       spend_pocket_change:({item})=>{
-        const target=item==='arcade_cabinet'?worldDressing?.arcadeCabinet?.approach
-          :item==='vending_machine'?worldDressing?.vendingApproach:graffShop?.target?.position;
+        if(item==='arcade_cabinet'){
+          if(!ownsBlipBrain()||!worldDressing?.arcadeCabinet){
+            return{ok:false,message:'The arcade choice is unavailable to Blip right now'};
+          }
+          if(pocketChangePence<50)return{ok:false,message:'Blip needs 50p before choosing a round'};
+          blipBrain.activeGoalPlan={goal:'arcade',steps:['travel_arcade','play_arcade'],index:0};
+          blipBrain.lastFiredReason='Drive: Gemini chose an optional arcade visit; spending waits until arrival.';
+          saveBlipBrain();renderBlipIntent();dispatchBlipPlan();
+          return blipBrain.activeGoalPlan?.goal==='arcade'
+            ?{ok:true,message:'Blip is walking to the arcade; 50p will be spent on arrival'}
+            :{ok:false,message:'Blip could not reach the arcade cabinet'};
+        }
+        const target=item==='vending_machine'?worldDressing?.vendingApproach:graffShop?.target?.position;
         if(!target||Math.hypot(character.position.x-target.x,character.position.z-target.z)>18){
           return{ok:false,message:'That purchase is too far away to reach right now'};
-        }
-        if(item==='arcade_cabinet'){
-          return playArcadeCabinet(false,true,true)?{ok:true,message:'Played the arcade cabinet for 50p'}
-            :{ok:false,message:'The arcade purchase could not be completed'};
         }
         if(item==='vending_machine'){
           return buyVendingFizz(true)?{ok:true,message:'Bought a cosmic fizz for 100p'}
@@ -11928,6 +11985,15 @@
       if(time<arcadePlayUntil){
         characterMotion.rotation.x=Math.sin(time*18)*.045;
         characterMotion.rotation.z=Math.sin(time*14)*.055;
+        if(arcadePlayArm&&arcadePlayArmBase){
+          const mash=Math.max(0,Math.sin(time*29));
+          alienSprayArmRotation.set(-.42+mash*.58,0,-.52+Math.sin(time*17)*.1);
+          arcadePlayArm.quaternion.copy(arcadePlayArmBase)
+            .multiply(alienSprayArmQuaternion.setFromEuler(alienSprayArmRotation));
+        }
+      }else if(arcadePlayArm&&arcadePlayArmBase){
+        arcadePlayArm.quaternion.copy(arcadePlayArmBase);
+        arcadePlayArm=null;arcadePlayArmBase=null;
       }
       if(ownsBlipBrain()&&needs.energy<30&&!isWalking&&!isSleeping&&time>=nextLowEnergyStretchAt){
         nextLowEnergyStretchAt=time+THREE.MathUtils.randFloat(65,105);lowEnergyStretchUntil=time+2.4;

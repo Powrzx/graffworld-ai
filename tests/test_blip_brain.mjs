@@ -56,6 +56,32 @@ test('low joy or wonder makes the paid arcade a Blip goal only when he can affor
   assert.equal(scoreBlipActions(brain,{...arcadeInput,pocketChange:49}).arcade,-Infinity);
 });
 
+test('arcade utility responds to cabinet attention, paint savings, and recent play',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  const baseline=input({pocketChange:100,arcadeAvailable:true,now:1000,
+    needs:{energy:80,fullness:80,wonder:45,joy:45,calm:80}});
+  const unseen=scoreBlipActions(brain,baseline).arcade;
+  const seen=scoreBlipActions(brain,{...baseline,position:{x:4,z:2},
+    attentionFocus:{kind:'eyeing',label:'Retro Arcade cabinet screen',x:5,z:2,until:2000}}).arcade;
+  assert.ok(seen>unseen);
+
+  const creative=createBlipBrain(null,()=>.5);
+  creative.drives.creativeUrge=.9;creative.traits.boldVsMethodicalPainter=.9;
+  const savingInput=input({paintLevel:0,pocketChange:400,arcadeAvailable:true,
+    needs:{energy:80,fullness:80,wonder:30,joy:30,calm:80}});
+  const saveScore=scoreBlipActions(creative,savingInput).arcade;
+  creative.drives.creativeUrge=.3;
+  const splurgeScore=scoreBlipActions(creative,savingInput).arcade;
+  assert.ok(saveScore<splurgeScore);
+
+  const satiated=createBlipBrain(null,()=>.5);
+  satiated.episodeCooldowns['arcade-play']=1000;
+  const justPlayed=scoreBlipActions(satiated,{...baseline,arcadeAvailable:true,pocketChange:100,now:1000}).arcade;
+  const noveltyReturned=scoreBlipActions(satiated,{...baseline,arcadeAvailable:true,pocketChange:100,
+    now:1000+15*60*1000}).arcade;
+  assert.ok(justPlayed<noveltyReturned);
+});
+
 test('a saved cosmic plan advances only on successful matching steps and reinforces completed habits',()=>{
   const brain=createBlipBrain(null,()=>.5);
   brain.traits.boldVsMethodicalPainter=.7;brain.drives.creativeUrge=.8;
@@ -181,7 +207,11 @@ test('Gemini brain snapshot is compact, validates its tool set, and persists coo
   assert.deepEqual(snapshot.coreBeliefs,['Warm lights feel safe.']);
   assert.equal(snapshot.sustainedHobbies.streetArt,46);
   assert.equal(snapshot.pocketChange,325);
+  assert.equal(snapshot.arcadeChoice.pricePence,50);
+  assert.equal(snapshot.arcadeChoice.sprayCanPricesPence[1],450);
+  assert.deepEqual(snapshot.drives,{creativeUrge:50,socialBattery:50});
   assert.equal(BLIP_GEMINI_TOOL_DECLARATIONS.length,6);
+  assert.match(BLIP_GEMINI_TOOL_DECLARATIONS.find(tool=>tool.name==='spend_pocket_change').description,/only on arrival/);
   assert.equal(geminiCooldownMs(()=>0),45000);
   assert.equal(geminiCooldownMs(()=>.99999),90000);
   assert.throws(()=>geminiCooldownMs(()=>1),/RNG/);
@@ -439,6 +469,17 @@ test('art director uses Blip’s rank, mood, memories, lucky places, music and s
   brain.artMemory.totalMurals=2;
   assert.equal(chooseGraffitiConcept(brain,{rank:'Bomber',deepOrbitUnlocked:true,now}).motif,'deep_orbit');
   assert.equal(chooseGraffitiConcept(brain,{rank:'Bomber',deepOrbitUnlocked:false,now}).motif,'ufo');
+});
+
+test('recent arcade memories occasionally inspire pixel UFO graffiti',()=>{
+  const brain=createBlipBrain(null,()=>.5),now=1000000;
+  brain.episodicMemories.push({type:'arcade-play',text:'Played the arcade and watched pixel ships.',at:now-1000});
+  const inspired=chooseGraffitiConcept(brain,{rank:'Bomber',wonder:80,now});
+  assert.equal(inspired.motif,'ufo');
+  assert.match(inspired.inspirationNote,/arcade.*pixel/i);
+  brain.artMemory.totalMurals=1;
+  const next=chooseGraffitiConcept(brain,{rank:'Bomber',wonder:80,now});
+  assert.doesNotMatch(next.inspirationNote,/arcade.*pixel/i);
 });
 
 test('completed art evolves signature preferences and persists an active concept',()=>{

@@ -365,7 +365,7 @@ const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbo
 export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
   {name:'search_earth_archive',description:'Look up a short public Wikipedia summary about an Earth topic Blip wants to understand.',
     parameters:{type:'OBJECT',properties:{topic:{type:'STRING',description:'A short topic to search, at most 80 characters.'}},required:['topic']}},
-  {name:'spend_pocket_change',description:"Spend Blip's own coins on one nearby arcade, vending, or Graff Shop purchase.",
+  {name:'spend_pocket_change',description:"Optionally spend Blip's coins on an arcade, vending, or Graff Shop purchase. An arcade choice starts a walk-up and charges 50p only on arrival; Blip can save for paint instead.",
     parameters:{type:'OBJECT',properties:{item:{type:'STRING',enum:['arcade_cabinet','vending_machine','graff_shop']}},required:['item']}},
   {name:'adjust_boombox',description:'Pause the boombox or choose one of its built-in tracks.',
     parameters:{type:'OBJECT',properties:{mode:{type:'STRING',enum:['pause','track']},
@@ -435,7 +435,14 @@ export function buildGeminiCognitiveSnapshot({brain,needs,earthFamiliarity,blipS
     treasuredMemories:(brain.treasuredMemories||[]).slice(-3).map(item=>concise(item.text)),
     sustainedHobbies:Object.fromEntries(Object.entries(brain.hobbies||{}).map(([id,hobby])=>
       [id,Math.round(Math.max(0,Math.min(100,Number(hobby?.xp)||0)))])),
-    pocketChange
+    pocketChange,
+    drives:Object.fromEntries(Object.entries(brain.drives||{}).map(([id,value])=>
+      [id,Math.round(Math.max(0,Math.min(1,Number(value)||0))*100)])),
+    recentActions:(brain.episodicMemories||[]).slice(-4).map(item=>({
+      type:item.type,text:concise(item.text)
+    })),
+    arcadeChoice:{pricePence:50,sprayCanPricesPence:[250,450],
+      lastPlayedAt:brain.episodeCooldowns?.['arcade-play']||null}
   };
 }
 export const BLIP_HOBBIES={
@@ -1074,10 +1081,12 @@ export function chooseGraffitiConcept(brain,{rank='Toy',mood='curious',wonder=0,
   const recent=memories.filter(entry=>entry.at<=now&&now-entry.at<=7*24*60*60*1000);
   const recentCat=recent.some(entry=>entry.type==='comfy-company'&&/\b(binx|chip|cat|cats)\b/i.test(entry.text));
   const recentUfo=recent.some(entry=>entry.type==='ship-beacon'||/\b(ufo|crash site|crater|beacon)\b/i.test(entry.text));
+  const recentArcade=recent.some(entry=>entry.type==='arcade-play');
   const skateFondness=spatial.skatepark?.fondness||.5;
   const flatMood=String(mood).toLowerCase();
   const energy=Math.max(0,Math.min(1,joy/100)),curiosity=Math.max(0,Math.min(1,wonder/100));
   const art=brain.artMemory||emptyArtMemory(),muralCount=art.totalMurals||0;
+  const retroArcade=recentArcade&&muralCount%3===0;
   const signatureBias=art.signatureStyle==='wildstyle'?.08:art.signatureStyle==='blockbuster'?.035:
     art.signatureStyle==='bubble'?-.025:0;
   const boldness=Math.max(0,Math.min(1,traits.boldVsMethodicalPainter*.6+energy*.18+
@@ -1087,13 +1096,14 @@ export function chooseGraffitiConcept(brain,{rank='Toy',mood='curious',wonder=0,
     rankTier>0&&boldness>=.86?'wildstyle':boldness>=.57?'blockbuster':'bubble';
   const scores={
     cats:.2+traits.catBondedVsLone*.65+(recentCat?.5:0)+(zoneId==='flats'?.1:0),
-    ufo:.2+curiosity*.65+(recentUfo?.6:0)+(zoneId==='central-oval'?.1:0),
+    ufo:.2+curiosity*.65+(recentUfo?.6:0)+(retroArcade?.55:0)+(zoneId==='central-oval'?.1:0),
     boombox:.1+(favoriteTrackPlaying?1.3:0),
     skate:.1+skateFondness*.9+(zoneId==='skatepark'?.1:0),
     cosmic:.35+curiosity*.55,deep_orbit:.05
   };
   for(const key of artMotifs)if(art.favoriteMotif===key)scores[key]+=.18;
   let motif=deepOrbitUnlocked&&muralCount%3===2?'deep_orbit':recentCat||traits.catBondedVsLone>=.78?'cats':
+    retroArcade?'ufo':
     recentUfo?'ufo':favoriteTrackPlaying?'boombox':
       curiosity>=.75?(zoneId==='central-oval'?'ufo':'cosmic'):
         skateFondness>=.8?'skate':artMotifs.reduce((best,key)=>scores[key]>scores[best]?key:best,'cosmic');
@@ -1113,6 +1123,7 @@ export function chooseGraffitiConcept(brain,{rank='Toy',mood='curious',wonder=0,
     paletteKey==='joy'?'COSMIC':['NEBULA','COSMIC','ORBIT','DRIFT'][muralCount%4];
   const reason=inspiredMotif?`A daydream joined ${daydreamInspiration.text.slice(0,72)}`:
     recentCat&&motif==='cats'?'A recent quiet moment with Binx and Chip':
+    retroArcade&&motif==='ufo'?'A recent arcade round left a pixel UFO trail in memory':
     recentUfo&&motif==='ufo'?'A ship beacon still hums in memory':
       favoriteTrackPlaying&&motif==='boombox'?'A favourite boombox track is playing nearby':
         motif==='skate'?'The Skatepark has become a favourite place':
@@ -1124,7 +1135,8 @@ export function chooseGraffitiConcept(brain,{rank='Toy',mood='curious',wonder=0,
     ...(dreamMotifs.length>1?{motifs:dreamMotifs}:
       streetArtMaster?{motifs:[motif,art.favoriteMotif||'cosmic',motif==='cats'?'ufo':'cats'].filter((value,index,all)=>all.indexOf(value)===index).slice(0,3)}:{}),
     complexity:streetArtMaster?3:complexity,glowAccent:canTier==='cosmic',
-    inspirationNote:streetArtMaster?'A signature burner shaped by years of painting':reason};
+    inspirationNote:retroArcade&&motif==='ufo'?reason:
+      streetArtMaster?'A signature burner shaped by years of painting':reason};
 }
 
 export function recordBlipArtCompletion(brain,concept){
@@ -1367,7 +1379,7 @@ export function summarizeBlipLearning(brain,{sprayTier='matte'}={}){
 }
 
 export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend,weather,canBuyFood,hasCats,canPaint,
-  arcadeAvailable=false,forceRest=false}){
+  arcadeAvailable=false,forceRest=false,mood='',attentionFocus=null,position=null,now=Date.now()}){
   const unit=value=>Math.max(0,Math.min(1,value/100));
   const {creativeUrge,socialBattery}=brain.drives,traits=brain.traits;
   const energy=unit(needs.energy),fullness=unit(needs.fullness),wonder=unit(needs.wonder);
@@ -1375,6 +1387,18 @@ export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend
   const nightAffinity=(traits.nocturnalVsDay-.5)*(night*2-1);
   const rain=weather==='rain'?.12:weather==='drizzle'?.04:0;
   const radioHobby=brain.hobbies?.radioAstronomy?.xp||0;
+  const curiousMood=['curious','inspired','playful'].includes(String(mood).toLowerCase());
+  const noticedCabinet=attentionFocus?.kind==='eyeing'&&
+    attentionFocus.label==='Retro Arcade cabinet screen'&&attentionFocus.until>now&&
+    position&&Number.isFinite(position.x)&&Number.isFinite(position.z)&&
+    Math.hypot(attentionFocus.x-position.x,attentionFocus.z-position.z)<10;
+  const arcadeMemoryAt=brain.episodeCooldowns?.['arcade-play'];
+  const arcadeSatiation=Number.isFinite(arcadeMemoryAt)&&Number.isFinite(now)&&now>=arcadeMemoryAt
+    ?Math.max(0,1-(now-arcadeMemoryAt)/(15*60*1000))*.48:0;
+  const sprayTarget=creativeUrge>=.7&&traits.boldVsMethodicalPainter>=.65?450:250;
+  const savingForPaint=paintLevel<=15&&creativeUrge>=.78&&pocketChange>=sprayTarget-100&&
+    pocketChange<sprayTarget ? .42 : 0;
+  const arcadeMotivation=joy<.72||wonder<.72||curiousMood;
   return {
     paint:paintLevel>0&&canPaint ? .28+creativeUrge*.42+wonder*.2+traits.boldVsMethodicalPainter*.08+nightAffinity*.18 : -Infinity,
     restock:paintLevel<=0 ? (pocketChange>=250?1.55:1.45) : -Infinity,
@@ -1383,8 +1407,9 @@ export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend
     social:hasCats ? .12+socialBattery*.45+(1-joy)*.2+traits.catBondedVsLone*.18 : -Infinity,
     radio:radioHobby>=35&&night>=.55 ? .35+radioHobby/100*.25+traits.curiousVsCautious*.1 : -Infinity,
     explore:.16+wonder*.3+traits.curiousVsCautious*.24+nightAffinity*.12-rain,
-    arcade:arcadeAvailable&&pocketChange>=50&&(joy<.65||wonder<.65)
-      ? .18+(1-joy)*.45+(1-wonder)*.45+traits.curiousVsCautious*.1:-Infinity,
+    arcade:arcadeAvailable&&pocketChange>=50&&arcadeMotivation
+      ? .18+(1-joy)*.36+(1-wonder)*.36+traits.curiousVsCautious*.1+
+        (curiousMood ? .12 : 0)+(noticedCabinet ? .12 : 0)-savingForPaint-arcadeSatiation:-Infinity,
     rest:.08+(1-energy)*.9+(1-calm)*.24-nightAffinity*.14+(energy<.22||forceRest?2:0)
   };
 }
@@ -1423,7 +1448,7 @@ function goalTriggerReason(goal,brain,input,scores){
     social:`Drive: Social Battery (${Math.round(brain.drives.socialBattery*100)}%) + cats nearby`,
     radio:'Drive: Radio Astronomy hobby + night-sky curiosity',
     explore:`Drive: Curiosity (${Math.round(input.needs.wonder)}%) + new places`,
-    arcade:`Drive: Arcade curiosity + low Joy (${Math.round(input.needs.joy)}%) or Wonder (${Math.round(input.needs.wonder)}%)`,
+    arcade:`Drive: Arcade stimulation + curiosity; ${input.attentionFocus?.label==='Retro Arcade cabinet screen'?'noticed the cabinet screen':'weighed against saving for paint'}`,
     rest:`Drive: Rest / Sleep (${Math.round(scores.rest*100)} utility) + low energy or calm`
   };
   return `${reasons[goal]||'Drive: Utility AI selected a new goal'}${memory} → ${brainPlanLabels[goal]}`.slice(0,240);

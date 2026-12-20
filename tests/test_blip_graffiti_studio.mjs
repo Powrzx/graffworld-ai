@@ -93,6 +93,16 @@ test('clean can setting reduces overspray while retaining the main piece', () =>
   assert.equal(clean.strokes.filter(stroke=>stroke.role==='letter-fill').length,4);
 });
 
+test('arcade-inspired graffiti includes a pixel trail around the UFO motif',()=>{
+  const art=createDirectedGraffitiArtConcept({
+    wallId:'east',concept:'pixel UFO from a retro arcade game',palette:['#aabbcc','#112233']
+  },{style:'bubble',word:'ORBIT',complexity:2,glowAccent:false});
+  const piece=generateAlienPiece({level:'Bomber',artConcept:art,random:randomSeed(21)});
+  assert.equal(piece.strokes.filter(stroke=>stroke.role==='retro-pixel').length,10);
+  assert.ok(piece.strokes.filter(stroke=>stroke.role==='retro-pixel')
+    .every(stroke=>stroke.commands.length===5&&stroke.fill));
+});
+
 test('Toy, Bomber and King have progressively richer, distinct marks', () => {
   const pieces = ['Toy', 'Bomber', 'King'].map(level =>
     generateAlienPiece({ level, random: randomSeed(9) }));

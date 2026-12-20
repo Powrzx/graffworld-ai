@@ -123,6 +123,10 @@ test('one grounded pixel arcade cabinet has solid collision and a registered cat
     assert.ok(decorative.screenLight.intensity>0&&decorative.screenLight.intensity<.16);
     assert.equal(screenDraws.length,2);
     assert.notDeepEqual(screenDraws[0],screenDraws[1]);
+    cabinet.triggerPlay(1);
+    dressing.update(.2,1.2,{nightBlend:0,buildingLightBlend:0});
+    assert.ok(cabinet.screenMaterial.emissiveIntensity>.2);
+    assert.ok(screenDraws[0].some(([x,y,width,height])=>x===43&&y===27&&width===4&&height===4));
   }finally{globalThis.document=previousDocument}
 });
 

@@ -15,13 +15,15 @@ const brainScanHobbyLevels=xp=>xp>=75?'Master':xp>=55?'Obsessed':xp>=35?'Hobbyis
 const brainStandingTier=value=>value>=80?'Cosmic Kin':value>=50?'Trusted Mate':value>=20?'Familiar Face':'A New Face';
 const brainScanGoalNames={
   paint:'Paint street art',restock:'Restock paint',forage_food:'Find food change',food:'Grab food',
-  social:'Hang with Binx & Chip',radio:'Listen to the Broken Ship Radio',explore:'Explore a curiosity',rest:'Rest & recharge'
+  social:'Hang with Binx & Chip',radio:'Listen to the Broken Ship Radio',explore:'Explore a curiosity',
+  arcade:'Play the Retro Arcade',rest:'Rest & recharge'
 };
 const brainScanStepNames={
   scavenge:'Scavenge Pocket Change',scavenge_food:'Find snack change',restock:'Restock at Graff Shop',
   travel_paint:'Head to a painting spot',paint:'Paint a mural',buy_food:'Buy food or fizz',
   find_cat:'Find a cat',hang_out:'Hang out with a cat',radio:'Tune in to night static',
-  travel_explore:'Travel to a curiosity',inspect:'Inspect the place',travel_rest:'Find a comfy spot',sleep:'Rest and recharge'
+  travel_explore:'Travel to a curiosity',inspect:'Inspect the place',travel_arcade:'Walk to the arcade cabinet',
+  play_arcade:'Play a round',travel_rest:'Find a comfy spot',sleep:'Rest and recharge'
 };
 
 export function updateWeatherSelect(select,mode){
