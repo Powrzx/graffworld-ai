@@ -1,3 +1,5 @@
+import { controlYardRoofDecks } from './poi-interactions.js';
+
 export function createWalkLadders({THREE,world,findSceneObject,findWalkableGround,registerCollisionModel,registerGroundModel,onRung}){
   const walkableLadders=[];
   let active=null,cooldown=0,mustRelease=false;
@@ -13,7 +15,67 @@ export function createWalkLadders({THREE,world,findSceneObject,findWalkableGroun
     for(const z of [-width/2,width/2])box(group,.085,length,.085,0,baseY+length/2,z);
     for(let y=baseY+.25;y<topY;y+=.4)box(group,.08,.07,width,0,y,0);
   }
-  function install(model){
+  function installControlYardLadders(site){
+    if(!site?.root?.isObject3D||!site.bounds?.isBox3)return;
+    const decks=controlYardRoofDecks(site);
+    if(!decks)return;
+    const {lower:lowerRoof,upper:upperRoof}=decks;
+    if(upperRoof.y-lowerRoof.y<.8)return;
+    registerGroundModel(site.root);
+    site.root.updateWorldMatrix(true,true);
+    const outwardHint=new THREE.Vector3(-1,0,0).transformDirection(site.root.matrixWorld).setY(0).normalize();
+    const raycaster=new THREE.Raycaster(),normalMatrix=new THREE.Matrix3();
+    function wallAt(localPoint,height,sideOffset=0){
+      const target=site.root.localToWorld(new THREE.Vector3(...localPoint));
+      const side=new THREE.Vector3(-outwardHint.z,0,outwardHint.x);
+      const origin=target.clone().addScaledVector(side,sideOffset).addScaledVector(outwardHint,2);
+      origin.y=height;
+      raycaster.set(origin,outwardHint.clone().negate());raycaster.far=4;
+      const hit=raycaster.intersectObject(site.root,true).find(entry=>entry.face);
+      if(!hit)throw new Error('Control Yard ladder wall could not be located');
+      const normal=hit.face.normal.clone().applyMatrix3(normalMatrix.getNormalMatrix(hit.object.matrixWorld));
+      normal.setY(0).normalize();
+      if(normal.dot(outwardHint)<0)normal.negate();
+      if(normal.dot(outwardHint)<.9)throw new Error('Control Yard ladder wall is not exterior-facing');
+      return {point:hit.point.clone().addScaledVector(side,-sideOffset),outward:normal};
+    }
+    // Local anchors identify the blank brick pillar and the existing upper ladder in the merged export.
+    const lowerMount=wallAt([-.3265,0,.027],site.bounds.min.y+2.5);
+    const lowerWall=lowerMount.point,lowerOutward=lowerMount.outward;
+    const baseProbe=lowerWall.clone().addScaledVector(lowerOutward,.8);
+    const groundY=findWalkableGround(baseProbe.x,baseProbe.z,site.bounds.min.y+.55,2,.55);
+    if(groundY===null)throw new Error('Control Yard ground ladder base could not be located');
+    const lowerGroup=new THREE.Group();
+    lowerGroup.name='Substation2 ground-to-lower-roof steel ladder';
+    lowerGroup.position.copy(lowerWall).addScaledVector(lowerOutward,.18);
+    lowerGroup.position.y=0;
+    lowerGroup.rotation.y=Math.atan2(-lowerOutward.z,lowerOutward.x);
+    world.add(lowerGroup);
+    makeLadder(lowerGroup,groundY,lowerRoof.y,.7);
+    lowerGroup.updateMatrixWorld(true);registerCollisionModel(lowerGroup);
+    walkableLadders.push({
+      name:'Control Yard Ground to Lower Roof',
+      axis:lowerWall.clone().addScaledVector(lowerOutward,.18),
+      baseY:groundY,topY:lowerRoof.y,
+      top:lowerWall.clone().addScaledVector(lowerOutward,-.9),outward:lowerOutward
+    });
+
+    const upperMount=wallAt([.0561,0,-.3175],lowerRoof.y+(upperRoof.y-lowerRoof.y)*.45,-.6);
+    const upperWall=upperMount.point,upperOutward=upperMount.outward;
+    const upperGroup=new THREE.Group();
+    upperGroup.name='Substation2 lower-to-upper rooftop steel ladder';
+    upperGroup.position.copy(upperWall).addScaledVector(upperOutward,.14);
+    upperGroup.position.y=0;
+    upperGroup.rotation.y=Math.atan2(-upperOutward.z,upperOutward.x);
+    makeLadder(upperGroup,lowerRoof.y,upperRoof.y,.7);
+    world.add(upperGroup);upperGroup.updateMatrixWorld(true);registerCollisionModel(upperGroup);
+    walkableLadders.push({
+      name:'Control Yard Lower to Upper Roof',axis:upperWall.clone().addScaledVector(upperOutward,.14),
+      baseY:lowerRoof.y,topY:upperRoof.y,
+      top:upperWall.clone().addScaledVector(upperOutward,-.9),outward:upperOutward
+    });
+  }
+  function install(model,neighborhoodBuildings=null){
     const billboard=findSceneObject(model,'billboard');
     if(!billboard)throw new Error('Billboard missing for ladder');
     billboard.updateWorldMatrix(true,true);
@@ -42,6 +104,7 @@ export function createWalkLadders({THREE,world,findSceneObject,findWalkableGroun
     const billboardAxis=anchor.clone().addScaledVector(outward,.55);
     walkableLadders.push({name:'Billboard',axis:billboardAxis,baseY,topY:anchor.y,
       top:billboardAxis.clone(),outward});
+    installControlYardLadders(neighborhoodBuildings?.['control-yard']?.[0]);
   }
   function reset(){
     active=null;cooldown=0;mustRelease=false;

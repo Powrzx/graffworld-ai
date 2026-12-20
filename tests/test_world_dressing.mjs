@@ -11,17 +11,20 @@ const utilsSource=readFileSync(new URL('../vendor/BufferGeometryUtils.js',import
 const utilsUrl=`data:text/javascript;base64,${Buffer.from(utilsSource).toString('base64')}`;
 const graffitiSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
 const graffitiUrl=`data:text/javascript;base64,${graffitiSource.toString('base64')}`;
+const poiSource=readFileSync(new URL('../src/poi-interactions.js',import.meta.url));
+const poiUrl=`data:text/javascript;base64,${poiSource.toString('base64')}`;
 const source=readFileSync(new URL('../src/world-dressing.js',import.meta.url),'utf8')
   .replace("from 'three'",`from '${threeUrl}'`)
   .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`)
-  .replace("from './blip-graffiti-studio.js'",`from '${graffitiUrl}'`);
+  .replace("from './blip-graffiti-studio.js'",`from '${graffitiUrl}'`)
+  .replace("from './poi-interactions.js'",`from '${poiUrl}'`);
 const {createWorldDressing,createGarageGraffitiPanels}=await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {createCharacterCollision,registerWorldDressingInteractions}=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
-const poiModule=await import(
-  `data:text/javascript;base64,${readFileSync(new URL('../src/poi-interactions.js',import.meta.url)).toString('base64')}`);
-const {createWorldZoneRegistry,createCosmicGardenState,plantCosmicSeed,advanceCosmicGarden}=poiModule;
+const poiModule=await import(poiUrl);
+const {createWorldZoneRegistry,createCosmicGardenState,plantCosmicSeed,advanceCosmicGarden,
+  controlYardRoofDecks}=poiModule;
 
 const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vector3(146.6,.05,119.9));
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
@@ -67,6 +70,37 @@ test('horizon and perimeter use bounded draw calls while registering four solid 
   assert.ok(dressing.group.getObjectByName('Estate palisade bars').count>900);
   assert.ok(dressing.group.getObjectByName('Warm horizon windows').count>0);
   assert.ok(dressing.group.getObjectByName('Cool horizon windows').count>0);
+});
+
+test('control-yard dressing places a scavenged telescope on its highest roof',()=>{
+  const scene=new THREE.Scene(),roofCenter=new THREE.Vector3(-112,7,-87);
+  const site={bounds:new THREE.Box3(new THREE.Vector3(-118,0,-96),new THREE.Vector3(-104,8,-83)),
+    roofSurfaces:[
+      {y:3,center:new THREE.Vector3(-108,3,-92),bounds:{minX:-110,maxX:-106,minZ:-94,maxZ:-90}},
+      {y:7,center:roofCenter,bounds:{minX:-115,maxX:-110,minZ:-90,maxZ:-84}}
+    ]};
+  const dressing=createWorldDressing(scene,{bounds,neighborhoodBuildings:{'control-yard':[site]}});
+  const telescope=dressing.cosmicTelescope;
+  assert.ok(telescope);
+  assert.equal(telescope.group.name,'Scavenged rooftop telescope');
+  assert.equal(telescope.group.parent,dressing.group);
+  assert.equal(telescope.position.y,7);
+  assert.ok(telescope.approach.distanceTo(telescope.position)<=1.6);
+  let meshCount=0;telescope.group.traverse(object=>{if(object.isMesh)meshCount++});
+  assert.ok(meshCount>=7);
+});
+
+test('Control Yard roof discovery identifies the adjacent lower and telescope decks',()=>{
+  const lower={y:4.6,center:new THREE.Vector3(2,4.6,0),bounds:{minX:0,maxX:4,minZ:-2,maxZ:2}};
+  const upper={y:7,center:new THREE.Vector3(-2,7,0),bounds:{minX:-4,maxX:0,minZ:-2,maxZ:2}};
+  const decks=controlYardRoofDecks({roofSurfaces:[
+    {y:3,center:new THREE.Vector3(4,3,-4),bounds:{minX:2,maxX:6,minZ:-6,maxZ:-2}},
+    upper,lower
+  ]});
+  assert.equal(decks.lower,lower);
+  assert.equal(decks.upper,upper);
+  assert.equal(controlYardRoofDecks({roofSurfaces:[lower]}),null);
+  assert.throws(()=>controlYardRoofDecks({roofSurfaces:[{y:4.6}]}),/bounds and elevations/);
 });
 
 test('one grounded pixel arcade cabinet has solid collision and a registered cat perch',()=>{

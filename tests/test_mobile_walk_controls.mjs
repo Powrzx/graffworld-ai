@@ -74,7 +74,8 @@ test('opening familiarity releases pointer lock and stops held camera controls',
   const context={createFamiliarityModal:options=>options.onOpen(),exitWalkPointerLock:()=>releases++,
     walkKeys:new Set(['KeyW']),orbitFlyKeys:new Set(['KeyA']),followLookKeys:new Set(['ArrowUp']),
     walkVelocity:new THREE.Vector3(1,2,3),orbitFlyVelocity:new THREE.Vector3(2,3,4),
-    mobileControls:{reset:()=>resets++},createInteractionPrompt:()=>({})};
+    mobileControls:{reset:()=>resets++},createInteractionPrompt:()=>({}),
+    createCosmicTelescopeViewfinder:()=>({})};
   runInNewContext(`let walkJumpRequested=true;${source.slice(start,end)}
     globalThis.jumpPending=()=>walkJumpRequested;`,context);
   assert.equal(releases,1);assert.equal(resets,1);

@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+
+const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
+const {createCosmicTelescopeViewfinder}=await import(
+  `data:text/javascript;base64,${source.toString('base64')}`);
+
+test('viewfinder opens, animates, and labels a rare UFO sighting',()=>{
+  const callbacks=new Map(),cancelled=[];
+  let nextFrame=1;
+  const context={
+    clearRect(){},save(){},beginPath(){},arc(){},clip(){},fillRect(){},fill(){},stroke(){},moveTo(){},lineTo(){},
+    restore(){},createRadialGradient(){return{addColorStop(){}}},
+    createLinearGradient(){return{addColorStop(){}}}
+  };
+  const canvas={width:512,height:512,getContext:()=>context};
+  const status={textContent:''},listeners={};
+  const closeButton={addEventListener(type,handler){listeners[`button:${type}`]=handler},focus(){}};
+  const dialog={
+    open:false,addEventListener(type,handler){listeners[type]=handler},
+    querySelector(selector){
+      if(selector==='canvas')return canvas;
+      if(selector==='[data-telescope-status]')return status;
+      if(selector==='[data-telescope-close]')return closeButton;
+      return null;
+    },
+    showModal(){this.open=true},close(){this.open=false;listeners.close()}
+  };
+  const root={querySelector(selector){
+    if(selector==='#cosmicTelescopeDialog')return dialog;
+    if(selector==='canvas')return canvas;
+    if(selector==='[data-telescope-status]')return status;
+    if(selector==='[data-telescope-close]')return closeButton;
+    return null;
+  },defaultView:{
+    requestAnimationFrame(callback){const id=nextFrame++;callbacks.set(id,callback);return id},
+    cancelAnimationFrame(id){cancelled.push(id);callbacks.delete(id)}
+  }};
+  const viewfinder=createCosmicTelescopeViewfinder(root);
+  assert.equal(viewfinder.open({ufoStreak:true}),true);
+  assert.equal(dialog.open,true);
+  assert.equal(status.textContent,'UFO STREAK · RESEARCH LOGGED');
+  const [frame,draw]=callbacks.entries().next().value;
+  callbacks.delete(frame);draw(1000);
+  assert.equal(callbacks.size,1);
+  viewfinder.close();
+  assert.equal(dialog.open,false);
+  assert.equal(callbacks.size,0);
+  assert.ok(cancelled.length>0);
+});

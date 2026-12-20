@@ -268,6 +268,82 @@ export function createInteractionPrompt(root=document.body){
   };
 }
 
+export function createCosmicTelescopeViewfinder(root=document){
+  const dialog=root?.querySelector?.('#cosmicTelescopeDialog');
+  const canvas=dialog?.querySelector?.('canvas');
+  const status=dialog?.querySelector?.('[data-telescope-status]');
+  const closeButton=dialog?.querySelector?.('[data-telescope-close]');
+  const context=canvas?.getContext?.('2d');
+  const requestFrame=root?.defaultView?.requestAnimationFrame?.bind(root.defaultView)||
+    globalThis.requestAnimationFrame;
+  const cancelFrame=root?.defaultView?.cancelAnimationFrame?.bind(root.defaultView)||
+    globalThis.cancelAnimationFrame;
+  if(!dialog||!canvas||!context||!status||!closeButton||typeof requestFrame!=='function'||
+    typeof cancelFrame!=='function'||typeof dialog.showModal!=='function'){
+    throw new TypeError('Cosmic telescope viewfinder elements are unavailable');
+  }
+  const width=canvas.width,height=canvas.height,centerX=width/2,centerY=height/2;
+  const stars=Array.from({length:112},()=>({
+    x:Math.random()*width,y:Math.random()*height,radius:.5+Math.random()*1.7,
+    phase:Math.random()*Math.PI*2
+  }));
+  let frame=null,ufoUntil=0,openedAt=0;
+  function draw(timestamp){
+    if(!dialog.open){frame=null;return}
+    context.clearRect(0,0,width,height);
+    context.save();
+    context.beginPath();context.arc(centerX,centerY,centerX-2,0,Math.PI*2);context.clip();
+    const sky=context.createRadialGradient(centerX,centerY*.68,12,centerX,centerY,width*.76);
+    sky.addColorStop(0,'#1b2b50');sky.addColorStop(1,'#050812');context.fillStyle=sky;
+    context.fillRect(0,0,width,height);
+    for(const star of stars){
+      context.globalAlpha=.35+.65*(.5+.5*Math.sin(timestamp*.0015+star.phase));
+      context.fillStyle='#d7efff';context.beginPath();
+      context.arc(star.x,star.y,star.radius,0,Math.PI*2);context.fill();
+    }
+    context.globalAlpha=1;
+    const satelliteProgress=((timestamp-openedAt)*.00008)%1;
+    const satelliteX=-30+satelliteProgress*(width+60);
+    const satelliteY=height*.28+Math.sin(satelliteProgress*Math.PI*2)*24;
+    context.strokeStyle='#8de4e4';context.lineWidth=2;context.beginPath();
+    context.moveTo(satelliteX-13,satelliteY-3);context.lineTo(satelliteX+10,satelliteY+3);context.stroke();
+    context.fillStyle='#d4ffff';context.beginPath();context.arc(satelliteX,satelliteY,2.4,0,Math.PI*2);context.fill();
+    if(timestamp<ufoUntil){
+      const progress=1-(ufoUntil-timestamp)/2400;
+      const x=width*.18+progress*width*.66,y=height*.55-progress*height*.3;
+      const trail=context.createLinearGradient(x-105,y+36,x,y);
+      trail.addColorStop(0,'rgba(153,115,255,0)');trail.addColorStop(1,'rgba(130,255,245,.95)');
+      context.strokeStyle=trail;context.lineWidth=4;context.beginPath();
+      context.moveTo(x-105,y+36);context.lineTo(x,y);context.stroke();
+      context.fillStyle='#e2ffff';context.shadowColor='#9b7dff';context.shadowBlur=18;
+      context.beginPath();context.arc(x,y,5,0,Math.PI*2);context.fill();context.shadowBlur=0;
+    }
+    context.restore();
+    frame=requestFrame(draw);
+  }
+  function open({ufoStreak=false}={}){
+    if(typeof ufoStreak!=='boolean')throw new TypeError('UFO streak state must be boolean');
+    status.textContent=ufoStreak?'UFO STREAK · RESEARCH LOGGED':'SCANNING STARS & ORBITAL SATELLITES';
+    const now=globalThis.performance?.now?.()??Date.now();
+    if(dialog.open){
+      if(frame!==null)cancelFrame(frame);
+    }else dialog.showModal();
+    openedAt=now;ufoUntil=ufoStreak?now+2400:0;
+    frame=requestFrame(draw);
+    closeButton.focus();
+    return true;
+  }
+  function close(){
+    if(dialog.open)dialog.close();
+  }
+  closeButton.addEventListener('click',close);
+  dialog.addEventListener('close',()=>{
+    if(frame!==null)cancelFrame(frame);
+    frame=null;ufoUntil=0;
+  });
+  return{open,close,dialog};
+}
+
 export function createLocationSubtitle({element,worldZones,tunnelBounds,moundBounds,landmarks=[]}){
   const labels={skatepark:'DIY SKATEPARK',chippy:'LATE-NIGHT CHIPPY',shop:"BOSSMAN'S 24/7",'graff-shop':'GRAFF SHOP',
     billboard:'THE BILLBOARD',ufo:'CRASH SITE',trees:'CRASH SITE','community-garden':'COMMUNITY GARDEN',

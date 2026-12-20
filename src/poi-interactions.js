@@ -421,6 +421,14 @@ export function rollPhoneOutcome(random=Math.random){
   return roll<.75?'common':roll<.95?'rare':'deep_orbit';
 }
 
+export function rollCosmicTelescopeUfoSighting({night=false,random=Math.random}={}){
+  if(typeof random!=='function')throw new TypeError('Telescope RNG must be a function');
+  if(!night)return false;
+  const roll=Number(random());
+  if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Telescope RNG must be in [0, 1)');
+  return roll<.2;
+}
+
 export function isHatchbackAlarmTrigger(actor,bounds,roofY,previous=null){
   if(!actor||![actor.x,actor.y,actor.z,roofY].every(Number.isFinite)||!bounds)return false;
   const overRoof=actor.x>=bounds.minX&&actor.x<=bounds.maxX&&actor.z>=bounds.minZ&&actor.z<=bounds.maxZ&&
@@ -603,6 +611,16 @@ export function discoverNeighborhoodBuildings(THREE,model){
     });
   });
   return buildings;
+}
+
+export function controlYardRoofDecks(site){
+  if(!site)return null;
+  if(!Array.isArray(site.roofSurfaces))return null;
+  const roofs=site.roofSurfaces.slice().sort((a,b)=>a.y-b.y);
+  if(roofs.some(deck=>!deck?.bounds||!deck.center?.isVector3||!Number.isFinite(deck.y))){
+    throw new TypeError('Control Yard roof surfaces must have measured bounds and elevations');
+  }
+  return roofs.length<2?null:{lower:roofs[roofs.length-2],upper:roofs[roofs.length-1]};
 }
 
 const brainZoneAliases={

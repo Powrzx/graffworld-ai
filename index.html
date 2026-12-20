@@ -215,6 +215,16 @@
     .radio-transmission-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
     .radio-transmission-list li{padding:10px;border:1px solid #ffffff20;background:#0003;color:var(--hud-text);font-size:13px;line-height:1.5}
     .radio-transmission-list strong{display:block;margin-bottom:4px;color:var(--hud-accent-2);font:10px ui-monospace,monospace}
+    .cosmic-telescope-dialog{width:min(520px,calc(100vw - 24px));max-width:none;padding:0;border:1px solid #83e9e4;border-radius:12px;background:#0b1020;color:#e5f6ff;box-shadow:0 0 42px #70e7e433}
+    .cosmic-telescope-dialog::backdrop{background:#030611d9}
+    .cosmic-telescope-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border-bottom:1px solid #ffffff20}
+    .cosmic-telescope-head strong{color:#8de4e4;font:700 12px ui-monospace,monospace;letter-spacing:.13em}
+    .cosmic-viewfinder{position:relative;width:min(78vw,420px);aspect-ratio:1;margin:18px auto 10px;border:2px solid #87d9d4;border-radius:50%;overflow:hidden;box-shadow:0 0 0 5px #172139,0 0 28px #5fe4df35}
+    .cosmic-viewfinder canvas{display:block;width:100%;height:100%;border-radius:50%}
+    .cosmic-viewfinder::before,.cosmic-viewfinder::after{position:absolute;content:"";pointer-events:none}
+    .cosmic-viewfinder::before{inset:12%;border:1px solid #9deee966;border-radius:50%}
+    .cosmic-viewfinder::after{inset:50% 8%;border-top:1px solid #9deee955}
+    .cosmic-telescope-status{min-height:28px;margin:0 16px 16px;text-align:center;color:#b9c9e6;font:10px ui-monospace,monospace;letter-spacing:.08em}
     .settings-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin-top:8px}
     .settings-actions button{padding:6px 8px;background:#b9d8d1;color:#17201f;border:0}
     .settings-actions .clear-key{background:transparent;color:#c5c6bf}
@@ -812,6 +822,16 @@
     <ul class="memory-list" id="brainEpisodes"></ul>
     </div>
   </dialog>
+  <dialog class="cosmic-telescope-dialog" id="cosmicTelescopeDialog" aria-labelledby="cosmicTelescopeTitle">
+    <div class="cosmic-telescope-head">
+      <strong id="cosmicTelescopeTitle">COSMIC VIEWFINDER</strong>
+      <button type="button" data-telescope-close>CLOSE</button>
+    </div>
+    <div class="cosmic-viewfinder">
+      <canvas width="512" height="512" aria-label="Twinkling stars and orbital satellites"></canvas>
+    </div>
+    <p class="cosmic-telescope-status" data-telescope-status>SCANNING STARS &amp; ORBITAL SATELLITES</p>
+  </dialog>
   <div class="bottom-right-stack" id="bottomRightStack">
     <section class="cat-controls panel" aria-label="Cat interaction controls">
       <button id="laserToyButton" type="button">LASER TOY</button>
@@ -962,8 +982,8 @@
       geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary } from './src/characters-ai.js';
     import { discoverNeighborhoodBuildings,createArcadeCabinetController,createLaunderetteController,
       createArcadeCabinetAudio,createProceduralFootstepAudio,createBuildingMicroSoundscapes,
-      validLaunderetteState,createCosmicGardenState,validCosmicGardenState,
-      scoopCosmicGardenWater,plantCosmicSeed,waterCosmicSprout,advanceCosmicGarden,
+      validLaunderetteState,createCosmicGardenState,validCosmicGardenState,rollCosmicTelescopeUfoSighting,
+      scoopCosmicGardenWater,plantCosmicSeed,waterCosmicSprout,advanceCosmicGarden,controlYardRoofDecks,
       markCosmicSproutObserved,createBlipTools } from './src/poi-interactions.js';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       classifyWalkSurface,dayNightLightingBlend,
@@ -980,7 +1000,7 @@
 
     const {createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
       createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
-      updateWeatherSelect}=uiHud;
+      createCosmicTelescopeViewfinder,updateWeatherSelect}=uiHud;
     function createInlineOrbitLoader({root=document,initialProgress=0}={}){
       const overlay=root.querySelector('#orbit-loader'),bar=root.querySelector('#orbit-loader-progress');
       const percentage=root.querySelector('#orbit-loader-percent'),status=root.querySelector('#orbit-loader-status');
@@ -6657,6 +6677,7 @@
       const garden=neighborhoodBuildings?.['community-garden']?.[0];
       const substation=neighborhoodBuildings?.['substation-yard']?.[0];
       const controlYard=neighborhoodBuildings?.['control-yard']?.[0];
+      const controlYardDecks=controlYard?controlYardRoofDecks(controlYard):null;
       const laundry=neighborhoodBuildings?.launderette?.[0];
       const garage=neighborhoodBuildings?.garages?.[0];
       const arcade=neighborhoodBuildings?.arcade?.[0];
@@ -6667,7 +6688,8 @@
       ])placeNeighborhoodAnchor(anchor,site);
       placeNeighborhoodAnchor(targetAnchors.gardenRoof,garden,chooseRoof(garden));
       placeNeighborhoodAnchor(targetAnchors.substationRoof,substation,chooseRoof(substation));
-      placeNeighborhoodAnchor(targetAnchors.controlYardRoof,controlYard,chooseRoof(controlYard));
+      placeNeighborhoodAnchor(targetAnchors.controlYardRoof,controlYard,
+        controlYardDecks?.upper||chooseRoof(controlYard));
       placeNeighborhoodAnchor(targetAnchors.garageRoof,garage,chooseRoof(garage));
       const laundryFront=frontOf(laundry),arcadeFront=frontOf(arcade);
       if(laundry){
@@ -6776,7 +6798,7 @@
       if(ownsBlipBrain()&&detectNewWorldStructures(blipBrain,worldZones)){
         saveBlipBrain();renderBlipIntent();
       }
-      try{walkLadders.install(model)}
+      try{walkLadders.install(model,neighborhoodBuildings)}
       catch(error){console.error('Walkable ladders could not be installed:',error);showToast('LADDERS COULD NOT BE PLACED')}
       try{skateLedge=skatepark.createSkateLedge(model)}
       catch(error){console.error('Skate ledge could not be created:',error);showToast('SKATE LEDGE COULD NOT BE PLACED')}
@@ -10448,6 +10470,7 @@
       mobileControls.reset();
     }});
     const estateUsePrompt=createInteractionPrompt();
+    const cosmicTelescopeViewfinder=createCosmicTelescopeViewfinder();
     const arcadeInteractionRadius=1.8,launderetteInteractionRadius=1.6;
     let nextCarAlarmChirpAt=0,lastAlarmEventUntil=0,lastCarActorPositions=new Map(),
       vendingSipUntil=0;
@@ -10501,6 +10524,7 @@
     document.addEventListener('keydown',event=>{
       if(document.querySelector('#blipDialog').open)return;
       if(document.querySelector('#earthFamiliarityModal').open)return;
+      if(document.querySelector('#cosmicTelescopeDialog')?.open)return;
       if(event.target instanceof HTMLElement&&event.target.closest('#controlsHelpButton,#controlsHelpPanel,#welcomeControlsClose'))return;
       if((cameraMode==='orbit'||cameraMode==='follow')&&document.pointerLockElement===renderer.domElement&&
         (event.code==='Tab'||event.code==='Escape')){
@@ -10569,12 +10593,13 @@
           estate==='arcade'?worldDressing?.arcadeCabinet?.approach:
             estate==='launderette'?targetAnchors.launderetteDoor.position:worldDressing?.vendingApproach;
         const garden=worldDressing?.cosmicGarden;
+        const telescope=worldDressing?.cosmicTelescope?.approach;
         const gardenTarget=estate==='garden-water'?garden?.waterTarget:
           estate?.startsWith('garden-slot-')?garden?.targets[Number(estate.slice('garden-slot-'.length))]:null;
-        const interactionTarget=gardenTarget||target;
+        const interactionTarget=estate==='telescope'?telescope:gardenTarget||target;
         const range=estate==='arcade'?arcadeInteractionRadius:
           estate==='launderette'?launderetteInteractionRadius:
-            estate==='garden-water'||estate?.startsWith('garden-slot-')?1.6:3.2;
+            estate==='garden-water'||estate?.startsWith('garden-slot-')||estate==='telescope'?1.6:3.2;
         if(interactionTarget)consider(interactionTarget,range,
           ()=>useEstateInteraction(estate));
       }
@@ -10586,10 +10611,13 @@
       const phone=worldDressing.phoneBox?.getWorldPosition(new THREE.Vector3());
       const vending=worldDressing.vendingApproach;
       const arcade=worldDressing.arcadeCabinet?.approach;
+      const telescope=worldDressing.cosmicTelescope?.approach;
       const laundry=targetAnchors.launderetteDoor.position;
       const phoneDistance=phone?Math.hypot(point.x-phone.x,point.z-phone.z):Infinity;
       const vendingDistance=vending?Math.hypot(point.x-vending.x,point.z-vending.z):Infinity;
       const arcadeDistance=arcade?Math.hypot(point.x-arcade.x,point.z-arcade.z):Infinity;
+      const telescopeDistance=telescope
+        ?Math.hypot(point.x-telescope.x,point.y-walkEyeHeight-telescope.y,point.z-telescope.z):Infinity;
       const laundryDistance=worldDressing.launderetteWash
         ?Math.hypot(point.x-laundry.x,point.z-laundry.z):Infinity;
       let gardenKind=null,gardenDistance=Infinity;
@@ -10602,13 +10630,19 @@
           if(distance<gardenDistance){gardenDistance=distance;gardenKind=`garden-slot-${index}`}
         }
       }
-      if(gardenDistance<=1.6&&gardenDistance<=Math.min(phoneDistance,vendingDistance,arcadeDistance,laundryDistance)){
+      if(telescopeDistance<=1.6&&telescopeDistance<=Math.min(
+        gardenDistance,phoneDistance,vendingDistance,arcadeDistance,laundryDistance))return'telescope';
+      if(gardenDistance<=1.6&&gardenDistance<=Math.min(
+        phoneDistance,vendingDistance,arcadeDistance,laundryDistance,telescopeDistance)){
         return gardenKind;
       }
       if(laundryDistance<=launderetteInteractionRadius&&laundryDistance<=phoneDistance&&
-        laundryDistance<=vendingDistance&&laundryDistance<=arcadeDistance)return'launderette';
-      if(arcadeDistance<=arcadeInteractionRadius&&arcadeDistance<=phoneDistance&&arcadeDistance<=vendingDistance)return'arcade';
-      if(phoneDistance<=3.2&&phoneDistance<=vendingDistance)return'phone';
+        laundryDistance<=vendingDistance&&laundryDistance<=arcadeDistance&&
+        laundryDistance<=telescopeDistance)return'launderette';
+      if(arcadeDistance<=arcadeInteractionRadius&&arcadeDistance<=phoneDistance&&
+        arcadeDistance<=vendingDistance&&arcadeDistance<=telescopeDistance)return'arcade';
+      if(phoneDistance<=3.2&&phoneDistance<=vendingDistance&&phoneDistance<=telescopeDistance)return'phone';
+      if(telescopeDistance<=1.6)return'telescope';
       if(vendingDistance<=3.2)return'vending';
       return null;
     }
@@ -10630,7 +10664,42 @@
         startLaunderetteCycle();
       }else if(kind==='garden-water'||kind?.startsWith('garden-slot-')){
         useCosmicGardenInteraction(kind);
+      }else if(kind==='telescope'){
+        useCosmicTelescope();
       }
+    }
+    function useCosmicTelescope(){
+      const hostAuthority=!worldSync||worldSync.isHost();
+      const minute=((skyState.simulationMinutes%1440)+1440)%1440;
+      const duskOrNight=skyState.timeOfDayMode==='dusk'||skyState.timeOfDayMode==='night'||
+        skyState.timeOfDayMode==='auto'&&(minute>=1080||minute<270);
+      const recentSighting=earthResearch.some(entry=>entry.source==='telescope'&&
+        entry.title==='Passing UFO Streak'&&Date.now()-entry.at<600000);
+      const ufoStreak=hostAuthority&&!recentSighting&&rollCosmicTelescopeUfoSighting({
+        night:duskOrNight,random:Math.random
+      });
+      cosmicTelescopeViewfinder.open({ufoStreak});
+      if(!hostAuthority)return false;
+      if(!ufoStreak){
+        showToast(!duskOrNight?'VIEWFINDER · DAYLIGHT SCAN':
+          recentSighting?'VIEWFINDER · RECENT SIGHTING LOGGED':'VIEWFINDER · STARS & SATELLITES');
+        return true;
+      }
+      if(!ownsBlipBrain())return false;
+      const at=Date.now();
+      const entry={title:'Passing UFO Streak',
+        interpretation:'A mint-violet light crossed the dusk sky, brighter than the satellites. The viewfinder caught its trail.',
+        source:'telescope',time:new Date(at).toLocaleString(),at};
+      earthResearch.push(entry);earthResearch=earthResearch.slice(-30);
+      saveEarthResearch();renderEarthResearch();
+      changeNeed('wonder',15);renderNeeds();saveNeeds();
+      recordBrainHobbySession('radioAstronomy');
+      thoughtBubble.textContent='That bright streak moved faster than the satellites. I want to know what it was.';
+      thoughtBubble.style.display='block';
+      log('Earth Research — Telescope sighting: a mint-violet light crossed the dusk sky.');
+      showToast('UFO STREAK · WONDER +15 · RADIO ASTRONOMY');
+      void postFileSave();
+      return true;
     }
     function playGardenWaterSplash(){
       if(!soundOn||!audioContext||audioContext.state!=='running'||!audioNodes?.masterAmbientGain)return false;
@@ -10694,6 +10763,8 @@
         const index=Number(interaction.slice('garden-slot-'.length)),stage=cosmicGardenState.slots[index]?.stage||0;
         estateUsePrompt.show(stage===1||stage===2?'WATER SPROUT · E / F':'PLANT COSMIC SEED · E / F',
           ()=>useEstateInteraction(interaction));
+      }else if(interaction==='telescope'){
+        estateUsePrompt.show('LOOK THROUGH TELESCOPE · E / F',()=>useEstateInteraction(interaction));
       }else estateUsePrompt.hide();
     }
     function endMobileSpray(){
@@ -10930,7 +11001,7 @@
       }
       if(walkGrounded&&walkJumpRequested&&nextGroundY!==null){
         camera.position.y-=walkBobOffset;walkBobOffset=0;
-        walkVerticalVelocity=gravityLeak?3.1:5.6;walkGrounded=false;
+        walkVerticalVelocity=gravityLeak?3.1:6.2;walkGrounded=false;
         walkJumpPendingLanding=true;walkStepDistance=0;
       }
       walkJumpRequested=false;

@@ -27,6 +27,7 @@ const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlip
   queueBlipOffering,createCatBrains}=await import(actorUrl);
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
+  rollCosmicTelescopeUfoSighting,
   createArcadeCabinetController,validLaunderetteState,createCosmicGardenState,
   validCosmicGardenState,plantCosmicSeed}=await import(poiUrl);
 const {captureSharedGraffiti,validGarageCoOpState}=await import(artUrl);
@@ -39,6 +40,14 @@ test('boombox state accepts the six catalog tracks and safely migrates older sel
   assert.equal(readBoomboxPlaybackState('mute').playing,false);
   assert.equal(validBoomboxPlaybackState(JSON.stringify({...state,playlistIndex:6})),false);
   assert.equal(validBoomboxPlaybackState(JSON.stringify({...state,trackId:'unknown'})),false);
+});
+
+test('cosmic telescope UFO sightings are dusk/night-only with a 20 percent threshold',()=>{
+  assert.equal(rollCosmicTelescopeUfoSighting({night:false,random:()=>0}),false);
+  assert.equal(rollCosmicTelescopeUfoSighting({night:true,random:()=>0}),true);
+  assert.equal(rollCosmicTelescopeUfoSighting({night:true,random:()=>.199}),true);
+  assert.equal(rollCosmicTelescopeUfoSighting({night:true,random:()=>.2}),false);
+  assert.throws(()=>rollCosmicTelescopeUfoSighting({night:true,random:()=>1}),/RNG/);
 });
 
 test('boombox track, playlist index and play state synchronize as one validated value',async()=>{

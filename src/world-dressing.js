@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
+import { controlYardRoofDecks } from './poi-interactions.js';
 
 export function createGarageGraffitiPanels(three,site,surfaces){
   if(!three?.PlaneGeometry||!three?.Mesh||!site?.root?.isObject3D||
@@ -1251,6 +1252,52 @@ function getBuildingSoundSources(buildings){
   return sources;
 }
 
+function buildRooftopTelescope(parent,site){
+  const roof=controlYardRoofDecks(site)?.upper;
+  if(!roof?.center||!Number.isFinite(roof.y))return null;
+  const position=roof.center.clone();position.y=roof.y;
+  const buildingCenter=site.bounds.getCenter(new THREE.Vector3());
+  const front=new THREE.Vector3(-buildingCenter.x,0,-buildingCenter.z);
+  if(front.lengthSq()<.01)front.set(0,0,1);
+  front.normalize();
+  const telescope=new THREE.Group();
+  telescope.name='Scavenged rooftop telescope';
+  telescope.position.copy(position);
+  telescope.rotation.y=Math.atan2(front.x,front.z);
+  const brass=new THREE.MeshStandardMaterial({color:'#a97842',roughness:.48,metalness:.78});
+  const darkBrass=new THREE.MeshStandardMaterial({color:'#4c493f',roughness:.72,metalness:.58});
+  const lens=new THREE.MeshStandardMaterial({color:'#81d5e0',emissive:'#286e91',
+    emissiveIntensity:.3,roughness:.2,metalness:.3});
+  const up=new THREE.Vector3(0,1,0);
+  function rod(start,end,radius,material){
+    const direction=end.clone().sub(start),length=direction.length();
+    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,length,7),material);
+    mesh.position.copy(start).add(end).multiplyScalar(.5);
+    mesh.quaternion.setFromUnitVectors(up,direction.normalize());
+    mesh.castShadow=true;mesh.receiveShadow=true;telescope.add(mesh);
+    return mesh;
+  }
+  const tripodTop=new THREE.Vector3(0,1.08,0);
+  for(const foot of [
+    new THREE.Vector3(-.43,.04,-.3),new THREE.Vector3(.43,.04,-.3),
+    new THREE.Vector3(0,.04,.48)
+  ])rod(foot,tripodTop,.035,darkBrass);
+  const mount=new THREE.Mesh(new THREE.SphereGeometry(.12,8,6),brass);
+  mount.position.copy(tripodTop);mount.castShadow=true;telescope.add(mount);
+  const rear=new THREE.Vector3(0,1.2,-.18),frontEnd=new THREE.Vector3(0,1.58,.48);
+  rod(rear,frontEnd,.13,brass);
+  const tubeDirection=frontEnd.clone().sub(rear).normalize();
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.17,.025,8,24),darkBrass);
+  ring.position.copy(frontEnd);ring.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),tubeDirection);
+  telescope.add(ring);
+  const glass=new THREE.Mesh(new THREE.CircleGeometry(.145,24),lens);
+  glass.position.copy(frontEnd).addScaledVector(tubeDirection,.012);
+  glass.quaternion.copy(ring.quaternion);telescope.add(glass);
+  parent.add(telescope);
+  const approach=position.clone().addScaledVector(front,.72);
+  return{group:telescope,position,approach};
+}
+
 function buildCosmicGarden(parent,site,getGroundHeight,colliders){
   if(!site?.bounds||!site.root)return null;
   const bounds=site.bounds,size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
@@ -1391,6 +1438,7 @@ export function createWorldDressing(scene,options={}){
   const launderetteWash=buildLaunderetteWashWindow(group,options.neighborhoodBuildings?.launderette?.[0]);
   const cosmicGarden=buildCosmicGarden(group,options.neighborhoodBuildings?.['community-garden']?.[0],
     options.getGroundHeight,colliders);
+  const cosmicTelescope=buildRooftopTelescope(group,options.neighborhoodBuildings?.['control-yard']?.[0]);
   const buildingSoundSources=getBuildingSoundSources(options.neighborhoodBuildings);
   let phone=null,vending=null,arcadeCabinet=null,decorativeArcadeCabinet=null,alarmCar=null,ambient=null;
   if(roadNetwork){
@@ -1473,7 +1521,7 @@ export function createWorldDressing(scene,options={}){
     conePool.update(dt,elapsed,actors);
   }
   return {group,colliders,comfySpots,curiosityTargets,roadNetwork,arcadeCabinet,decorativeArcadeCabinet,
-    launderetteWash,cosmicGarden,buildingSoundSources,
+    launderetteWash,cosmicGarden,cosmicTelescope,buildingSoundSources,
     phoneBox:phone?.booth||null,
     phoneLight:phone?.light||null,vendingMachine:vending?.group||null,vendingCan:vending?.can||null,
     vendingApproach:vending?.approach||null,alarmCar,update,

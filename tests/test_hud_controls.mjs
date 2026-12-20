@@ -93,7 +93,7 @@ test('HUD preserves controls and mobile audio menus without the light toggle',()
 
 test('interaction prompts expose the active world action to assistive technology',()=>{
   const first=hudSource.indexOf('export function createInteractionPrompt(');
-  const last=hudSource.indexOf('export function createLocationSubtitle(',first);
+  const last=hudSource.indexOf('export function createCosmicTelescopeViewfinder(',first);
   assert.ok(first>=0&&last>first);
   const button=element(),root={append(value){this.button=value}};
   const context={document:{createElement:()=>button}};
