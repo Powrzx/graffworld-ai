@@ -1,6 +1,6 @@
 import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
-import { validBlipBrain,validCatBrains } from './characters-ai.js';
+import { validBlipBrain,validCatBrains,validEstateZineState } from './characters-ai.js';
 import { validBoomboxPlaybackState,validLaunderetteState,validCosmicGardenState } from './poi-interactions.js';
 import { validGarageCoOpState,GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
 import { validWeatherState } from './world-environment.js';
@@ -18,14 +18,14 @@ const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoo
   'underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn','underpassBlipRequests',
   'underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory','underpassSleepState',
   'underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers','underpassEarthResearch',
-  'underpassCatBrains','underpassLaunderetteState','underpassGarageCoop','underpassCosmicGarden']);
+  'underpassCatBrains','underpassLaunderetteState','underpassGarageCoop','underpassCosmicGarden','underpassEstateZines']);
 const hostManagedValues=new Set(['underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain',
   'underpassAlienIdentity','underpassPersonality','underpassComfySpots','underpassAlienBeacons',
   'underpassRadioTransmissions','underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn',
   'underpassBlipRequests','underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory',
   'underpassSleepState','underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers',
   'underpassEarthResearch','underpassCatBrains','underpassLaunderetteState','underpassGarageCoop',
-  'underpassCosmicGarden']);
+  'underpassCosmicGarden','underpassEstateZines']);
 const garagePanelGlowIds=GARAGE_GRAFFITI_PANEL_IDS.map(side=>`glow-${side}`);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox','garage',
   ...GARAGE_GRAFFITI_PANEL_IDS,'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe',
@@ -106,6 +106,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     if(['underpassCyberVisorUnlocked','underpassCyberVisorOn'].includes(name))return value==='true'||value==='false';
     try{
       const parsed=JSON.parse(value);
+      if(name==='underpassEstateZines')return validEstateZineState(parsed);
       if(name==='underpassWeatherState')return value.length<=2048&&validWeatherState(parsed);
       if(name==='underpassCatBrains')return value.length<=12000&&validCatBrains(parsed);
       if(name==='underpassCosmicGarden')return value.length<=8192&&validCosmicGardenState(parsed);

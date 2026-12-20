@@ -836,6 +836,15 @@
     <p class="cosmic-telescope-status" data-telescope-status>SCANNING STARS &amp; ORBITAL SATELLITES</p>
     <p class="orbital-telemetry" data-telescope-telemetry>ISS TELEMETRY · AWAITING SIGNAL</p>
   </dialog>
+  <dialog id="zineDialog" aria-labelledby="zineTitle" style="background:#26363b;color:#eee8c8;max-width:95vw;max-height:95vh;text-align:center;border:4px solid #8db99c">
+    <h2 id="zineTitle">BLIP'S ESTATE ZINES</h2>
+    <canvas width="320" height="480" aria-label="Two-bit zine page" style="display:block;max-height:65vh;max-width:100%;margin:auto;image-rendering:pixelated"></canvas>
+    <p data-zine-status></p>
+    <button type="button" data-zine-prev>◀ PREV</button>
+    <button type="button" data-zine-next>NEXT ▶</button>
+    <button type="button" data-zine-save>SAVE ZINE PNG</button>
+    <button type="button" data-zine-close>CLOSE</button>
+  </dialog>
   <div class="bottom-right-stack" id="bottomRightStack">
     <section class="cat-controls panel" aria-label="Cat interaction controls">
       <button id="laserToyButton" type="button">LASER TOY</button>
@@ -965,7 +974,7 @@
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { isRetiredMusicKey,migrateRetiredMusicValue } from './src/legacy-music.js';
-    import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti,
+    import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti,captureZineMural,
       BLIP_GRAFFITI_SURFACE_IDS,normalizeGeminiGraffitiDirective,
       createDirectedGraffitiArtConcept,isGarageGraffitiPanelId,createGarageCoOpRegion,
       createCoOpSprayPalette,GARAGE_GRAFFITI_PANEL_IDS,validGarageCoOpState } from './src/blip-graffiti-studio.js';
@@ -981,7 +990,8 @@
       chooseGraffitiConcept,recordBlipArtCompletion,recordBlipCoOpGarageMural,resetBlipMind,recordBlipHobbySession,
       queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,createOrbitalTelemetryMonitor,
       updateBlipAttentionSpotlight,triggerDaydream,recordBlipVisitorRitual,blipVisitorGreeting,
-      createSemanticMemoryEngine,collectBlipRecallMemories,
+      createSemanticMemoryEngine,collectBlipRecallMemories,createEstateZineState,validEstateZineState,
+      publishEstateZine,collectEstateZine,
       createCatBrains,updateCatBrain,scoreCatUtilities,chooseCatUtilityAction,recordCatBrainSpot,
       catBrainRecentlyVisited,catHasForwardSightline,
       BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
@@ -994,7 +1004,7 @@
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       classifyWalkSurface,dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
-    import { createWorldDressing,createGarageGraffitiPanels } from './src/world-dressing.js';
+    import { createWorldDressing,createGarageGraffitiPanels,createZineMailbox } from './src/world-dressing.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,createGraffShop,
       parseGuestbook,resolveBlipMemoryZoneId,resetBlipPoiProgress,BOOMBOX_TRACKS,readBoomboxPlaybackState,
       isPhoneRingWindow,phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger } from './src/poi-interactions.js';
@@ -1006,7 +1016,7 @@
 
     const {createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
       createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
-      createCosmicTelescopeViewfinder,formatOrbitalTelemetry,updateWeatherSelect}=uiHud;
+      createCosmicTelescopeViewfinder,createZineReader,formatOrbitalTelemetry,updateWeatherSelect}=uiHud;
     function createInlineOrbitLoader({root=document,initialProgress=0}={}){
       const overlay=root.querySelector('#orbit-loader'),bar=root.querySelector('#orbit-loader-progress');
       const percentage=root.querySelector('#orbit-loader-percent'),status=root.querySelector('#orbit-loader-status');
@@ -1326,6 +1336,14 @@
         fileSaveSupported&&!sharedWorld?'GUESTBOOK · LOCAL FILE SAVE':'GUESTBOOK · SESSION ONLY';
     }
     await initializeFileSave();
+    let zineState=createEstateZineState(),zineMailbox=null,zineReader=null,zineReadFailed=false;
+    try{
+      const saved=JSON.parse(worldStore.getItem('underpassEstateZines')||'null');
+      if(saved!==null){
+        if(!validEstateZineState(saved))throw new TypeError('Invalid zine archive');
+        zineState=saved;
+      }
+    }catch(error){zineReadFailed=true;console.warn('Zine archive could not be read:',error);showToast('ZINE ARCHIVE COULD NOT BE READ')}
     updateFileSaveStatus();
     if(isOnlineWorld(location,fileSaveSupported)){
       const status=document.querySelector('#liveSyncStatus');status.hidden=false;status.textContent='LIVE SYNC · CONNECTING';
@@ -1358,6 +1376,10 @@
           if(name==='underpassCosmicGarden'){
             const restored=JSON.parse(value);
             if(validCosmicGardenState(restored))cosmicGardenState=restored;
+          }
+          if(name==='underpassEstateZines'){
+            const restored=JSON.parse(value);
+            if(validEstateZineState(restored)){zineState=restored;zineReadFailed=false}
           }
           if(name==='underpassGarageCoop'){
             const restored=JSON.parse(value);
@@ -4950,6 +4972,12 @@
         graffitiStudioState.placements[session.side]=graffitiStudioState.placements[session.side].slice(-64);
       }
       saveGraffitiSurface(session.side);alienSprayCanGroup.visible=false;
+      if(ownsBlipBrain()){
+        try{saveEstateZines({...zineState,latestArt:captureZineMural(graffitiSurfaces[session.side].canvas,
+          {x:session.center.x-session.width/2,y:session.center.y-session.height/2,
+            width:session.width,height:session.height})})}
+        catch(error){console.error('Zine mural thumbnail could not be captured:',error);showToast('ZINE MURAL COULD NOT BE CAPTURED')}
+      }
       const location=session.side==='billboard'?'estate billboard':session.side==='funbox'?'funbox':
         session.side==='halfpipe'?'halfpipe':session.side==='skate'?'skate ledge':`${session.side} tunnel wall`;
       if(ownsBlipBrain()&&recordBlipSprayUse(blipBrain,session.canTier)){
@@ -5842,6 +5870,17 @@
         console.error('Cosmic garden state could not be saved:',error);
         showToast('COSMIC GARDEN STATE COULD NOT BE SAVED');return false;
       }
+      function saveEstateZines(next){
+        if(worldSync&&!worldSync.isHost())return false;
+        if(zineReadFailed){showToast('ZINE ARCHIVE COULD NOT BE READ');return false}
+        if(!validEstateZineState(next))throw new TypeError('Invalid zine archive');
+        try{
+          worldStore.setItem('underpassEstateZines',JSON.stringify(next));zineState=next;
+          zineMailbox?.update(Boolean(next.pending));zineReader?.refresh();void postFileSave();return true;
+        }catch(error){
+          console.error('Zine archive could not be saved:',error);showToast('ZINE ARCHIVE COULD NOT BE SAVED');return false;
+        }
+      }
     }
     if(shopStateNeedsMigration)saveShopState();
     function formatPence(pence){
@@ -6024,6 +6063,12 @@
       void postFileSave();
     }
     applySyncShopAction=action=>{
+      if(action.type==='collect-zine'){
+        const next=collectEstateZine(zineState,action.number);
+        if(!next)return{ok:false,message:'THAT ISSUE IS NO LONGER IN THE MAILBOX'};
+        if(!saveEstateZines(next))return{ok:false,message:'ZINE COLLECTION COULD NOT BE SAVED'};
+        return{ok:true,message:`COLLECTED ISSUE #${action.number}`,zineState:next};
+      }
       if(action.type==='launderette'){
         if(pocketChangePence<50)return{ok:false,message:'NEED 50P POCKET CHANGE'};
         if(!startLaunderetteCycle(false,true))return{ok:false,message:'LAUNDERETTE PURCHASE COULD NOT BE SAVED'};
@@ -6444,6 +6489,18 @@
       const page=new THREE.Mesh(new THREE.PlaneGeometry(2.45,1.53),new THREE.MeshStandardMaterial({map:texture,roughness:1}));
       page.position.set(0,1.6,.081);board.add(page);
       world.add(board);guestbookDisplay={context,texture};renderGuestbook();renderer.shadowMap.needsUpdate=true;
+      try{
+        let mailboxPosition=null;
+        for(const x of [placement.x+2.05,placement.x-2.05]){
+          const mailboxZ=z+(south?.4:-.4),ground=findWalkableGround(x,mailboxZ,5.5,2,.55);
+          if(ground!==null&&isOpenGroundSpot(x,mailboxZ,ground)){
+            mailboxPosition=new THREE.Vector3(x,ground,mailboxZ);break;
+          }
+        }
+        if(!mailboxPosition)throw new Error('No clear ground beside the noticeboard');
+        zineMailbox=createZineMailbox({world,position:mailboxPosition,rotation:board.rotation.y});
+        zineMailbox.update(Boolean(zineState.pending));
+      }catch(error){console.error('Zine mailbox could not be placed:',error);showToast('ZINE MAILBOX COULD NOT BE PLACED')}
     }
     const skatepark=createSkatepark({THREE,world,renderer,findSceneObject,findWalkableGround,isOpenGroundSpot,
       addGraffitiOverlay,registerCollisionModel,graffitiSurfaces,graffitiMeshes,graffitiMeshSides});
@@ -10005,6 +10062,11 @@
         attentionFocus:blipBrain.attentionFocus,position:character.position,mood:personality?.mood,now,
         alertUntil:estateInteractionState.alarmUntil};
       updateBlipBrainTelemetry(blipBrain,input,now);
+      if(blipBrain.drives.creativeUrge>=.78&&alienMemory.familiarity>=50&&!isSleeping&&
+        !activeAlienGraffiti&&!zineState.pending&&
+        (!zineState.lastPublishedAt||now-zineState.lastPublishedAt>=20*60*1000)&&Math.random()<.025){
+        void blipTools.execute('publish_estate_zine',{}).catch(error=>console.error('Blip could not publish a zine:',error));
+      }
       if(blipBrain.pendingOffering){
         const noticed=blipBrain.attentionFocus.kind==='eyeing'&&
           blipBrain.attentionFocus.label===blipBrain.pendingOffering.label;
@@ -10134,6 +10196,21 @@
     }
 
     const blipTools=createBlipTools({
+      publish_estate_zine:()=>{
+        if(!ownsBlipBrain())return{ok:false,message:'Only the live host can publish a zine'};
+        if(!zineMailbox)return{ok:false,message:'The zine mailbox is unavailable'};
+        const learnedName=Object.values(blipBrain.spatialMemory||{})
+          .filter(zone=>zone.nameLearned&&zone.realName)
+          .sort((a,b)=>b.lastObservedAt-a.lastObservedAt)[0]?.realName||'';
+        const next=publishEstateZine(zineState,{brain:blipBrain,research:earthResearch,lexicon:learnedName});
+        if(!next)return{ok:false,message:'The mailbox is full or the next issue is not ready yet'};
+        if(!saveEstateZines(next))return{ok:false,message:'The zine could not be saved'};
+        blipBrain.drives.creativeUrge=Math.max(0,blipBrain.drives.creativeUrge-.12);
+        saveBlipBrain();log(`Published Orbit Stray Zine issue #${next.pending.number} for the mailbox.`);
+        thoughtBubble.textContent='A little piece of the estate, folded up for someone to find.';
+        thoughtBubble.style.display='block';
+        return{ok:true,message:`Published Orbit Stray Zine issue #${next.pending.number}`};
+      },
       search_earth_archive:async({topic})=>{
         const entry=await researchEarthTopic(topic,'gemini-agent');
         return entry?.articleFound?{ok:true,message:`Read ${entry.title}: ${entry.interpretation}`}:
@@ -10560,6 +10637,7 @@
       if(document.querySelector('#blipDialog').open)return;
       if(document.querySelector('#earthFamiliarityModal').open)return;
       if(document.querySelector('#cosmicTelescopeDialog')?.open)return;
+      if(document.querySelector('#zineDialog')?.open)return;
       if(event.target instanceof HTMLElement&&event.target.closest('#controlsHelpButton,#controlsHelpPanel,#welcomeControlsClose'))return;
       if((cameraMode==='orbit'||cameraMode==='follow')&&document.pointerLockElement===renderer.domElement&&
         (event.code==='Tab'||event.code==='Escape')){
@@ -10631,10 +10709,10 @@
         const telescope=worldDressing?.cosmicTelescope?.approach;
         const gardenTarget=estate==='garden-water'?garden?.waterTarget:
           estate?.startsWith('garden-slot-')?garden?.targets[Number(estate.slice('garden-slot-'.length))]:null;
-        const interactionTarget=estate==='telescope'?telescope:gardenTarget||target;
+        const interactionTarget=estate==='zine'?zineMailbox?.position:estate==='telescope'?telescope:gardenTarget||target;
         const range=estate==='arcade'?arcadeInteractionRadius:
           estate==='launderette'?launderetteInteractionRadius:
-            estate==='garden-water'||estate?.startsWith('garden-slot-')||estate==='telescope'?1.6:3.2;
+            estate==='garden-water'||estate?.startsWith('garden-slot-')||estate==='telescope'||estate==='zine'?1.6:3.2;
         if(interactionTarget)consider(interactionTarget,range,
           ()=>useEstateInteraction(estate));
       }
@@ -10647,12 +10725,15 @@
       const vending=worldDressing.vendingApproach;
       const arcade=worldDressing.arcadeCabinet?.approach;
       const telescope=worldDressing.cosmicTelescope?.approach;
+      const mailbox=zineMailbox?.position;
       const laundry=targetAnchors.launderetteDoor.position;
       const phoneDistance=phone?Math.hypot(point.x-phone.x,point.z-phone.z):Infinity;
       const vendingDistance=vending?Math.hypot(point.x-vending.x,point.z-vending.z):Infinity;
       const arcadeDistance=arcade?Math.hypot(point.x-arcade.x,point.z-arcade.z):Infinity;
       const telescopeDistance=telescope
         ?Math.hypot(point.x-telescope.x,point.y-walkEyeHeight-telescope.y,point.z-telescope.z):Infinity;
+      const mailboxDistance=mailbox
+        ?Math.hypot(point.x-mailbox.x,point.y-walkEyeHeight-mailbox.y,point.z-mailbox.z):Infinity;
       const laundryDistance=worldDressing.launderetteWash
         ?Math.hypot(point.x-laundry.x,point.z-laundry.z):Infinity;
       let gardenKind=null,gardenDistance=Infinity;
@@ -10665,6 +10746,8 @@
           if(distance<gardenDistance){gardenDistance=distance;gardenKind=`garden-slot-${index}`}
         }
       }
+      if(mailboxDistance<=1.6&&mailboxDistance<=Math.min(
+        gardenDistance,phoneDistance,vendingDistance,arcadeDistance,laundryDistance,telescopeDistance))return'zine';
       if(telescopeDistance<=1.6&&telescopeDistance<=Math.min(
         gardenDistance,phoneDistance,vendingDistance,arcadeDistance,laundryDistance))return'telescope';
       if(gardenDistance<=1.6&&gardenDistance<=Math.min(
@@ -10701,7 +10784,44 @@
         useCosmicGardenInteraction(kind);
       }else if(kind==='telescope'){
         useCosmicTelescope();
+      }else if(kind==='zine'){
+        void useZineMailbox();
       }
+    }
+    function playZineRustle(){
+      if(!soundOn||!audioContext||audioContext.state!=='running'||!audioNodes?.masterAmbientGain)return;
+      const now=audioContext.currentTime,length=Math.floor(audioContext.sampleRate*.16);
+      const buffer=audioContext.createBuffer(1,length,audioContext.sampleRate),samples=buffer.getChannelData(0);
+      for(let i=0;i<length;i++)samples[i]=(Math.random()*2-1)*(1-i/length);
+      const source=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),gain=audioContext.createGain();
+      source.buffer=buffer;filter.type='highpass';filter.frequency.value=1800;
+      gain.gain.setValueAtTime(.018,now);gain.gain.exponentialRampToValueAtTime(.0001,now+.16);
+      source.connect(filter).connect(gain).connect(audioNodes.masterAmbientGain);
+      source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};
+      source.start(now);source.stop(now+.16);
+    }
+    async function useZineMailbox(){
+      if(zineState.pending){
+        const number=zineState.pending.number,publishedAt=zineState.pending.at;
+        if(worldSync?.isGuest()){
+          try{
+            const result=await worldSync.requestShopAction({type:'collect-zine',number});
+            if(!result.ok){showToast(result.message);return}
+            if(!validEstateZineState(result.zineState))throw new Error('Invalid zine collection response');
+            if(zineState.pending?.number===number&&zineState.pending.at===publishedAt){
+              zineState=result.zineState;setWorldValue('underpassEstateZines',JSON.stringify(zineState));
+              zineMailbox?.update(Boolean(zineState.pending));
+            }else if(!zineState.archive.some(issue=>issue.number===number&&issue.at===publishedAt)){
+              showToast('ZINE ARCHIVE CHANGED · PLEASE TRY AGAIN');return;
+            }
+          }catch(error){console.error('Zine collection could not be confirmed:',error);showToast('ZINE COLLECTION FAILED');return}
+        }else{
+          const next=collectEstateZine(zineState,number);
+          if(!next||!saveEstateZines(next))return;
+        }
+        playZineRustle();
+      }
+      exitWalkPointerLock();zineReader.open();
     }
     function useCosmicTelescope(){
       const hostAuthority=!worldSync||worldSync.isHost();
@@ -10800,6 +10920,9 @@
           ()=>useEstateInteraction(interaction));
       }else if(interaction==='telescope'){
         estateUsePrompt.show('LOOK THROUGH TELESCOPE · E / F',()=>useEstateInteraction(interaction));
+      }else if(interaction==='zine'){
+        estateUsePrompt.show(zineState.pending?`COLLECT NEW ZINE · ISSUE #${zineState.pending.number}`:"BROWSE BLIP'S ZINES",
+          ()=>useEstateInteraction(interaction));
       }else estateUsePrompt.hide();
     }
     function endMobileSpray(){
@@ -13178,6 +13301,10 @@
             const incoming=JSON.parse(value);
             if(!validCosmicGardenState(incoming))throw new TypeError('Invalid cosmic garden state');
             cosmicGardenState=incoming;
+          }else if(name==='underpassEstateZines'){
+            const incoming=JSON.parse(value);
+            if(!validEstateZineState(incoming))throw new TypeError('Invalid zine archive');
+            zineState=incoming;zineReadFailed=false;zineMailbox?.update(Boolean(zineState.pending));zineReader?.refresh();
           }else if(name==='underpassGarageCoop'){
             const incoming=JSON.parse(value);
             if(!validGarageCoOpState(incoming))throw new TypeError('Invalid garage co-op state');
@@ -13268,10 +13395,12 @@
       }
       if(worldSync.isHost())worldSync.setValue('underpassLaunderetteState',JSON.stringify(launderetteState));
       if(worldSync.isHost())worldSync.setValue('underpassCosmicGarden',JSON.stringify(cosmicGardenState));
+      if(worldSync.isHost()&&!zineReadFailed)worldSync.setValue('underpassEstateZines',JSON.stringify(zineState));
       if(worldSync.isHost())saveGarageCoopState();
       if(worldSync.isHost())saveEstateInteractions();
       if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
     }else performOfflineTimeCatchup();
+    zineReader=createZineReader({getIssues:()=>zineState.archive,showToast});
     function playOrbitalRadioPing(){
       if(environmentLoaded&&camera.position.distanceTo(ufoCrashCenter)<=20)playEstateTone('orbit');
     }
@@ -13373,6 +13502,7 @@
       garageCoopState={version:1,completedDoors:[]};
       cosmicGardenState=createCosmicGardenState(Date.now());
       saveCosmicGardenState();
+      zineReadFailed=false;saveEstateZines(createEstateZineState());
       for(const side of GARAGE_GRAFFITI_PANEL_IDS){
         const surface=graffitiSurfaces[side];
         surface.context.clearRect(0,0,surface.canvas.width,surface.canvas.height);

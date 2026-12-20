@@ -337,7 +337,7 @@ export function createProceduralFootstepAudio({getAudioState}){
 
 const blipToolHandlers=[
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
-  'direct_graffiti_piece','social_chirp'
+  'direct_graffiti_piece','social_chirp','publish_estate_zine'
 ];
 const blipToolWallIds=['east','west','billboard','skate','halfpipe','funbox',
   'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
@@ -347,6 +347,7 @@ function toolArgsMatch(args,required,optional=[]){
     Object.keys(args).every(key=>required.includes(key)||optional.includes(key));
 }
 export function validateBlipToolArguments(name,args){
+  if(name==='publish_estate_zine'&&(args===undefined||toolArgsMatch(args,[])))return {};
   if(name==='search_earth_archive'&&toolArgsMatch(args,['topic'])&&
     typeof args.topic==='string'&&args.topic.trim().length>0&&args.topic.trim().length<=80){
     return {topic:args.topic.trim()};

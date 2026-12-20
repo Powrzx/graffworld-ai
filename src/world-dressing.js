@@ -3,6 +3,40 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
 import { controlYardRoofDecks } from './poi-interactions.js';
 
+export function createZineMailbox({world,position,rotation=0}){
+  if(!world||!position)throw new TypeError('Zine mailbox requires a position and world');
+  const group=new THREE.Group();group.name='Blip Zine Mailbox';group.position.copy(position);group.rotation.y=rotation;
+  const metal=new THREE.MeshStandardMaterial({color:'#3c6563',metalness:.6,roughness:.6,flatShading:true});
+  const dark=new THREE.MeshStandardMaterial({color:'#1a252b',metalness:.4,roughness:.7});
+  const flagMaterial=new THREE.MeshStandardMaterial({color:'#dc5a58',roughness:.8});
+  const box=(w,h,d,x,y,z,material)=>{
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+    mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;
+  };
+  box(.12,1,.12,0,.5,0,dark);
+  box(.64,.46,.42,0,1.19,0,metal);
+  box(.46,.065,.016,0,1.3,.214,dark);
+  const flag=new THREE.Group();flag.position.set(.335,1.12,0);
+  const arm=new THREE.Mesh(new THREE.BoxGeometry(.045,.38,.04),flagMaterial);
+  arm.position.y=.19;flag.add(arm);
+  const pennant=new THREE.Mesh(new THREE.BoxGeometry(.18,.13,.04),flagMaterial);
+  pennant.position.set(.075,.32,0);flag.add(pennant);group.add(flag);
+  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;
+  const context=canvas.getContext('2d');if(!context)throw new Error('Zine cover canvas unavailable');
+  context.fillStyle='#eee8c8';context.fillRect(0,0,64,64);
+  context.fillStyle='#26363b';context.fillRect(4,4,56,56);
+  context.fillStyle='#8db99c';context.fillRect(8,8,48,48);
+  context.fillStyle='#26363b';context.font='bold 10px monospace';context.fillText('ORBIT',11,25);context.fillText('ZINE',15,38);
+  const texture=new THREE.CanvasTexture(canvas);texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestFilter;
+  texture.colorSpace=THREE.SRGBColorSpace;
+  const cover=new THREE.Mesh(new THREE.PlaneGeometry(.25,.2),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+  cover.position.set(0,1.34,.225);cover.rotation.x=-.24;group.add(cover);
+  world.add(group);
+  return{group,position:group.position,update(unread){
+    flag.rotation.z=unread?0:-Math.PI/2;cover.visible=Boolean(unread);
+  }};
+}
+
 export function createGarageGraffitiPanels(three,site,surfaces){
   if(!three?.PlaneGeometry||!three?.Mesh||!site?.root?.isObject3D||
     !site.bounds?.isBox3||!surfaces||typeof surfaces!=='object'){

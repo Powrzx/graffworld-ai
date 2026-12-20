@@ -365,7 +365,7 @@ const artMotifs=['ufo','cats','boombox','skate','cosmic','deep_orbit'];
 const artWords=['ORBIT','STRAY','BLIP','VOID','NEBULA','MEOW','COSMIC','DRIFT'];
 export const BLIP_GEMINI_TOOL_NAMES=Object.freeze([
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
-  'direct_graffiti_piece','social_chirp'
+  'direct_graffiti_piece','social_chirp','publish_estate_zine'
 ]);
 const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbox',
   'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
@@ -386,8 +386,44 @@ export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
       palette:{type:'ARRAY',items:{type:'STRING'},description:'Two to four six-digit hex colors.'}},
       required:['wallId','concept','palette']}},
   {name:'social_chirp',description:'Invite Binx and Chip on a stroll or scatter a few crumbs for nearby pigeons.',
-    parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['group_stroll','feed_pigeons']}},required:['action']}}
+    parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['group_stroll','feed_pigeons']}},required:['action']}},
+  {name:'publish_estate_zine',description:'Compile a new issue of Blip’s estate zine for the visitor mailbox.',
+    parameters:{type:'OBJECT',properties:{}}}
 ]);
+export function createEstateZineState(){
+  return{version:1,nextIssue:1,lastPublishedAt:0,pending:null,archive:[],latestArt:''};
+}
+export function validEstateZineState(state){
+  const image=value=>typeof value==='string'&&value.length<=12000&&
+    (value===''||/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(value));
+  const issue=value=>value&&typeof value==='object'&&!Array.isArray(value)&&
+    Number.isSafeInteger(value.number)&&value.number>0&&Number.isFinite(value.at)&&value.at>=0&&value.at<=8640000000000000&&
+    ['belief','research','lexicon','track'].every(key=>typeof value[key]==='string'&&value[key].length<=240)&&
+    image(value.thumbnail);
+  return Boolean(state&&state.version===1&&Number.isSafeInteger(state.nextIssue)&&state.nextIssue>0&&
+    Number.isFinite(state.lastPublishedAt)&&state.lastPublishedAt>=0&&image(state.latestArt)&&
+    (state.pending===null||issue(state.pending))&&Array.isArray(state.archive)&&state.archive.length<=12&&
+    state.archive.every(issue)&&[...state.archive,...(state.pending?[state.pending]:[])]
+      .every(item=>item.number<state.nextIssue));
+}
+export function publishEstateZine(state,{brain,research=[],lexicon='',now=Date.now()}={}){
+  if(!validEstateZineState(state)||!brain||!Array.isArray(research)||!Number.isFinite(now)||now<0){
+    throw new TypeError('Invalid estate zine publication');
+  }
+  if(state.pending||state.lastPublishedAt&&now-state.lastPublishedAt<20*60*1000)return null;
+  const clean=value=>String(value||'').replace(/\s+/g,' ').trim().slice(0,240);
+  const belief=[...(brain.coreBeliefs||[])].sort((a,b)=>Math.abs(b.score||0)-Math.abs(a.score||0))[0];
+  const latest=research.at(-1),track=favoriteBlipMusicTrack(brain);
+  const issue={number:state.nextIssue,at:now,belief:clean(belief?.text),
+    research:clean(latest?`${latest.title}: ${latest.interpretation}`:''),lexicon:clean(lexicon),
+    track:clean(track?.label),thumbnail:state.latestArt};
+  return{...state,nextIssue:state.nextIssue+1,lastPublishedAt:now,pending:issue};
+}
+export function collectEstateZine(state,number){
+  if(!validEstateZineState(state)||!Number.isSafeInteger(number))throw new TypeError('Invalid estate zine collection');
+  if(!state.pending||state.pending.number!==number)return null;
+  return{...state,pending:null,archive:[...state.archive,state.pending].slice(-12)};
+}
 export function wikipediaSummaryEndpoint(topic){
   if(typeof topic!=='string'||!topic.trim()||topic.trim().length>80){
     throw new TypeError('Wikipedia topic must contain 1 to 80 characters');

@@ -18,7 +18,7 @@ const source=readFileSync(new URL('../src/world-dressing.js',import.meta.url),'u
   .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`)
   .replace("from './blip-graffiti-studio.js'",`from '${graffitiUrl}'`)
   .replace("from './poi-interactions.js'",`from '${poiUrl}'`);
-const {createWorldDressing,createGarageGraffitiPanels}=await import(
+const {createWorldDressing,createGarageGraffitiPanels,createZineMailbox}=await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {createCharacterCollision,registerWorldDressingInteractions}=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
@@ -29,6 +29,21 @@ const {createWorldZoneRegistry,createCosmicGardenState,plantCosmicSeed,advanceCo
 const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vector3(146.6,.05,119.9));
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
   box.max.z<bounds.min.z||box.min.z>bounds.max.z;
+
+test('zine mailbox is grounded and raises its flag and cover only for unread issues',()=>{
+  const previous=globalThis.document;
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
+  try{
+    const world=new THREE.Group(),position=new THREE.Vector3(4,2,6);
+    const mailbox=createZineMailbox({world,position});
+    const box=new THREE.Box3().setFromObject(mailbox.group);
+    assert.ok(Math.abs(box.min.y-position.y)<1e-6);
+    assert.equal(mailbox.group.parent,world);
+    const cover=mailbox.group.children.at(-1),flag=mailbox.group.children.at(-2);
+    mailbox.update(true);assert.equal(cover.visible,true);assert.equal(flag.rotation.z,0);
+    mailbox.update(false);assert.equal(cover.visible,false);assert.equal(flag.rotation.z,-Math.PI/2);
+  }finally{globalThis.document=previous}
+});
 
 test('garage graffiti panels are independent, flush planes and leave the open bay uncovered',()=>{
   const root=new THREE.Mesh(new THREE.BoxGeometry(8,4,20),new THREE.MeshBasicMaterial());

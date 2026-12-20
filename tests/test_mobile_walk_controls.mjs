@@ -139,7 +139,7 @@ test('nearby use ignores the boombox itself but not an intervening wall',()=>{
   assert.ok(first>=0&&last>first);
   const box={},wall={};let hits=[{object:box,distance:1}],used=0,toast='';
   const context={camera:{position:new THREE.Vector3(0,1.1,0)},shopCounterReady:false,chippyVan:null,graffShop:null,
-    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(100,0,100)}},
     boombox:{position:new THREE.Vector3(1,0,0)},boomboxCollisionMeshes:[box],collisionMeshes:[],
     mobileInteractionPosition:new THREE.Vector3(),mobileInteractionDirection:new THREE.Vector3(),
@@ -158,7 +158,7 @@ test('nearby mobile use opens Graff Shop at its storefront',()=>{
   const last=source.indexOf('    function endMobileSpray(){',first);
   let opened=0;
   const context={camera:{position:new THREE.Vector3()},shopCounterReady:false,chippyVan:null,
-    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(100,0,100)}},
     graffShop:{target:{position:new THREE.Vector3(1,0,0)}},openGraffShopMenu:()=>opened++,
     boombox:{position:new THREE.Vector3(10,0,0)},boomboxCollisionMeshes:[],mobileInteractionPosition:new THREE.Vector3(),
@@ -174,7 +174,7 @@ test('launderette interaction only activates within 1.6 units of its storefront'
   assert.ok(first>=0&&last>first);
   const context={worldDressing:{launderetteWash:{},phoneBox:null,vendingApproach:null,arcadeCabinet:null},
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(1.6,0,0)}},
-    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
     camera:{position:new THREE.Vector3(0,1.1,0)},
     isSleeping:false,cameraMode:'walk'};
   runInNewContext(`${source.slice(first,last)} globalThis.nearest=nearestEstateInteraction;`,context);
@@ -189,7 +189,7 @@ test('cosmic garden planter prompts require close-up proximity',()=>{
   const context={worldDressing:{launderetteWash:null,phoneBox:null,vendingApproach:null,arcadeCabinet:null,
       cosmicGarden:{waterTarget:new THREE.Vector3(20,0,20),targets:[new THREE.Vector3(1.6,0,0)]}},
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(30,0,30)}},
-    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
     camera:{position:new THREE.Vector3(0,1.1,0)},isSleeping:false,cameraMode:'walk'};
   runInNewContext(`${source.slice(first,last)} globalThis.nearest=nearestEstateInteraction;`,context);
   assert.equal(context.nearest(),'garden-slot-0');

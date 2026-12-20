@@ -279,6 +279,79 @@ export function createInteractionPrompt(root=document.body){
   };
 }
 
+export function createZineReader({root=document,getIssues,showToast}){
+  const dialog=root.querySelector('#zineDialog'),canvas=dialog?.querySelector('canvas');
+  const context=canvas?.getContext('2d'),previous=dialog?.querySelector('[data-zine-prev]');
+  const next=dialog?.querySelector('[data-zine-next]'),save=dialog?.querySelector('[data-zine-save]');
+  const close=dialog?.querySelector('[data-zine-close]'),status=dialog?.querySelector('[data-zine-status]');
+  if(!dialog||!context||!previous||!next||!save||!close||!status||typeof getIssues!=='function'){
+    throw new TypeError('Zine reader elements are unavailable');
+  }
+  let index=0,revision=0;
+  function quantize(){
+    const palette=[[19,28,37],[59,86,86],[135,180,158],[238,232,200]];
+    const pixels=context.getImageData(0,0,320,480);
+    for(let i=0;i<pixels.data.length;i+=4){
+      let closest=palette[0],distance=Infinity;
+      for(const color of palette){
+        const score=(pixels.data[i]-color[0])**2+(pixels.data[i+1]-color[1])**2+(pixels.data[i+2]-color[2])**2;
+        if(score<distance){distance=score;closest=color}
+      }
+      pixels.data[i]=closest[0];pixels.data[i+1]=closest[1];pixels.data[i+2]=closest[2];pixels.data[i+3]=255;
+    }
+    context.putImageData(pixels,0,0);
+  }
+  function draw(){
+    const issues=getIssues(),issue=issues[index],version=++revision;
+    context.imageSmoothingEnabled=false;context.fillStyle='#eee8c8';context.fillRect(0,0,320,480);
+    context.fillStyle='#131c25';context.fillRect(8,8,304,464);
+    context.fillStyle='#87b49e';context.fillRect(14,14,292,452);
+    context.fillStyle='#131c25';context.font='bold 18px monospace';context.fillText('ORBIT STRAY ZINE',24,39);
+    context.font='10px monospace';
+    if(!issue){context.fillText('NO ISSUES COLLECTED YET',24,80);save.disabled=true}
+    else{
+      context.fillText(`ISSUE #${issue.number} · STARDATE ${new Date(issue.at).toISOString().slice(0,10)}`,24,57);
+      let y=79;
+      function section(title,text){
+        context.font='bold 10px monospace';context.fillText(title,24,y);y+=14;context.font='10px monospace';
+        const words=(text||'Still discovering.').split(/\s+/);let line='',count=0;
+        for(const word of words){
+          const candidate=line?`${line} ${word}`:word;
+          if(context.measureText(candidate).width>270&&line){
+            context.fillText(line,24,y);y+=12;line=word;if(++count>=4)break;
+          }else line=candidate;
+        }
+        if(line&&count<4){context.fillText(line,24,y);y+=12}
+        y+=9;
+      }
+      section('CORE BELIEF',issue.belief);section('EARTH RESEARCH',issue.research);
+      if(issue.lexicon)section('LEARNED WORD',issue.lexicon);
+      section('FAVOURITE TRACK',issue.track);
+      context.fillText('LATEST MURAL',24,340);
+      save.disabled=Boolean(issue.thumbnail);
+      if(issue.thumbnail){
+        const image=new Image();
+        image.onload=()=>{if(version!==revision)return;context.drawImage(image,24,348,192,96);quantize();save.disabled=false};
+        image.onerror=()=>{if(version!==revision)return;showToast('ZINE MURAL COULD NOT BE READ');save.disabled=false};
+        image.src=issue.thumbnail;
+      }else context.fillText('A blank wall awaits.',24,365);
+    }
+    previous.disabled=index<=0;next.disabled=index>=issues.length-1;
+    status.textContent=issue?`ISSUE ${index+1} OF ${issues.length}`:'NO COLLECTED ISSUES';
+    quantize();
+  }
+  previous.addEventListener('click',()=>{if(index>0){index--;draw()}});
+  next.addEventListener('click',()=>{if(index<getIssues().length-1){index++;draw()}});
+  close.addEventListener('click',()=>dialog.close());
+  save.addEventListener('click',()=>{
+    const issue=getIssues()[index];if(!issue)return;
+    const link=root.createElement('a');link.download=`orbit-stray-zine-${issue.number}.png`;
+    link.href=canvas.toDataURL('image/png');link.click();
+  });
+  return{open(){index=Math.max(0,getIssues().length-1);draw();if(!dialog.open)dialog.showModal()},
+    refresh(){if(dialog.open){index=Math.min(index,Math.max(0,getIssues().length-1));draw()}},dialog};
+}
+
 export function createCosmicTelescopeViewfinder(root=document){
   const dialog=root?.querySelector?.('#cosmicTelescopeDialog');
   const canvas=dialog?.querySelector?.('canvas');

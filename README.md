@@ -39,6 +39,11 @@ the model and library downloads contact Hugging Face and jsDelivr. Battery Saver
 skips the model, and keyword recall remains available when download or
 inference is unavailable.
 
+When Blip has gathered enough inspiration, he can publish an Orbit Stray zine
+at the mailbox beside the underpass noticeboard. Collect issues up close to
+read or download them; the shared archive keeps the latest twelve and resets
+with Blip's mind. Publication and collection are managed by the live host.
+
 ## Static deployment
 
 Publish this folder as a static site using GitHub Pages or Cloudflare Pages.

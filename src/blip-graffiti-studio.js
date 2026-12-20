@@ -513,6 +513,31 @@ export function captureSharedGraffiti(canvas) {
   return image;
 }
 
+export function captureZineMural(canvas,region=null,createCanvas=()=>document.createElement('canvas')){
+  if(!canvas)throw new TypeError('A mural canvas is required');
+  const thumbnail=createCanvas();thumbnail.width=96;thumbnail.height=48;
+  const context=thumbnail.getContext('2d',{willReadFrequently:true});
+  if(!context)throw new Error('Zine mural canvas is unavailable');
+  context.fillStyle='#eee8c8';context.fillRect(0,0,96,48);
+  if(region){
+    if(![region.x,region.y,region.width,region.height].every(Number.isFinite)||
+      region.width<=0||region.height<=0)throw new TypeError('Invalid zine mural bounds');
+    context.drawImage(canvas,region.x,region.y,region.width,region.height,0,0,96,48);
+  }else context.drawImage(canvas,0,0,96,48);
+  const pixels=context.getImageData(0,0,96,48);
+  const palette=[[19,28,37],[59,86,86],[135,180,158],[238,232,200]];
+  for(let i=0;i<pixels.data.length;i+=4){
+    const level=Math.min(3,Math.floor((pixels.data[i]*.299+pixels.data[i+1]*.587+
+      pixels.data[i+2]*.114)/64));
+    pixels.data[i]=palette[level][0];pixels.data[i+1]=palette[level][1];pixels.data[i+2]=palette[level][2];
+    pixels.data[i+3]=255;
+  }
+  context.putImageData(pixels,0,0);
+  const data=thumbnail.toDataURL('image/png');
+  if(!data.startsWith('data:image/png;base64,')||data.length>12000)throw new Error('Zine mural thumbnail is too large');
+  return data;
+}
+
 /** Paint one mark without altering the caller's canvas state or transform. */
 export function drawBlipStroke(ctx, stroke) {
   ctx.save();

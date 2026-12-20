@@ -24,7 +24,7 @@ const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8'
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
 const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlipArtCompletion,
-  queueBlipOffering,createCatBrains}=await import(actorUrl);
+  queueBlipOffering,createCatBrains,createEstateZineState,publishEstateZine,collectEstateZine}=await import(actorUrl);
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
   rollCosmicTelescopeUfoSighting,
@@ -129,6 +129,30 @@ test('cosmic garden growth is validated, host-managed, and synchronized',async()
   assert.match(host.errors.at(-1).message,/Invalid shared value/);
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).values.underpassCosmicGarden,state);
+});
+
+test('zine archives are host-managed, synchronized and saved',async()=>{
+  const room=fakeRoom();
+  let zines=publishEstateZine(createEstateZineState(),{brain:createBlipBrain(null,()=>.5),now:1000});
+  const host=peer(room,'host',100,action=>{
+    if(action.type!=='collect-zine')return{ok:false,message:'Unknown action'};
+    const next=collectEstateZine(zines,action.number);
+    if(!next)return{ok:false,message:'Issue unavailable'};
+    zines=next;host.sync.setValue('underpassEstateZines',JSON.stringify(zines));
+    return{ok:true,message:'Collected',zineState:zines};
+  }),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  host.sync.setValue('underpassEstateZines',JSON.stringify(zines));await settle();
+  assert.equal(JSON.parse(guest.values.filter(([name])=>name==='underpassEstateZines').at(-1)[1]).pending.number,1);
+  guest.sync.setValue('underpassEstateZines',JSON.stringify(collectEstateZine(zines,1)));
+  assert.equal(host.values.filter(([name])=>name==='underpassEstateZines').length,0);
+  const result=await guest.sync.requestShopAction({type:'collect-zine',number:1});await settle();
+  assert.equal(result.ok,true);assert.equal(result.zineState.pending,null);
+  assert.equal((await guest.sync.requestShopAction({type:'collect-zine',number:1})).ok,false);
+  room.runSaves();await settle();
+  assert.equal(JSON.parse(room.writes.at(-1).values.underpassEstateZines).archive[0].number,1);
+  host.sync.setValue('underpassEstateZines',JSON.stringify({...zines,archive:Array(13).fill(zines.archive[0])}));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
 });
 
 test('seasonal weather state is validated, host-managed, and synchronized',async()=>{
