@@ -567,6 +567,9 @@ function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry,{decorativ
     emissiveMap:texture,emissiveIntensity:.2,roughness:.3,metalness:.08});
   const screen=new THREE.Mesh(new THREE.PlaneGeometry(.48,.49),screenMaterial);
   screen.name='Animated pixel arcade screen';screen.position.set(0,1.03,.319);cabinet.add(screen);
+  const screenLight=new THREE.PointLight(decorative?'#c38cff':'#62f3dc',0,2.2,2);
+  screenLight.name=decorative?'Decorative arcade screen ambient light':'Arcade screen ambient light';
+  screenLight.position.set(0,1.03,.5);screenLight.castShadow=false;cabinet.add(screenLight);
   const controls=new THREE.Mesh(boxGeometry,dark);
   controls.name='Arcade cabinet controls';controls.scale.set(.49,.08,.2);controls.position.set(0,.68,.26);
   controls.rotation.x=-.14;cabinet.add(controls);
@@ -589,6 +592,9 @@ function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry,{decorativ
   const approach=decorative?null:new THREE.Vector3(position.x+front.x*.85,floorY,position.z+front.z*.85);
   let frame=0,lastDrawAt=-Infinity;
   function update(time,nightBlend){
+    const blend=Math.max(0,Math.min(1,nightBlend));
+    const pulse=.9+.1*(.5+.5*Math.sin(time*2.7+(decorative?1.1:0)));
+    screenLight.intensity=blend*(decorative?.16:.2)*pulse;
     if(time-lastDrawAt<.14)return;
     lastDrawAt=time;frame++;
     context.fillStyle=nightBlend>.18?'#100e28':'#151729';context.fillRect(0,0,96,96);
@@ -616,7 +622,7 @@ function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry,{decorativ
     texture.needsUpdate=true;
     screenMaterial.emissiveIntensity=.2+Math.max(0,Math.min(1,nightBlend))*.75;
   }
-  return {group:cabinet,screen,screenMaterial,texture,canvas,context,topSurface,topAnchor,
+  return {group:cabinet,screen,screenMaterial,screenLight,texture,canvas,context,topSurface,topAnchor,
     approach,groundY:floorY,position:cabinet.position,interactive:!decorative,update};
 }
 
@@ -951,6 +957,33 @@ function createNeighborhoodLighting(group,buildings){
     });
     if(changed)mesh.material=Array.isArray(mesh.material)?next:next[0];
   }
+  function addArcadeShadeGlow(site){
+    const fixturePattern=/gooseneck|lamp|shade|hood/i,innerPattern=/underside|inner|inside/i;
+    site.root.traverse(mesh=>{
+      if(!mesh.isMesh||!mesh.material)return;
+      const fixtureNames=[];
+      for(let parent=mesh;parent&&parent!==site.root;parent=parent.parent){
+        fixtureNames.push(parent.name||'');
+      }
+      const fixtureName=fixtureNames.join(' ');
+      const materials=Array.isArray(mesh.material)?mesh.material.slice():[mesh.material];
+      let changed=false;
+      const next=materials.map(material=>{
+        const materialName=material?.name||'';
+        const combinedName=`${fixtureName} ${materialName}`;
+        if(!material?.emissive||!fixturePattern.test(combinedName)||!innerPattern.test(combinedName)){
+          return material;
+        }
+        const glowing=material.clone(),dayColor=material.emissive.clone();
+        glowing.emissive.set('#ffcf87');glowing.emissiveIntensity=0;
+        glowingMaterials.push({material:glowing,dayIntensity:0,nightIntensity:.65,
+          dayColor,nightColor:new THREE.Color('#ffcf87')});
+        changed=true;
+        return glowing;
+      });
+      if(changed)mesh.material=Array.isArray(mesh.material)?next:next[0];
+    });
+  }
   function findAwningUnderside(site,centerPosition,frontDirection,halfDepth,width,height,minY){
     const up=new THREE.Vector3(0,1,0);
     let best=null,bestScore=Infinity;
@@ -983,11 +1016,26 @@ function createNeighborhoodLighting(group,buildings){
     const halfDepth=Math.abs(front.x)*size.x/2+Math.abs(front.z)*size.z/2;
     const projectedWidth=Math.abs(front.z)*size.x+Math.abs(front.x)*size.z;
     site.root.updateWorldMatrix(true,true);
+    addArcadeShadeGlow(site);
     const rig=new THREE.Group();rig.name='Arcade night lighting';
     rig.position.set(center.x,bounds.min.y,center.z);rig.rotation.y=yaw;group.add(rig);
     rig.updateWorldMatrix(true,true);
     const interiorPosition=new THREE.Vector3(0,size.y*.57,-halfDepth*.12);
     addPointLight(rig,'Arcade interior neon light','#9b5cff',.08,.9,9,interiorPosition);
+    // The arcade is a merged mesh, so these normalized bounds positions target its measured shade centers.
+    const measuredLampBoundsFractions=[
+      {side:'left',x:.03921055},
+      {side:'right',x:.9528975}
+    ];
+    for(const {side,x} of measuredLampBoundsFractions){
+      const lampWorld=new THREE.Vector3(
+        bounds.min.x+size.x*x,
+        bounds.min.y+size.y*.45764074-.12,
+        bounds.min.z+size.z*.14058812
+      );
+      addPointLight(rig,`Arcade ${side} gooseneck shade lamp point light`,'#ffd28e',0,1.1,6,
+        rig.worldToLocal(lampWorld));
+    }
     const signSurface=findFacadeSurface(site,center,front,halfDepth,projectedWidth,size.y,
       bounds.min.y,.75);
     if(signSurface){
@@ -995,7 +1043,7 @@ function createNeighborhoodLighting(group,buildings){
       const normalYaw=Math.atan2(signSurface.normal.x,signSurface.normal.z)-yaw;
       const signRig=new THREE.Group();signRig.name='Arcade roof neon sign lighting';
       signRig.position.copy(localPoint);signRig.rotation.y=normalYaw;rig.add(signRig);
-      const signWidth=Math.min(projectedWidth*.3,3.8),signHeight=Math.min(size.y*.12,.58);
+      const signWidth=Math.min(projectedWidth*.586,6.5),signHeight=Math.min(size.y*.14,.72);
       const bar=Math.max(.025,Math.min(.045,signHeight*.09)),halfWidth=signWidth/2,halfHeight=signHeight/2;
       addEmissiveBox(signRig,'Arcade roof neon sign cyan rail',signWidth,bar,bar,
         new THREE.Vector3(0,halfHeight,0),'#3bf0ff',.85);
