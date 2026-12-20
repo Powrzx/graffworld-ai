@@ -516,6 +516,81 @@ function buildVendingMachine(group,groundY,colliders,curiosityTargets,boxGeometr
   return {display,trim,light,group:machine,can,approach};
 }
 
+function buildArcadeCabinet(group,site,groundAt,colliders,boxGeometry){
+  if(!site?.root||!site.bounds)return null;
+  const bounds=site.bounds,size=bounds.getSize(new THREE.Vector3());
+  if(size.x<=.5||size.y<=1||size.z<=.5)return null;
+  const center=bounds.getCenter(new THREE.Vector3());
+  const front=new THREE.Vector3(-center.x,0,-center.z);
+  if(front.lengthSq()<.01)front.set(0,0,1);
+  front.normalize();
+  const facadeLeft=new THREE.Vector3(-front.z,0,front.x);
+  const halfDepth=Math.abs(front.x)*size.x/2+Math.abs(front.z)*size.z/2;
+  const yaw=Math.atan2(front.x,front.z);
+  const position=center.clone().addScaledVector(front,halfDepth+.12).addScaledVector(facadeLeft,1.2);
+  const floorY=groundAt(position.x,position.z,bounds.min.y);
+  if(!Number.isFinite(floorY))return null;
+
+  const cabinet=new THREE.Group();cabinet.name='Outdoor retro arcade cabinet';
+  cabinet.position.set(position.x,floorY,position.z);cabinet.rotation.y=yaw;group.add(cabinet);
+  const shell=new THREE.MeshStandardMaterial({color:'#252439',roughness:.72,metalness:.22,flatShading:true});
+  const edge=new THREE.MeshStandardMaterial({color:'#746493',roughness:.55,metalness:.3,flatShading:true});
+  const dark=new THREE.MeshStandardMaterial({color:'#111421',roughness:.38,metalness:.25});
+  const body=new THREE.Mesh(boxGeometry,shell);
+  body.name='Arcade cabinet body';body.scale.set(.68,1.52,.62);body.position.y=.76;
+  body.castShadow=true;body.receiveShadow=true;cabinet.add(body);
+  const marquee=new THREE.Mesh(boxGeometry,edge);
+  marquee.name='Arcade cabinet marquee';marquee.scale.set(.59,.2,.05);marquee.position.set(0,1.42,.325);
+  cabinet.add(marquee);
+  const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;
+  const context=canvas.getContext('2d');
+  if(!context)throw new Error('Arcade cabinet screen canvas is unavailable');
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestFilter;texture.generateMipmaps=false;
+  const screenMaterial=new THREE.MeshStandardMaterial({map:texture,emissive:'#ffffff',
+    emissiveMap:texture,emissiveIntensity:.2,roughness:.3,metalness:.08});
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(.48,.49),screenMaterial);
+  screen.name='Animated pixel arcade screen';screen.position.set(0,1.03,.319);cabinet.add(screen);
+  const controls=new THREE.Mesh(boxGeometry,dark);
+  controls.name='Arcade cabinet controls';controls.scale.set(.49,.08,.2);controls.position.set(0,.68,.26);
+  controls.rotation.x=-.14;cabinet.add(controls);
+  const buttons=new THREE.Mesh(boxGeometry,new THREE.MeshStandardMaterial({
+    color:'#ff6bd6',emissive:'#a92685',emissiveIntensity:.2
+  }));
+  buttons.name='Arcade cabinet buttons';buttons.scale.set(.11,.055,.07);
+  buttons.position.set(.13,.74,.36);buttons.rotation.x=-.14;cabinet.add(buttons);
+  const topSurface=new THREE.Mesh(new THREE.BoxGeometry(.74,.055,.66),
+    new THREE.MeshStandardMaterial({color:'#514868',roughness:.62,metalness:.2}));
+  topSurface.name='Arcade cabinet top walkable surface';topSurface.position.set(0,1.55,0);
+  topSurface.receiveShadow=true;cabinet.add(topSurface);
+  const collider=new THREE.Mesh(new THREE.BoxGeometry(.68,1.52,.62),
+    new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
+  collider.name='Arcade cabinet solid collider';collider.position.y=.76;cabinet.add(collider);colliders.push(collider);
+  const topAnchor=new THREE.Object3D();topAnchor.name='Arcade cabinet top comfy spot';
+  topAnchor.position.set(0,1.59,0);cabinet.add(topAnchor);
+  const approach=new THREE.Vector3(position.x+front.x*.85,floorY,position.z+front.z*.85);
+  let frame=0,lastDrawAt=-Infinity;
+  function update(time,nightBlend){
+    if(time-lastDrawAt<.14)return;
+    lastDrawAt=time;frame++;
+    context.fillStyle=nightBlend>.18?'#100e28':'#151729';context.fillRect(0,0,96,96);
+    for(let i=0;i<18;i++){
+      const x=(i*37+frame*3)%96,y=(i*53+Math.floor(frame/2))%96;
+      context.fillStyle=i%3===0?'#62f3dc':'#c388ff';context.fillRect(x,y,2,2);
+    }
+    const ufoX=16+(frame*3)%66;
+    context.fillStyle='#ff72d3';context.fillRect(ufoX,34,18,4);
+    context.fillRect(ufoX+4,30,10,4);context.fillStyle='#69f2de';
+    context.fillRect(ufoX+2,38,3,3);context.fillRect(ufoX+8,38,3,3);
+    context.fillRect(ufoX+14,38,3,3);
+    context.fillStyle='#f8e98d';context.fillRect(10,76,76,3);
+    texture.needsUpdate=true;
+    screenMaterial.emissiveIntensity=.2+Math.max(0,Math.min(1,nightBlend))*.75;
+  }
+  return {group:cabinet,screen,screenMaterial,texture,canvas,context,topSurface,topAnchor,
+    approach,groundY:floorY,position:cabinet.position,update};
+}
+
 function buildAlarmHatchback(group,groundY,colliders,boxGeometry){
   const car=new THREE.Group();car.name='Sensitive parked hatchback';car.position.set(47.2,groundY,-41.2);group.add(car);
   const body=new THREE.MeshStandardMaterial({color:'#475a69',roughness:.54,metalness:.34,flatShading:true});
@@ -920,7 +995,7 @@ export function createWorldDressing(scene,options={}){
   const materials=buildHorizonSkyline(group,bounds,bounds.max.y);
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
   const updateNeighborhoodLighting=createNeighborhoodLighting(group,options.neighborhoodBuildings);
-  let phone=null,vending=null,alarmCar=null,ambient=null;
+  let phone=null,vending=null,arcadeCabinet=null,alarmCar=null,ambient=null;
   if(roadNetwork){
     const boxGeometry=new THREE.BoxGeometry(1,1,1);
     phone=buildPhoneBox(group,roadNetwork.groundAt(54,-42.37)+.08,colliders,curiosityTargets,boxGeometry);
@@ -928,10 +1003,14 @@ export function createWorldDressing(scene,options={}){
     const vendingPosition=shopApproach?{x:shopApproach.x,z:shopApproach.z+2.6}:{x:76.15,z:42.1};
     vending=buildVendingMachine(group,roadNetwork.groundAt(vendingPosition.x,vendingPosition.z)+.08,
       colliders,curiosityTargets,boxGeometry,vendingPosition);
+    arcadeCabinet=buildArcadeCabinet(group,options.neighborhoodBuildings?.arcade?.[0],
+      (x,z,referenceY)=>options.getGroundHeight?.(x,z,referenceY)??roadNetwork.groundAt(x,z),
+      colliders,boxGeometry);
     alarmCar=buildAlarmHatchback(group,roadNetwork.groundAt(47.2,-41.2)+.08,colliders,boxGeometry);
     ambient=buildAmbientMicroLife(group,roadNetwork,colliders,curiosityTargets,options.streetlampHeads??[]);
   }
   scene.add(group);group.updateMatrixWorld(true);
+  if(arcadeCabinet)options.registerGroundModel?.(arcadeCabinet.topSurface);
   const groundAt=(x,z,referenceY)=>{
     if(x<bounds.min.x||x>bounds.max.x||z<bounds.min.z||z>bounds.max.z)return null;
     if(options.getGroundHeight){
@@ -975,6 +1054,7 @@ export function createWorldDressing(scene,options={}){
         vending.can.rotation.z=elapsed*1.6;
       }
     }
+    arcadeCabinet?.update(elapsed,buildingGlow);
     if(alarmCar){
       const alarming=actors?.alarming===true;
       alarmCar.hazards.forEach((light,index)=>{light.material.emissiveIntensity=
@@ -984,7 +1064,8 @@ export function createWorldDressing(scene,options={}){
     if(ambient)ambient.update(elapsed,glow);
     conePool.update(dt,elapsed,actors);
   }
-  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,phoneBox:phone?.booth||null,
+  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,arcadeCabinet,
+    phoneBox:phone?.booth||null,
     phoneLight:phone?.light||null,vendingMachine:vending?.group||null,vendingCan:vending?.can||null,
     vendingApproach:vending?.approach||null,alarmCar,update,
     kickableCones:conePool.kickableCones,registerCone:conePool.registerCone,

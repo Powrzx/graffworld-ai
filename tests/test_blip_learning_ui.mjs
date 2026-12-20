@@ -5,6 +5,23 @@ import test from 'node:test';
 const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
 const url=`data:text/javascript;base64,${source.toString('base64')}`;
 
+test('diary supports backdated offline entries and keeps identity prefixes',async()=>{
+  const {createDiary}=await import(url);
+  const previousDocument=globalThis.document,values=new Map();
+  globalThis.document={createElement:()=>({style:{},append(...children){this.children=children}})};
+  try{
+    const diaryList={children:[],replaceChildren(){this.children=[]},append(entry){this.children.push(entry)}};
+    const diaryCount={textContent:''};
+    const diary=createDiary({worldStore:{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)},
+      diaryList,diaryCount,getAlienIdentity:()=>({displayName:'Blip',trueNameDiscovered:true})});
+    diary.logAt('Visited the arcade after dark.',Date.UTC(2026,0,1,18));
+    assert.match(diary.savedLogs[0].time,/^\d{1,2}:\d{2}/);
+    assert.equal(diary.savedLogs[0].text,'Blip: Visited the arcade after dark.');
+    assert.deepEqual(JSON.parse(values.get('underpassDiary')),diary.savedLogs);
+    assert.throws(()=>diary.logAt('Bad timestamp',-1),/timestamp/);
+  }finally{globalThis.document=previousDocument}
+});
+
 test('familiarity learning renderer presents opinions, art identity and timestamped episodes as text',async()=>{
   const {createBlipLearningRenderer}=await import(url);
   const createList=()=>({items:[],replaceChildren(){this.items=[]},append(item){this.items.push(item)}});
@@ -33,10 +50,11 @@ test('familiarity learning renderer presents opinions, art identity and timestam
 test('brain scan avoids DOM work while closed and renders live telemetry while open',async()=>{
   const {updateBrainScanUI}=await import(url);
   const ids=['brainScanPulse','brainScanBpm','brainScanAuthority','brainScanRing','brainScanCountdown',
+    'brainScanGeminiStatus','brainScanLastTool',
     'brainScanGoal','brainScanReason','brainScanAttention','brainScanDailyCount','brainScanDailyPreview','brainScanBeliefCount',
     'brainScanBeliefPreview','brainScanTreasureCount','brainScanTreasurePreview','brainScanFavoriteTrack','brainScanStanding',
     'brainScanStandingFill'];
-  const elements=new Map(ids.map(id=>[`#${id}`,{textContent:'',style:{setProperty(name,value){this[name]=value}},
+  const elements=new Map(ids.map(id=>[`#${id}`,{textContent:'',dataset:{},style:{setProperty(name,value){this[name]=value}},
     classList:{toggle(){}},setAttribute(name,value){this[name]=value}}]));
   const structuresContainer={children:[],append(row){this.children.push(row)}};
   elements.set('#brainScanStructures',structuresContainer);
@@ -68,6 +86,8 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
         knownName:'Spinning-Window Box',discovered:false,isNewStructure:true,nameLearned:false,observations:0}
     },
     dailyBuffer:[{text:'Found a £2 coin.',at:1200}],coreBeliefs:[],treasuredMemories:[],
+    geminiStatus:{mode:'COOLDOWN',cooldownUntil:42000,lastToolInvoked:'search_earth_archive',
+      lastToolSummary:'Read the moon summary',lastToolAt:1800},
     musicMemory:{'jazzy-boom-bap':{id:'jazzy-boom-bap',label:'Jazzy Boom-Bap · Boom-Bap',listens:5,affinity:.8}},
     hobbies:{streetArt:{xp:35},radioAstronomy:{xp:0},catWhispering:{xp:0},skateCulture:{xp:0},urbanScavenging:{xp:0}},
     blipStanding:24};
@@ -81,6 +101,9 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   }finally{globalThis.document=previousDocument}
   assert.equal(elements.get('#brainScanBpm').textContent,'ALERT · 96 BPM');
   assert.equal(elements.get('#brainScanAuthority').textContent,'GUEST SYNC');
+  assert.equal(elements.get('#brainScanGeminiStatus').textContent,'COOLDOWN (40s) · LOCAL BRAIN');
+  assert.equal(elements.get('#brainScanGeminiStatus').dataset.state,'cooldown');
+  assert.equal(elements.get('#brainScanLastTool').textContent,'SEARCH EARTH ARCHIVE · Read the moon summary');
   assert.equal(elements.get('#brainScanGoal').textContent,'Explore a curiosity · Travel to a curiosity');
   assert.equal(elements.get('#brainScanReason').textContent,brain.lastFiredReason);
   assert.equal(elements.get('#brainScanAttention').textContent,'HEARD · Distant phone ring by Flats');
@@ -91,6 +114,18 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   assert.equal(buildingRows.get('community-garden').textContent,'Crooked Timber Hut · MAPPING 1/3');
   assert.equal(buildingRows.get('arcade').textContent,'Retro Arcade · LEARNED');
   assert.equal(structuresContainer.children[0].textContent,'Spinning-Window Box · UNCHARTED');
+});
+
+test('Gemini status pill exposes ready, cooldown, and local-only states',async()=>{
+  const {updateGeminiStatusPill}=await import(url);
+  const pill={textContent:'',dataset:{},classList:{toggle(name,value){this[name]=value}},setAttribute(){}};
+  updateGeminiStatusPill(pill,{mode:'GEMINI_READY',cooldownUntil:0},1000);
+  assert.equal(pill.textContent,'GEMINI READY · AGENT ACTIVE');
+  assert.equal(pill.dataset.state,'ready');
+  updateGeminiStatusPill(pill,{mode:'COOLDOWN',cooldownUntil:52500},1000);
+  assert.equal(pill.textContent,'COOLDOWN (52s) · LOCAL BRAIN');
+  updateGeminiStatusPill(pill,{mode:'LOCAL_ONLY',cooldownUntil:0},1000);
+  assert.equal(pill.textContent,'LOCAL BRAIN ONLY');
 });
 
 test('Blip reset requires a second click and reveals every beacon again',async()=>{

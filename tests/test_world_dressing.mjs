@@ -42,6 +42,41 @@ test('horizon and perimeter use bounded draw calls while registering four solid 
   assert.ok(dressing.group.getObjectByName('Cool horizon windows').count>0);
 });
 
+test('one grounded pixel arcade cabinet has solid collision and a registered cat perch',()=>{
+  const previousDocument=globalThis.document;
+  const context={fillRect(){},set fillStyle(value){this._fillStyle=value},get fillStyle(){return this._fillStyle}};
+  globalThis.document={createElement:()=>({getContext:()=>context})};
+  try{
+    const scene=new THREE.Scene(),ground=new THREE.Mesh(new THREE.PlaneGeometry(294,240),
+      new THREE.MeshBasicMaterial());
+    ground.rotation.x=-Math.PI/2;ground.position.y=.044;scene.add(ground);
+    const building=new THREE.Mesh(new THREE.BoxGeometry(8,4,5),new THREE.MeshBasicMaterial());
+    building.position.set(8,2,88);scene.add(building);scene.updateMatrixWorld(true);
+    const registeredGround=[];
+    const dressing=createWorldDressing(scene,{bounds,groundSurfaces:[ground],
+      neighborhoodBuildings:{arcade:[{root:building,bounds:new THREE.Box3().setFromObject(building)}]},
+      getGroundHeight:()=>.044,registerGroundModel:mesh=>registeredGround.push(mesh)});
+    dressing.group.updateMatrixWorld(true);
+    const cabinet=dressing.arcadeCabinet;
+    assert.ok(cabinet);
+    assert.equal(cabinet.group.name,'Outdoor retro arcade cabinet');
+    assert.equal(cabinet.groundY,.044);
+    const front=new THREE.Vector3(-8,0,-88).normalize();
+    const facadeLeft=new THREE.Vector3(-front.z,0,front.x);
+    const fromBuilding=cabinet.group.position.clone().sub(new THREE.Vector3(8,2,88));
+    assert.ok(Math.abs(fromBuilding.dot(front)-(Math.abs(front.x)*4+Math.abs(front.z)*2.5+.12))<1e-6);
+    assert.ok(Math.abs(fromBuilding.dot(facadeLeft)-1.2)<1e-6);
+    assert.equal(cabinet.texture.colorSpace,THREE.SRGBColorSpace);
+    assert.equal(registeredGround[0],cabinet.topSurface);
+    assert.ok(dressing.colliders.some(mesh=>mesh.name==='Arcade cabinet solid collider'));
+    assert.equal(cabinet.group.getObjectByName('Animated pixel arcade screen'),cabinet.screen);
+    let spheres=0;cabinet.group.traverse(object=>{if(object.geometry?.type==='SphereGeometry')spheres++});
+    assert.equal(spheres,0);
+    dressing.update(.2,1,{nightBlend:1,buildingLightBlend:1});
+    assert.ok(cabinet.screenMaterial.emissiveIntensity>.2);
+  }finally{globalThis.document=previousDocument}
+});
+
 test('the perimeter seals all four ground edges and the hard clamp keeps actors inside',()=>{
   const scene=new THREE.Scene(),dressing=createWorldDressing(scene,{bounds});
   const collision=createCharacterCollision(THREE,()=>{},()=>0);

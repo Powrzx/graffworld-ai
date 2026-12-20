@@ -4,13 +4,29 @@ import { readFile } from 'node:fs/promises';
 
 // Import as an ES module even when the host project has no package.json.
 const source = await readFile(new URL('../src/blip-graffiti-studio.js', import.meta.url), 'utf8');
-const { generateAlienPiece, drawBlipStroke, BLIP_GRAFFITI_SURFACE_IDS } = await import(
+const { generateAlienPiece, drawBlipStroke, BLIP_GRAFFITI_SURFACE_IDS,
+  normalizeGeminiGraffitiDirective,createDirectedGraffitiArtConcept } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 );
 
 test('garage wall is a supported graffiti canvas',()=>{
   assert.ok(BLIP_GRAFFITI_SURFACE_IDS.includes('garage'));
   assert.equal(new Set(BLIP_GRAFFITI_SURFACE_IDS).size,BLIP_GRAFFITI_SURFACE_IDS.length);
+});
+
+test('Gemini graffiti directions are normalized into a valid art concept',()=>{
+  const directive=normalizeGeminiGraffitiDirective({
+    wallId:'east',concept:' Moonlit cats ',palette:['#AABBCC','#112233']
+  });
+  const art=createDirectedGraffitiArtConcept(directive,{
+    style:'bubble',word:'ORBIT',complexity:2,glowAccent:false
+  });
+  assert.equal(art.motif,'cats');
+  assert.deepEqual(art.palette,['#aabbcc','#112233']);
+  assert.equal(art.inspirationNote,'Moonlit cats');
+  assert.throws(()=>normalizeGeminiGraffitiDirective({
+    wallId:'roof',concept:'A moon',palette:['#112233','#445566']
+  }),/Invalid Gemini graffiti/);
 });
 
 function randomSeed(seed) {

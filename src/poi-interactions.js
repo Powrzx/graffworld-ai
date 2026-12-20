@@ -1,3 +1,124 @@
+export function createArcadeCabinetController({getBalance,charge,onInsufficient=()=>{}}){
+  if(typeof getBalance!=='function'||typeof charge!=='function'||typeof onInsufficient!=='function'){
+    throw new TypeError('Arcade cabinet transaction dependencies are unavailable');
+  }
+  function play(){
+    const balance=getBalance();
+    if(!Number.isSafeInteger(balance)||balance<0)throw new TypeError('Pocket change balance is invalid');
+    if(balance<50){onInsufficient();return{ok:false,message:'Need 50p Pocket Change'};}
+    if(charge(50)!==true)return{ok:false,message:'Arcade purchase could not be saved'};
+    return{ok:true};
+  }
+  return{play};
+}
+
+export function createArcadeCabinetAudio({getAudioState}){
+  if(typeof getAudioState!=='function')throw new TypeError('Arcade audio state is unavailable');
+  let nextAttractAt=0,playbackUntil=0;
+  function schedule(frequency,start,duration,volume=.035){
+    const state=getAudioState(),context=state?.audioContext;
+    if(!state?.soundOn||state.ambientVolume<=0||!context||context.state!=='running')return false;
+    const oscillator=context.createOscillator(),gain=context.createGain();
+    oscillator.type='square';oscillator.frequency.setValueAtTime(frequency,start);
+    gain.gain.setValueAtTime(volume,start);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    oscillator.connect(gain).connect(state.audioNodes?.masterAmbientGain||context.destination);
+    oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
+    oscillator.start(start);oscillator.stop(start+duration);
+    return true;
+  }
+  function playSequence(frequencies,spacing=.19,volume=.035){
+    const state=getAudioState(),context=state?.audioContext;
+    if(!state?.soundOn||state.ambientVolume<=0||!context||context.state!=='running')return false;
+    const start=context.currentTime+.015;
+    frequencies.forEach((frequency,index)=>schedule(frequency,start+index*spacing,.14,volume));
+    playbackUntil=start+frequencies.length*spacing;
+    return true;
+  }
+  function playAttract(){
+    const state=getAudioState(),context=state?.audioContext;
+    if(!context)return false;
+    playbackUntil=context.currentTime+.14;
+    return schedule(880,context.currentTime+.01,.12,.018);
+  }
+  function playCelebration(){
+    return playSequence([659,784,880,1047,880,1047,1175,1319,1175,1047,880,784,659,784,880,1175],.19,.04);
+  }
+  function playBuzz(){
+    const state=getAudioState(),context=state?.audioContext;
+    if(!context)return false;
+    playbackUntil=context.currentTime+.18;
+    return schedule(110,context.currentTime+.01,.16,.025);
+  }
+  function update(distance,elapsed){
+    if(!Number.isFinite(distance)||distance<0||!Number.isFinite(elapsed)||elapsed<0){
+      throw new TypeError('Arcade audio proximity is invalid');
+    }
+    if(distance>5||elapsed<nextAttractAt)return false;
+    const state=getAudioState(),context=state?.audioContext;
+    if(context&&context.currentTime<playbackUntil)return false;
+    nextAttractAt=elapsed+5.5;
+    return playAttract();
+  }
+  return{playAttract,playCelebration,playBuzz,update};
+}
+
+const blipToolHandlers=[
+  'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
+  'direct_graffiti_piece','social_chirp'
+];
+const blipToolWallIds=['east','west','billboard','skate','halfpipe','funbox','garage'];
+function toolArgsMatch(args,required,optional=[]){
+  return args&&typeof args==='object'&&!Array.isArray(args)&&
+    required.every(key=>Object.hasOwn(args,key))&&
+    Object.keys(args).every(key=>required.includes(key)||optional.includes(key));
+}
+export function validateBlipToolArguments(name,args){
+  if(name==='search_earth_archive'&&toolArgsMatch(args,['topic'])&&
+    typeof args.topic==='string'&&args.topic.trim().length>0&&args.topic.trim().length<=80){
+    return {topic:args.topic.trim()};
+  }
+  if(name==='spend_pocket_change'&&toolArgsMatch(args,['item'])&&
+    ['arcade_cabinet','vending_machine','graff_shop'].includes(args.item)){
+    return {item:args.item};
+  }
+  if(name==='adjust_boombox'&&toolArgsMatch(args,['mode'],['trackIndex'])&&
+    ['pause','track'].includes(args.mode)&&
+    (args.mode==='pause'&&args.trackIndex===undefined||
+      args.mode==='track'&&Number.isInteger(args.trackIndex)&&args.trackIndex>=0&&args.trackIndex<BOOMBOX_TRACKS.length)){
+    return {mode:args.mode,...(args.trackIndex===undefined?{}:{trackIndex:args.trackIndex})};
+  }
+  if(name==='leave_world_marker'&&toolArgsMatch(args,['kind','note'])&&
+    ['pebble_cairn','chalk_glyph'].includes(args.kind)&&typeof args.note==='string'&&
+    args.note.trim().length>0&&args.note.trim().length<=100){
+    return {kind:args.kind,note:args.note.trim()};
+  }
+  if(name==='direct_graffiti_piece'&&toolArgsMatch(args,['wallId','concept','palette'])&&
+    blipToolWallIds.includes(args.wallId)&&typeof args.concept==='string'&&args.concept.trim().length>0&&
+    args.concept.trim().length<=120&&Array.isArray(args.palette)&&args.palette.length>=2&&args.palette.length<=4&&
+    args.palette.every(color=>typeof color==='string'&&/^#[\da-f]{6}$/i.test(color))){
+    return {wallId:args.wallId,concept:args.concept.trim(),palette:args.palette.map(color=>color.toLowerCase())};
+  }
+  if(name==='social_chirp'&&toolArgsMatch(args,['action'])&&['group_stroll','feed_pigeons'].includes(args.action)){
+    return {action:args.action};
+  }
+  throw new TypeError(`Invalid arguments for Blip tool: ${String(name)}`);
+}
+export function createBlipTools(handlers){
+  if(!handlers||typeof handlers!=='object'||Array.isArray(handlers)||
+    blipToolHandlers.some(name=>typeof handlers[name]!=='function')){
+    throw new TypeError('Blip tool handlers are incomplete');
+  }
+  async function execute(name,args){
+    if(!blipToolHandlers.includes(name))throw new RangeError(`Unknown Blip tool: ${String(name)}`);
+    const result=await handlers[name](validateBlipToolArguments(name,args));
+    if(result===false||result?.ok===false)return{ok:false,message:result?.message||'Tool action was not completed'};
+    if(result?.ok===true)return{...result,message:String(result.message||'Tool action completed').slice(0,200)};
+    return{ok:true,message:String(result?.message||'Tool action completed').slice(0,200)};
+  }
+  return{execute};
+}
+
 export function resetBlipPoiProgress({foundBeacons,beaconGroups,saveBeaconCollection,renderBeaconCount}){
   if(!Array.isArray(foundBeacons)||!beaconGroups||typeof beaconGroups.values!=='function'||
     typeof saveBeaconCollection!=='function'||typeof renderBeaconCount!=='function'){

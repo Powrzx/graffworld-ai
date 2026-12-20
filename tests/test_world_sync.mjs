@@ -23,7 +23,8 @@ const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorS
 const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlipArtCompletion,
   queueBlipOffering}=await import(actorUrl);
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
-  phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger}=await import(poiUrl);
+  phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
+  createArcadeCabinetController}=await import(poiUrl);
 const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
 const {captureSharedGraffiti}=await import(`data:text/javascript;base64,${artSource.toString('base64')}`);
 
@@ -122,6 +123,49 @@ test('discovered building names synchronize and persist only from the elected ho
   assert.match(host.errors.at(-1).message,/Invalid shared value/);
 });
 
+test('arcade play charges exactly 50p and offline checkpoints synchronize from the ready host',async()=>{
+  let balance=75,insufficient=0;
+  const arcade=createArcadeCabinetController({getBalance:()=>balance,
+    charge:fee=>{if(balance<fee)return false;balance-=fee;return true},
+    onInsufficient:()=>insufficient++});
+  assert.deepEqual(arcade.play(),{ok:true});
+  assert.equal(balance,25);
+  assert.equal(arcade.play().message,'Need 50p Pocket Change');
+  assert.equal(insufficient,1);
+  assert.throws(()=>createArcadeCabinetController({getBalance:()=>-1,charge:()=>true}).play(),/balance/);
+
+  const room=fakeRoom();let hostReady=0,guestReady=0;
+  const host=peer(room,'host',100,undefined,undefined,undefined,()=>hostReady++);
+  const guest=peer(room,'guest',200,undefined,undefined,undefined,()=>guestReady++);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  host.sync.activate();
+  assert.equal(hostReady,1);
+  assert.equal(guestReady,0);
+  const checkpoint=JSON.stringify({version:1,lastActiveAt:123456});
+  host.sync.setValue('underpassOfflineCatchup',checkpoint);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassOfflineCatchup').at(-1)[1],checkpoint);
+  guest.sync.setValue('underpassOfflineCatchup',JSON.stringify({version:1,lastActiveAt:999999}));
+  assert.equal(host.values.filter(([name])=>name==='underpassOfflineCatchup').length,0);
+  host.sync.setValue('underpassOfflineCatchup',JSON.stringify({version:1,lastActiveAt:-1}));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+});
+
+test('Blip world markers are validated and synchronized only by the live host',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const marker={id:'marker-1',kind:'chalk_glyph',note:'A quiet place',x:2,y:.04,z:3,at:1000};
+  const state=JSON.stringify([marker]);
+  host.sync.setValue('underpassBlipMarkers',state);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassBlipMarkers').at(-1)[1],state);
+  host.sync.setValue('underpassBlipMarkers',JSON.stringify([{...marker,kind:'unknown'}]));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+  const errorCount=host.errors.length;
+  guest.sync.setValue('underpassBlipMarkers',state);
+  assert.equal(host.errors.length,errorCount);
+  room.runSaves();await settle();
+  assert.equal(room.writes.at(-1).values.underpassBlipMarkers,state);
+});
+
 function fakeRoom(initial={walls:{},values:{}}){
   const channels=new Set(),messages=[],writes=[],timers=new Map();
   let nextTimer=0,data=structuredClone(initial);
@@ -174,14 +218,14 @@ function fakeRoom(initial={walls:{},values:{}}){
   return{createClient,channels,messages,writes,disconnect,setTimer,clearTimer,runSaves};
 }
 
-function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest){
+function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady){
   const values=[],walls=[],poses=[],statuses=[],errors=[];let sequence=0;
   const sync=createWorldSync({createClient:room.createClient,now:()=>typeof joinedAt==='function'?joinedAt():joinedAt,
     makeId:()=>`${id}-${++sequence}`,
     setTimer:room.setTimer,clearTimer:room.clearTimer,
     onValue:(...args)=>values.push(args),onWall:(...args)=>walls.push(args),onPose:pose=>poses.push(pose),
     onStatus:status=>statuses.push(status),onError:error=>errors.push(error),onShopAction,onOfferingRequest,
-    onVisitorRitualRequest});
+    onVisitorRitualRequest,onHostReady});
   return{sync,values,walls,poses,statuses,errors};
 }
 async function settle(){for(let i=0;i<100;i++)await Promise.resolve()}

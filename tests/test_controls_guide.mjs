@@ -146,11 +146,12 @@ test('familiarity progress and learned items update even while the dialog is clo
   assert.equal(badge.textContent,'100%');assert.equal(attributes['aria-valuenow'],'100');
 });
 
-function setup({storage=new Map(),touch=false,storageFails=false}={}){
+function setup({storage=new Map(),touch=false,storageFails=false,onOpenPhone=()=>{}}={}){
   const previous=Object.fromEntries(['window','document','navigator','setTimeout','clearTimeout']
     .map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
   const nodes=new Map();
-  for(const id of ['controlsHelpButton','controlsHelpPanel','controlsHelpClose','welcomeControls','welcomeControlsText','welcomeControlsClose']){
+  for(const id of ['controlsHelpButton','controlsHelpPanel','controlsHelpClose','aboutPhoneButton',
+    'welcomeControls','welcomeControlsText','welcomeControlsClose']){
     nodes.set(`#${id}`,new Target());
   }
   const button=nodes.get('#controlsHelpButton'),panel=nodes.get('#controlsHelpPanel'),
@@ -168,12 +169,26 @@ function setup({storage=new Map(),touch=false,storageFails=false}={}){
     clearTimeout:id=>timers.delete(id)})){
     Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});
   }
-  const guide=createControlsGuide({canvas});
-  return{guide,document,canvas,button,panel,close,banner,message,timers,nodes,
+  const phoneButton=nodes.get('#aboutPhoneButton');
+  const guide=createControlsGuide({canvas,onOpenPhone});
+  return{guide,document,canvas,button,panel,close,phoneButton,banner,message,timers,nodes,
     cleanup(){for(const [name,descriptor] of Object.entries(previous)){
       if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];
     }}};
 }
+
+test('phone QR button closes About & Controls before opening the phone modal',()=>{
+    let opened=0;
+    const s=setup({onOpenPhone:()=>{opened++}});
+    try{
+      s.button.dispatch('click');
+      assert.equal(s.panel.hidden,false);
+      s.phoneButton.dispatch('click');
+      assert.equal(s.panel.hidden,true);
+      assert.equal(s.button.attributes['aria-expanded'],'false');
+      assert.equal(opened,1);
+    }finally{s.cleanup()}
+});
 
 test('welcome uses desktop text, dismisses on canvas without consuming input, and is once per tab',()=>{
   const storage=new Map(),s=setup({storage});

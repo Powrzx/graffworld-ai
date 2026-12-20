@@ -15,12 +15,13 @@ const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoo
   'underpassPersonality','underpassComfySpots','underpassAlienBeacons','underpassRadioTransmissions',
   'underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn','underpassBlipRequests',
   'underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory','underpassSleepState',
-  'underpassWeatherState']);
+  'underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers','underpassEarthResearch']);
 const hostManagedValues=new Set(['underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain',
   'underpassAlienIdentity','underpassPersonality','underpassComfySpots','underpassAlienBeacons',
   'underpassRadioTransmissions','underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn',
   'underpassBlipRequests','underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory',
-  'underpassSleepState','underpassWeatherState']);
+  'underpassSleepState','underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers',
+  'underpassEarthResearch']);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox','garage',
   'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox','glow-garage']);
 
@@ -30,11 +31,13 @@ export function isOnlineWorld(location,fileSaveSupported=false){
 }
 
 export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,onShopAction=()=>({ok:false,message:'Shop unavailable'}),
-  onOfferingRequest=()=>false,onVisitorRitualRequest=()=>false,now=()=>Date.now(),makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
+  onOfferingRequest=()=>false,onVisitorRitualRequest=()=>false,onHostReady=()=>{},now=()=>Date.now(),
+  makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
   const id=makeId();
   let joinedAt=null;
-  let client,channel,connected=false,hostId=null,ready=false,onlineCount=0,saveTimer=null,saving=false,dirty=false,active=true;
+  let client,channel,connected=false,hostId=null,ready=false,hostReadyNotified=false,onlineCount=0,
+    saveTimer=null,saving=false,dirty=false,active=true;
   let wallQueue=Promise.resolve();
   let activityQueue=Promise.resolve();
   let state={walls:{},values:{}};
@@ -46,6 +49,14 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   function status(){onStatus({connected,host:connected&&hostId===id,guest:connected&&!!hostId&&hostId!==id,count:onlineCount})}
   function isHost(){return connected&&hostId===id}
   function isGuest(){return connected&&!!hostId&&hostId!==id}
+  function notifyHostReady(){
+    if(!ready||!isHost()||hostReadyNotified)return;
+    hostReadyNotified=true;
+    try{
+      const result=onHostReady();
+      if(result&&typeof result.then==='function')Promise.resolve(result).catch(report);
+    }catch(error){report(error)}
+  }
   async function withTimeout(promise,message){
     let timer;
     try{
@@ -90,6 +101,8 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     try{
       const parsed=JSON.parse(value);
       if(name==='underpassWeatherState')return value.length<=2048&&validWeatherState(parsed);
+      if(name==='underpassOfflineCatchup')return value.length<=1024&&parsed&&typeof parsed==='object'&&
+        !Array.isArray(parsed)&&parsed.version===1&&Number.isFinite(parsed.lastActiveAt)&&parsed.lastActiveAt>=0;
       if(name==='underpassBlipBrain')return value.length<=maxBrainLength&&validBlipBrain(parsed);
       if(name==='underpassDiary')return Array.isArray(parsed)&&parsed.length<=80&&
         parsed.every(entry=>entry&&typeof entry.time==='string'&&entry.time.length<=50&&
@@ -139,6 +152,19 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
           parsed.placements[side].every(position=>Number.isFinite(position)&&position>=0&&position<=1));
       if(name==='underpassBlipBuilds')return Array.isArray(parsed)&&parsed.length<=20&&
         parsed.every(build=>build&&typeof build.type==='string'&&build.type.length<=80);
+      if(name==='underpassBlipMarkers')return Array.isArray(parsed)&&parsed.length<=20&&
+        parsed.every(marker=>marker&&typeof marker==='object'&&!Array.isArray(marker)&&
+          Object.keys(marker).sort().join(',')==='at,id,kind,note,x,y,z'&&
+          typeof marker.id==='string'&&marker.id.length>0&&marker.id.length<=128&&
+          ['pebble_cairn','chalk_glyph'].includes(marker.kind)&&typeof marker.note==='string'&&marker.note.length<=100&&
+          ['x','y','z'].every(key=>Number.isFinite(marker[key])&&Math.abs(marker[key])<10000)&&
+          Number.isFinite(marker.at)&&marker.at>=0);
+      if(name==='underpassEarthResearch')return Array.isArray(parsed)&&parsed.length<=30&&
+        parsed.every(entry=>entry&&typeof entry==='object'&&!Array.isArray(entry)&&
+          typeof entry.title==='string'&&entry.title.length>0&&entry.title.length<=80&&
+          typeof entry.interpretation==='string'&&entry.interpretation.length>0&&entry.interpretation.length<=240&&
+          typeof entry.source==='string'&&entry.source.length<=40&&typeof entry.time==='string'&&entry.time.length<=100&&
+          Number.isFinite(entry.at)&&entry.at>=0);
       if(name==='underpassLocalThoughtHistory')return Array.isArray(parsed)&&parsed.length<=20&&
         parsed.every(thought=>typeof thought==='string'&&thought.length<=400);
       if(name==='underpassSleepState')return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)&&
@@ -308,6 +334,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       scheduleSave();
       if(ready)broadcastState();
     }
+    notifyHostReady();
   }
   async function start(){
     client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
@@ -374,6 +401,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     ready=true;
     for(const [event,payload] of pending.splice(0))receive(event,payload);
     publish('sync-request',{sender:id});
+    notifyHostReady();
   }
   function setValue(name,value){
     if(!connected||!allowedValues.has(name))return;

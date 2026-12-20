@@ -35,6 +35,23 @@ export function updateWeatherSelect(select,mode){
   return select.value===mode;
 }
 
+export function updateGeminiStatusPill(pill,status,now=Date.now()){
+  if(!pill)return false;
+  const active=status?.mode==='GEMINI_READY'||
+    status?.mode==='COOLDOWN'&&Number.isFinite(status.cooldownUntil)&&status.cooldownUntil<=now;
+  const cooling=status?.mode==='COOLDOWN'&&!active&&Number.isFinite(status.cooldownUntil);
+  const seconds=cooling?Math.max(1,Math.ceil((status.cooldownUntil-now)/1000)):0;
+  const label=active?'GEMINI READY · AGENT ACTIVE'
+    :cooling?`COOLDOWN (${seconds}s) · LOCAL BRAIN`:'LOCAL BRAIN ONLY';
+  pill.textContent=label;
+  pill.dataset.state=active?'ready':cooling?'cooldown':'local';
+  pill.classList?.toggle('is-ready',active);
+  pill.classList?.toggle('is-cooldown',cooling);
+  pill.classList?.toggle('is-local',!active&&!cooling);
+  pill.setAttribute?.('aria-label',label);
+  return label;
+}
+
 export function createOrbitLoader({root=globalThis.document,setTimeoutFn=globalThis.setTimeout,initialProgress=0}={}){
   const overlay=root?.querySelector('#orbit-loader');
   const progress=root?.querySelector('#orbit-loader-progress');
@@ -96,6 +113,15 @@ export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAI
   const pulse=query('#brainScanPulse'),bpmLabel=brain.currentBpmLabel||'CURIOUS · 68 BPM';
   query('#brainScanBpm').textContent=bpmLabel;
   query('#brainScanAuthority').textContent=authority;
+  updateGeminiStatusPill(query('#brainScanGeminiStatus'),brain.geminiStatus,now);
+  const lastTool=query('#brainScanLastTool');
+  if(lastTool){
+    const tool=brain.geminiStatus?.lastToolInvoked;
+    lastTool.textContent=tool
+      ?`${tool.replaceAll('_',' ').toUpperCase()}${brain.geminiStatus.lastToolSummary
+        ?` · ${brain.geminiStatus.lastToolSummary}`:''}`
+      :'No tool invoked yet.';
+  }
   const bpm=Number(bpmLabel.match(/(\d{2,3}) BPM$/)?.[1])||68;
   pulse.style.setProperty('--brain-pulse-duration',`${60/bpm}s`);
   const interval=Math.max(1000,brain.heartbeatIntervalMs||5000),elapsed=Math.max(0,now-(brain.heartbeatAt||now));
@@ -322,10 +348,11 @@ export function createBlipLearningRenderer({opinionsElement,memoriesElement,artE
   return {render};
 }
 
-export function createControlsGuide({canvas}){
+export function createControlsGuide({canvas,onOpenPhone=()=>{}}){
+  if(typeof onOpenPhone!=='function')throw new TypeError('Phone modal callback must be a function');
   const button=document.querySelector('#controlsHelpButton'),panel=document.querySelector('#controlsHelpPanel');
   const banner=document.querySelector('#welcomeControls'),message=document.querySelector('#welcomeControlsText');
-  const closeButton=document.querySelector('#controlsHelpClose');
+  const closeButton=document.querySelector('#controlsHelpClose'),phoneButton=document.querySelector('#aboutPhoneButton');
   const sessionKey='graffworldControlsHintSeen';
   let welcomeShown=false,timer=null;
   function closePanel(restoreFocus=false){
@@ -337,6 +364,10 @@ export function createControlsGuide({canvas}){
     if(!panel.hidden)closeButton.focus();
   });
   closeButton.addEventListener('click',()=>closePanel(true));
+  phoneButton?.addEventListener('click',()=>{
+    closePanel();
+    void onOpenPhone();
+  });
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!panel.hidden)closePanel(true);
   });
@@ -527,16 +558,19 @@ export function createDiary({worldStore,diaryList,diaryCount,getAlienIdentity}){
     for(const entry of entries){const li=document.createElement('li'),time=document.createElement('time'),text=document.createElement('span');time.textContent=entry.time;text.textContent=entry.text;li.append(time,text);diaryList.append(li)}
     diaryCount.textContent=`TODAY · ${String(savedLogs.length).padStart(2,'0')}`;
   }
-  function log(text){
+  function logAt(text,at){
+    if(!Number.isFinite(at)||at<0||at>8640000000000000)throw new TypeError('Diary timestamp is invalid');
     const alienIdentity=getAlienIdentity();
     const entryText=String(text);
     const namedEntry=alienIdentity.trueNameDiscovered&&
       !entryText.toLowerCase().startsWith(`${alienIdentity.displayName.toLowerCase()}:`)
       ?`${alienIdentity.displayName}: ${entryText}`:entryText;
-    const now=new Date();savedLogs.push({time:now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),text:namedEntry});
+    const time=new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    savedLogs.push({time,text:namedEntry});
     if(savedLogs.length>80)savedLogs.splice(0,savedLogs.length-80);
     worldStore.setItem('underpassDiary',JSON.stringify(savedLogs));renderLogs();
   }
+  function log(text){logAt(text,Date.now())}
   function replaceLogs(value){
     const entries=JSON.parse(value);
     if(!Array.isArray(entries)||!entries.every(entry=>entry&&typeof entry.time==='string'&&typeof entry.text==='string')){
@@ -545,5 +579,5 @@ export function createDiary({worldStore,diaryList,diaryCount,getAlienIdentity}){
     savedLogs.splice(0,savedLogs.length,...entries.slice(-80));renderLogs();
   }
   renderLogs();
-  return {savedLogs,log,replaceLogs};
+  return {savedLogs,log,logAt,replaceLogs};
 }

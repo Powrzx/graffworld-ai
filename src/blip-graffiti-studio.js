@@ -3,6 +3,31 @@
 export const BLIP_GRAFFITI_SURFACE_IDS=Object.freeze([
   'east','west','billboard','skate','halfpipe','funbox','garage'
 ]);
+export function normalizeGeminiGraffitiDirective(value){
+  if(!value||typeof value!=='object'||Array.isArray(value)||
+    !BLIP_GRAFFITI_SURFACE_IDS.includes(value.wallId)||
+    typeof value.concept!=='string'||!value.concept.trim()||value.concept.trim().length>120||
+    !Array.isArray(value.palette)||value.palette.length<2||value.palette.length>4||
+    value.palette.some(color=>typeof color!=='string'||!/^#[\da-f]{6}$/i.test(color))){
+    throw new TypeError('Invalid Gemini graffiti direction');
+  }
+  return {wallId:value.wallId,concept:value.concept.trim(),palette:value.palette.map(color=>color.toLowerCase())};
+}
+
+export function createDirectedGraffitiArtConcept(directive,base){
+  const normalized=normalizeGeminiGraffitiDirective(directive);
+  if(!base||!['bubble','blockbuster','wildstyle'].includes(base.style)||
+    !/^(ORBIT|STRAY|BLIP|VOID|NEBULA|MEOW|COSMIC|DRIFT)$/.test(base.word)||
+    !Number.isInteger(base.complexity)||base.complexity<1||base.complexity>3||
+    typeof base.glowAccent!=='boolean'){
+    throw new TypeError('A valid base graffiti concept is required');
+  }
+  const motifName=motifFor(normalized.concept);
+  const motif={saucer:'ufo',alien:'ufo',cat:'cats',boombox:'boombox',skateboard:'skate',
+    planet:'cosmic',radar:'deep_orbit',lightning:'deep_orbit',crystal:'cosmic',star:'cosmic'}[motifName]||'cosmic';
+  return {style:base.style,word:base.word,palette:normalized.palette,motif,complexity:base.complexity,
+    glowAccent:base.glowAccent,inspirationNote:normalized.concept};
+}
 const PALETTES = [
   ['#52d9b8', '#b5ff8b', '#fc77b6', '#6e65cf'],
   ['#75cfff', '#a8ffcb', '#ffbc68', '#7668d8'],

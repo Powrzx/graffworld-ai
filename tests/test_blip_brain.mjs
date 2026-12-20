@@ -10,11 +10,25 @@ const {createBlipBrain,validBlipBrain,scoreBlipActions,planBlipGoal,advanceBlipG
   resolveBlipOffering,validPendingOffering,updateBlipBrainTelemetry,updateBlipCoreBeliefs,
   favoriteBlipMusicTrack,recordBlipWeatherExperience,updateBlipAttentionSpotlight,triggerDaydream,
   recordBlipVisitorRitual,blipVisitorGreeting,BLIP_BUILDING_NAMES,initializeBlipBuildingMemory,
-  detectNewWorldStructures,
-  observeBlipBuilding}=
+  detectNewWorldStructures,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,geminiCooldownMs,
+  observeBlipBuilding,simulateBlipOfflineTime,wikipediaSummaryEndpoint,isWikipediaSummary}=
   await import(`data:text/javascript;base64,${source.toString('base64')}`);
 const input=(changes={})=>({needs:{energy:80,fullness:80,wonder:70,joy:70,calm:80},
   paintLevel:100,pocketChange:0,nightBlend:0,weather:'clear',canBuyFood:false,hasCats:true,canPaint:true,...changes});
+
+test('Wikipedia archive uses an encoded REST summary path and rejects missing summaries',()=>{
+  assert.equal(wikipediaSummaryEndpoint('  C++ / space  '),
+    'https://en.wikipedia.org/api/rest_v1/page/summary/C%2B%2B%20%2F%20space');
+  assert.throws(()=>wikipediaSummaryEndpoint(''),/must contain/);
+  assert.throws(()=>wikipediaSummaryEndpoint('x'.repeat(81)),/must contain/);
+  assert.equal(isWikipediaSummary({title:'Moon',extract:'Earth satellite.'}),true);
+  assert.equal(isWikipediaSummary({title:'Moon',description:'Earth satellite.'}),true);
+  assert.equal(isWikipediaSummary({title:'Not found',extract:'No article.'}),false);
+  assert.equal(isWikipediaSummary({
+    type:'https://mediawiki.org/wiki/HyperSwitch/errors/not_found',title:'Moon',extract:''
+  }),false);
+  assert.equal(isWikipediaSummary({title:'Moon'}),false);
+});
 
 test('brain chooses urgent rest, affordable restocking, or food scavenging from live needs',()=>{
   const brain=createBlipBrain(null,()=>.5);
@@ -26,6 +40,20 @@ test('brain chooses urgent rest, affordable restocking, or food scavenging from 
   brain.traits.nocturnalVsDay=.9;
   assert.ok(scoreBlipActions(brain,input({nightBlend:1})).paint>day);
   assert.ok(scoreBlipActions(brain,input({weather:'rain'})).explore<scoreBlipActions(brain,input()).explore);
+});
+
+test('low joy or wonder makes the paid arcade a Blip goal only when he can afford it',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  const arcadeInput=input({pocketChange:50,arcadeAvailable:true,
+    needs:{energy:80,fullness:80,wonder:30,joy:25,calm:80}});
+  const plan=planBlipGoal(brain,arcadeInput,()=>0);
+  assert.equal(plan.goal,'arcade');
+  assert.deepEqual(plan.steps,['travel_arcade','play_arcade']);
+  assert.match(blipGoalDescription(brain),/Walk to the arcade cabinet/);
+  assert.equal(advanceBlipGoal(brain,'travel_arcade'),true);
+  assert.equal(advanceBlipGoal(brain,'play_arcade'),true);
+  assert.equal(brain.activeGoalPlan,null);
+  assert.equal(scoreBlipActions(brain,{...arcadeInput,pocketChange:49}).arcade,-Infinity);
 });
 
 test('a saved cosmic plan advances only on successful matching steps and reinforces completed habits',()=>{
@@ -43,6 +71,27 @@ test('a saved cosmic plan advances only on successful matching steps and reinfor
   assert.equal(restored.activeGoalPlan,null);
   assert.ok(restored.traits.boldVsMethodicalPainter>.7);
   assert.ok(restored.drives.creativeUrge<.8);
+});
+
+test('offline catch-up rotates over all six estate zones and completes learned building names',()=>{
+  const brain=createBlipBrain(null,()=>.5),from=1_000_000_000;
+  assert.deepEqual(simulateBlipOfflineTime(brain,{from,to:from+4*60*1000}),[]);
+  const events=simulateBlipOfflineTime(brain,{from,to:from+24*60*60*1000,random:()=>0});
+  assert.equal(events.length,18);
+  assert.equal(new Set(events.map(event=>event.zoneId)).size,6);
+  for(const id of Object.keys(BLIP_BUILDING_NAMES)){
+    const memory=brain.spatialMemory[id];
+    assert.equal(memory.visits,3,id);
+    assert.equal(memory.discovered,true,id);
+    assert.equal(memory.nameLearned,true,id);
+    assert.equal(memory.knownName,BLIP_BUILDING_NAMES[id].realName,id);
+  }
+  assert.ok(events.some(event=>event.text.startsWith('Aha!')));
+  assert.equal(validBlipBrain(brain),true);
+  const longEvents=simulateBlipOfflineTime(createBlipBrain(null,()=>.5),{
+    from,to:from+72*60*60*1000,random:()=>0
+  });
+  assert.ok(longEvents[0].at>=from+48*60*60*1000);
 });
 
 test('invalid saved traits and altered plan sequences are rejected',()=>{
@@ -79,11 +128,11 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   const migratedFive=createBlipBrain(versionFive);
   const migratedSix=createBlipBrain(versionSix);
   const migratedSeven=createBlipBrain(versionSeven);
-  assert.equal(versionOne.version,9);
-  assert.equal(migrated.version,9);
-  assert.equal(migratedFive.version,9);
-  assert.equal(migratedSix.version,9);
-  assert.equal(migratedSeven.version,9);
+  assert.equal(versionOne.version,10);
+  assert.equal(migrated.version,10);
+  assert.equal(migratedFive.version,10);
+  assert.equal(migratedSix.version,10);
+  assert.equal(migratedSeven.version,10);
   assert.equal(migratedSeven.spatialMemory.arcade.discovered,true);
   assert.equal(migratedSeven.spatialMemory.arcade.isNewStructure,false);
   assert.equal(migratedSeven.spatialMemory.arcade.nameLearned,false);
@@ -117,6 +166,31 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   assert.equal(migrated.dailyBuffer.length,0);
   assert.deepEqual(Object.keys(migrated.driveScores),['creativeUrge','scavenge','social','curiosity','food','rest']);
   assert.equal(validBlipBrain(migrated),true);
+});
+
+test('Gemini brain snapshot is compact, validates its tool set, and persists cooldown and mural direction',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  brain.coreBeliefs=[{id:'safe',text:'Warm lights feel safe.',score:3,at:1}];
+  brain.treasuredMemories=[{id:'cat',kind:'note',text:'Binx curled beside me.',at:2}];
+  brain.hobbies.streetArt.xp=46;
+  const snapshot=buildGeminiCognitiveSnapshot({brain,needs:{energy:70,fullness:66,wonder:83,joy:51,calm:90},
+    earthFamiliarity:72,blipStanding:34,currentVibe:'Curious',weather:'DRIZZLE',timeOfDay:'DUSK',
+    attention:{kind:'eyeing',label:'Neon Blinking Den'},pocketChange:325,worldState:{zone:'arcade'}});
+  assert.deepEqual(Object.keys(snapshot.needs),['energy','fullness','wonder','joy','calm']);
+  assert.equal(snapshot.attentionSpotlight.label,'Neon Blinking Den');
+  assert.deepEqual(snapshot.coreBeliefs,['Warm lights feel safe.']);
+  assert.equal(snapshot.sustainedHobbies.streetArt,46);
+  assert.equal(snapshot.pocketChange,325);
+  assert.equal(BLIP_GEMINI_TOOL_DECLARATIONS.length,6);
+  assert.equal(geminiCooldownMs(()=>0),45000);
+  assert.equal(geminiCooldownMs(()=>.99999),90000);
+  assert.throws(()=>geminiCooldownMs(()=>1),/RNG/);
+  brain.geminiStatus={mode:'COOLDOWN',cooldownUntil:10000,lastToolInvoked:'social_chirp',
+    lastToolSummary:'Called the cats',lastToolAt:5000};
+  brain.graffitiDirective={wallId:'east',concept:'A moonlit cat',palette:['#123456','#abcdef'],createdAt:5000};
+  assert.equal(validBlipBrain(brain),true);
+  assert.equal(createBlipBrain(JSON.parse(JSON.stringify(brain))).geminiStatus.mode,'COOLDOWN');
+  assert.equal(validBlipBrain({...brain,graffitiDirective:{...brain.graffitiDirective,wallId:'invalid'}}),false);
 });
 
 test('building memory initializes as uncharted, learns real names after sightings, and resets cleanly',()=>{

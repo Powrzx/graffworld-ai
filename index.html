@@ -215,7 +215,7 @@
     .radio-transmission-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
     .radio-transmission-list li{padding:10px;border:1px solid #ffffff20;background:#0003;color:var(--hud-text);font-size:13px;line-height:1.5}
     .radio-transmission-list strong{display:block;margin-bottom:4px;color:var(--hud-accent-2);font:10px ui-monospace,monospace}
-    .settings-actions{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-top:8px}
+    .settings-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin-top:8px}
     .settings-actions button{padding:6px 8px;background:#b9d8d1;color:#17201f;border:0}
     .settings-actions .clear-key{background:transparent;color:#c5c6bf}
     .file-save-setting{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff18}
@@ -282,6 +282,13 @@
     .brain-scan-beat-copy strong,.brain-scan-section-title,.brain-scan-memory strong,.brain-scan-standing strong{color:#a5ffe6;font:700 10px ui-monospace,monospace;letter-spacing:.07em}
     .brain-scan-beat-copy span{color:var(--hud-muted);font:10px ui-monospace,monospace}
     .brain-scan-authority{margin-left:auto;color:#b8a8ff;font:9px ui-monospace,monospace;letter-spacing:.08em}
+    .gemini-status-pill{display:inline-flex;align-items:center;max-width:100%;padding:4px 7px;border:1px solid #7b879055;border-radius:999px;background:#53617422;color:#aab5c4;font:700 8px ui-monospace,monospace;letter-spacing:.04em;line-height:1.35}
+    .gemini-status-pill.is-ready{border-color:#64e7d588;background:#58dbc31a;color:#8ef6d2}
+    .gemini-status-pill.is-cooldown{border-color:#efb65c88;background:#eeb4591c;color:#ffd27f}
+    .gemini-status-pill.is-local{border-color:#7b879055;background:#53617422;color:#aab5c4}
+    .brain-scan-gemini{display:flex;align-items:center;gap:8px;margin:8px 0}
+    .brain-scan-last-tool{min-width:0;color:var(--hud-muted);font:8px ui-monospace,monospace;overflow-wrap:anywhere}
+    .brain-scan-last-tool strong{color:var(--hud-text)}
     .brain-scan-decision{margin:9px 0;padding:9px 10px;border-left:2px solid #a68cff;background:#ffffff08}
     .brain-scan-decision>span{display:block;color:#b8a8ff;font:9px ui-monospace,monospace;letter-spacing:.08em}
     .brain-scan-decision strong{display:block;margin-top:4px;font-size:12px}
@@ -311,6 +318,7 @@
       .brain-scan-memory p{max-height:32px;margin:0}
       .brain-scan-drives,.brain-scan-hobbies{gap:7px}
       .brain-scan-authority{font-size:8px}
+      .brain-scan-gemini{align-items:flex-start;flex-direction:column}
     }
     .phone-qr{display:block;width:220px;height:220px;margin:12px auto;background:#fff;border-radius:5px}
     .phone-qr[hidden]{display:none}
@@ -383,8 +391,9 @@
     .controls-about-brand img{width:48px;height:48px;object-fit:contain;flex:none}
     .controls-about-brand strong{color:var(--hud-text);font-size:16px;letter-spacing:.1em}
     .controls-about-links{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
-    .controls-about-links a{padding:5px 9px;border:1px solid var(--hud-border);border-radius:12px;color:var(--hud-accent-2);background:#ffffff0a;font:700 10px ui-monospace,monospace;text-decoration:none}
-    .controls-about-links a:hover,.controls-about-links a:focus-visible{background:#ffffff1a;outline:2px solid var(--hud-accent-2);outline-offset:2px}
+    .controls-about-links a,.controls-about-phone{padding:5px 9px;border:1px solid var(--hud-border);border-radius:12px;color:var(--hud-accent-2);background:#ffffff0a;font:700 10px ui-monospace,monospace;text-decoration:none}
+    .controls-about-phone{cursor:pointer}
+    .controls-about-links a:hover,.controls-about-links a:focus-visible,.controls-about-phone:hover,.controls-about-phone:focus-visible{background:#ffffff1a;outline:2px solid var(--hud-accent-2);outline-offset:2px}
     .controls-guide-sections{display:grid;gap:11px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff24}
     .controls-guide ul{margin:0;padding-left:17px;color:var(--hud-text);font-size:12px;line-height:1.5}
     .controls-guide li+li{margin-top:3px}
@@ -541,7 +550,6 @@
     </div>
     <div class="hud-group" aria-label="Tools and toys">
     <button id="photoModeButton" class="photo-button" type="button">PHOTO · P</button>
-    <button id="phoneLinkButton" class="photo-button" type="button">PHONE</button>
     <button id="scrapbookButton" class="photo-button" type="button">SCRAPBOOK</button>
     <button id="tuneSignalButton" type="button" disabled title="Visit the UFO crash site or click the saucer">RADIO</button>
     <button id="sprayModeToggle" type="button" aria-pressed="false" disabled>SPRAY: OFF</button>
@@ -560,6 +568,7 @@
     <div class="controls-about-links">
       <a href="https://powrzx.github.io/graffworld-ai/" target="_blank" rel="noopener noreferrer">LIVE SITE ↗</a>
       <a href="https://github.com/Powrzx/graffworld-ai" target="_blank" rel="noopener noreferrer">GITHUB ↗</a>
+      <button id="aboutPhoneButton" class="controls-about-phone" type="button">PHONE / QR</button>
     </div>
     <div class="controls-guide-sections">
       <section>
@@ -628,6 +637,10 @@
         </div>
         <span class="brain-scan-authority" id="brainScanAuthority">LIVE BRAIN</span>
       </div>
+      <div class="brain-scan-gemini">
+        <span class="gemini-status-pill is-local" id="brainScanGeminiStatus">LOCAL BRAIN ONLY</span>
+        <div class="brain-scan-last-tool">LAST TOOL INVOKED · <strong id="brainScanLastTool">No tool invoked yet.</strong></div>
+      </div>
       <div class="brain-scan-decision">
         <span>ACTIVE DECISION</span><strong id="brainScanGoal">Choosing what to do next</strong>
         <p id="brainScanReason">Waiting for the next thought beat.</p>
@@ -683,10 +696,12 @@
     </section>
   </div>
   <section class="settings panel" id="settingsPanel" aria-label="Gemini thought settings">
-    <div class="panel-head"><span class="panel-title">Optional Gemini thoughts</span><span class="tiny">LOCAL ONLY</span></div>
-    <p>Paste a Gemini API key to make thoughts more spontaneous. It stays in memory for this session only.</p>
+    <div class="panel-head"><span class="panel-title">Optional Gemini agent brain</span><span class="tiny">SESSION ONLY</span></div>
+    <p>Paste a Gemini API key to let Blip make tool-assisted decisions. It stays in memory for this session only.</p>
     <input id="apiKey" type="password" placeholder="Paste Gemini API key" autocomplete="off" aria-label="Gemini API key">
-    <div class="settings-actions"><span class="tiny" id="keyStatus">USING LOCAL THOUGHTS</span><button id="saveKey" type="button">SAVE</button><button class="clear-key" id="clearKey" type="button">CLEAR</button></div>
+    <div class="settings-actions"><span class="tiny" id="keyStatus">USING LOCAL THOUGHTS</span>
+      <span class="gemini-status-pill is-local" id="geminiSettingsStatus">LOCAL BRAIN ONLY</span>
+      <button id="saveKey" type="button">SAVE</button><button class="clear-key" id="clearKey" type="button">CLEAR</button></div>
     <div class="file-save-setting"><span id="fileSaveStatus">CHECKING SAVE OPTIONS</span><button id="saveNowButton" type="button">SAVE NOW</button></div>
     <div class="visual-setting">
       <div class="visual-setting-head"><label for="realOrbitWeather">REAL UK WEATHER</label><button id="realOrbitWeather" type="button" aria-pressed="false">OFF</button></div>
@@ -894,21 +909,24 @@
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { isRetiredMusicKey,migrateRetiredMusicValue } from './src/legacy-music.js';
     import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti,
-      BLIP_GRAFFITI_SURFACE_IDS } from './src/blip-graffiti-studio.js';
+      BLIP_GRAFFITI_SURFACE_IDS,normalizeGeminiGraffitiDirective,
+      createDirectedGraffitiArtConcept } from './src/blip-graffiti-studio.js';
     import { sprayCanItems,readSpraySupply,buySprayCan,bestAffordableSprayCan,consumeSprayStroke } from './src/spray-supply.js';
     import { MAX_CURRENCY_PICKUPS,rollCurrency,currencyIntervalMs,formatCurrencyPickup,
       emptyCurrencyState,validCurrencyState,currencyAnchors,chooseCurrencySpawn } from './src/pocket-change.js';
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,
       registerWorldDressingInteractions,findNearbyPaintCoin,createBlipBrain,scoreBlipActions,
       planBlipGoal,advanceBlipGoal,blipGoalDescription,recordBlipZoneVisit,recordBlipCoinFind,
-      BLIP_MEMORY_ZONES,detectNewWorldStructures,observeBlipBuilding,
+      BLIP_MEMORY_ZONES,detectNewWorldStructures,observeBlipBuilding,simulateBlipOfflineTime,
       boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,
       blipMusicMemoryKey,recordBlipEpisode,recordBlipWeatherExperience,recordBlipSprayUse,summarizeBlipLearning,
       chooseGraffitiConcept,recordBlipArtCompletion,resetBlipMind,recordBlipHobbySession,
       queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,
       updateBlipAttentionSpotlight,triggerDaydream,recordBlipVisitorRitual,blipVisitorGreeting,
-      BLIP_BRAIN_HEARTBEAT_MS } from './src/characters-ai.js';
-    import { discoverNeighborhoodBuildings } from './src/poi-interactions.js';
+      BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
+      geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary } from './src/characters-ai.js';
+    import { discoverNeighborhoodBuildings,createArcadeCabinetController,
+      createArcadeCabinetAudio,createBlipTools } from './src/poi-interactions.js';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
@@ -1083,7 +1101,6 @@
         await copyLink(url.href);
       }catch(error){console.warn('World link could not be created:',error);showToast('WORLD LINK COULD NOT BE CREATED')}
     }
-    document.querySelector('#phoneLinkButton')?.addEventListener('click',openPhoneModal);
     document.querySelector('#phoneModalClose')?.addEventListener('click',()=>{
       const modal=document.querySelector('#phoneModal');modal?.classList.remove('open');modal?.setAttribute('aria-hidden','true');
     });
@@ -1217,7 +1234,7 @@
           import('https://esm.sh/@supabase/supabase-js@2'),
           new Promise((_,reject)=>setTimeout(()=>reject(new Error('Supabase SDK timed out')),10000))
         ]);
-        worldSync=createWorldSync({createClient:sdk.createClient,
+        worldSync=createWorldSync({createClient:sdk.createClient,onHostReady:performOfflineTimeCatchup,
           onStatus:state=>{liveSyncConnected=state.connected;updateFileSaveStatus();
             status.textContent=!state.connected?'LIVE SYNC · OFFLINE':state.host?'LIVE SYNC · HOST':
               state.guest?`LIVE SYNC · ${state.count} ONLINE`:'LIVE SYNC · CONNECTING'},
@@ -1240,7 +1257,10 @@
     }
     if(fileSaveSupported)setInterval(()=>{void postFileSave()},15000);
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden&&fileSaveSupported)void postFileSave();
+      if(document.hidden){
+        if(!worldSync||worldSync.isHost())persistOfflineCatchup();
+        if(fileSaveSupported)void postFileSave();
+      }
     });
 
     const root=document.querySelector('#scene');
@@ -1275,7 +1295,7 @@
     renderer.domElement.style.imageRendering='pixelated';
     renderer.domElement.tabIndex=0;
     root.appendChild(renderer.domElement);
-    const controlsGuide=createControlsGuide({canvas:renderer.domElement});
+    const controlsGuide=createControlsGuide({canvas:renderer.domElement,onOpenPhone:openPhoneModal});
     const scrapbook=createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,
       getAlienName:()=>alienIdentity?.displayName,onSnap:()=>recordVisitorRitual('snapper')});
 
@@ -2707,6 +2727,7 @@
     targetAnchors.launderette=createTargetAnchor('Launderette',89,1);
     targetAnchors.garages=createTargetAnchor('Lock-up Garages',-50,92);
     targetAnchors.arcade=createTargetAnchor('Retro Arcade',0,92);
+    targetAnchors.arcadeCabinetTop=createTargetAnchor('Arcade cabinet top',0,92);
     targetAnchors.gardenRoof=createTargetAnchor('Potting shed roof',-27,-86);
     targetAnchors.substationRoof=createTargetAnchor('Substation roof',-107,-85);
     targetAnchors.controlYardRoof=createTargetAnchor('Control yard roof',116,-82);
@@ -2824,7 +2845,9 @@
       {id:'launderette-bench',label:'Launderette bench',anchor:targetAnchors.launderetteBench,discoveryId:'launderette',catsOnly:true,opinion:'Warm window light makes this bench feel inviting.'},
       {id:'launderette-vent',label:'Launderette dryer vent',anchor:targetAnchors.launderetteVent,discoveryId:'launderette',catsOnly:true,opinion:'The dryer vent breathes a steady pocket of warmth.'},
       {id:'garage-roof',label:'Garage roof',anchor:targetAnchors.garageRoof,discoveryId:'garages',catsOnly:true,opinion:'A corrugated rooftop with a view across the estate.'},
-      {id:'arcade-awning',label:'Retro arcade awning',anchor:targetAnchors.arcadeAwning,discoveryId:'arcade',opinion:'Neon colour and a dry awning make a cozy rainy-day nook.'}
+      {id:'arcade-awning',label:'Retro arcade awning',anchor:targetAnchors.arcadeAwning,discoveryId:'arcade',opinion:'Neon colour and a dry awning make a cozy rainy-day nook.'},
+      {id:'arcade-cabinet-top',label:'Arcade cabinet top',anchor:targetAnchors.arcadeCabinetTop,
+        discoveryId:'arcade',catsOnly:true,opinion:'A warm, high perch above the glowing arcade screen.'}
     ];
     let alienHeight=characterHeight,tunnelWorldHeight=0,blipTargetHeight=0,catTargetHeight=0;
     let scaleVerificationLogged=false;
@@ -3047,6 +3070,7 @@
       if(position){
         const speeds={
           'food-rush':3.25,'shop-escort':2.35,'snow-shelter':2.5,'weather-shelter':2.5,startled:3.45,zoomies:3.3,pounce:2.25,
+          'arcade-hop':2.05,
           'tail-bat':2.1,'football-chase':2.8,'box-hop':2.05,
           'graffiti-watch':2.25,'shy-cuddle':1.05,cuddle:1.8,
           follow:companion.name==='Chip'?1.95:1.15,'shop-watch':1.1,'shy-rest':1.05,
@@ -3391,12 +3415,14 @@
     const companionParentRotation=new THREE.Quaternion();
     function updateCompanionPose(companion,dt,time,moving){
       const isChip=companion.name==='Chip',gait=time*(isChip?12.4:8.6)+companion.gaitPhase;
-      const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch'||companion.mode==='chippy-watch';
+      const boxNapping=companion.mode==='box-nap'||companion.mode==='ledge-watch'||
+        companion.mode==='chippy-watch'||companion.mode==='arcade-watch';
       const skyWatching=companion.mode==='gravity-leak';
       const pigeonStalking=companion.mode==='pigeon-stalk',
         pigeonWatching=companion.mode==='pigeon-watch'||companion.mode==='billboard-watch';
       let hop=moving?Math.pow(Math.max(0,Math.sin(gait)),1.6)*(isChip?.075:.052):0;
       if(companion.mode==='box-hop')hop+=Math.abs(Math.sin(time*12))* .18;
+      if(companion.mode==='arcade-hop')hop=Math.max(hop,Math.max(0,Math.sin(time*5))*1.7);
       if(companion.mode==='food-greed')hop+=Math.abs(Math.sin(time*16))* .13;
       if(['startled','zoomies','pounce','tail-bat'].includes(companion.mode)&&time<companion.specialUntil){
         hop+=Math.pow(Math.max(0,Math.sin(time*13+companion.gaitPhase)),1.5)*.16;
@@ -3827,6 +3853,10 @@
               companion.actor.rotation.y=0;setCompanionBubble(companion,'...',time,2.2);
               if(companion.name==='Chip')playCompanionVocal(companion,'purr');
             }
+            if(companion.mode==='arcade-hop'){
+              companion.mode='arcade-watch';companion.specialUntil=time+8;
+              setCompanionBubble(companion,'!',time,2);
+            }
             if(companion.name==='Chip'&&companion.mode==='chippy-approach'){
               companion.mode='chippy-watch';
               const hatchPosition=chippyVan?.hatch?.getWorldPosition(new THREE.Vector3())||
@@ -3946,9 +3976,11 @@
               log(`${companion.name} sat near the crater ring while I studied the wreckage.`);
             }
           }else{
-            const steering=steerCompanion(companion,dx,dz,groundY,dt,raycastNow);
+            const collisionGroundY=groundY+(companion.mode==='arcade-hop'
+              ?Math.max(0,Math.sin(time*5))*1.7:0);
+            const steering=steerCompanion(companion,dx,dz,collisionGroundY,dt,raycastNow);
             const resolved=moveWithSolidCollisions(actor.position,steering.x*companion.pace*dt,
-              steering.z*companion.pace*dt,groundY,companion.height,.24);
+              steering.z*companion.pace*dt,collisionGroundY,companion.height,.24);
             const previousX=actor.position.x,previousZ=actor.position.z;
             actor.position.x=resolved.x;actor.position.z=resolved.z;
             if(raycastNow){
@@ -4210,13 +4242,16 @@
         selectedTrack===favoriteTrack.id&&boomboxPlaying&&soundOn&&boomboxVolume>0&&
         Math.hypot(character.position.x-boombox.position.x,character.position.z-boombox.position.z)<18);
       const zoneId=resolveBlipMemoryZoneId(worldZones,character.position);
-      const artConcept=ownsBlipBrain()
+      const baseArtConcept=ownsBlipBrain()
         ?chooseGraffitiConcept(blipBrain,{rank:level,mood:personality.mood,wonder:needs.wonder,joy:needs.joy,
           calm:needs.calm,canTier:blipSpraySupply.tier,zoneId,favoriteTrackPlaying,
           deepOrbitUnlocked:estateInteractionState.deepOrbitUnlocked,daydreamInspiration:blipBrain.daydreamInspiration})
         :blipBrain.activeArtConcept||chooseGraffitiConcept(blipBrain,{rank:level,mood:personality.mood,
           wonder:needs.wonder,joy:needs.joy,calm:needs.calm,canTier:blipSpraySupply.tier,zoneId,favoriteTrackPlaying,
           deepOrbitUnlocked:estateInteractionState.deepOrbitUnlocked,daydreamInspiration:blipBrain.daydreamInspiration});
+      const directive=ownsBlipBrain()&&blipBrain.graffitiDirective?.wallId===side
+        ?blipBrain.graffitiDirective:null;
+      const artConcept=directive?createDirectedGraffitiArtConcept(directive,baseArtConcept):baseArtConcept;
       if(ownsBlipBrain()){
         blipBrain.activeArtConcept=artConcept;
         if(blipBrain.daydreamInspiration?.until>Date.now())blipBrain.daydreamInspiration=null;
@@ -4342,6 +4377,7 @@
       }
       if(ownsBlipBrain()){
         recordBlipArtCompletion(blipBrain,session.artConcept);
+        if(blipBrain.graffitiDirective?.wallId===session.side)blipBrain.graffitiDirective=null;
         recordBrainHobbySession('streetArt');
         const motifName={ufo:'the Crashed UFO',cats:'Binx and Chip',boombox:'a boombox',
           skate:'a skateboard',cosmic:'cosmic glyphs'}[session.artConcept.motif];
@@ -5337,6 +5373,11 @@
       void postFileSave();
     }
     applySyncShopAction=action=>{
+      if(action.type==='arcade'){
+        if(pocketChangePence<50)return{ok:false,message:'NEED 50P POCKET CHANGE'};
+        if(!playArcadeCabinet(false,true))return{ok:false,message:'ARCADE PURCHASE COULD NOT BE SAVED'};
+        return{ok:true,message:'RETRO ARCADE · JOY +15 · WONDER +12'};
+      }
       if(action.type==='vending'){
         if(pocketChangePence<100)return{ok:false,message:'NEED £1.00 POCKET CHANGE'};
         if(!buyVendingFizz())return{ok:false,message:'VENDING PURCHASE COULD NOT BE SAVED'};
@@ -5459,7 +5500,38 @@
     renderPocketChange();
     document.querySelector('#shopMenuClose').addEventListener('click',closeBossmanMenu);
     document.querySelector('#shopMenuDone').addEventListener('click',closeBossmanMenu);
-    const {savedLogs,log,replaceLogs}=createDiary({worldStore,diaryList,diaryCount,getAlienIdentity:()=>alienIdentity});
+    const {savedLogs,log,logAt,replaceLogs}=createDiary({worldStore,diaryList,diaryCount,getAlienIdentity:()=>alienIdentity});
+    function persistOfflineCatchup(at=Date.now()){
+      if(worldSync&&!worldSync.isHost())return false;
+      worldStore.setItem('underpassOfflineCatchup',JSON.stringify({version:1,lastActiveAt:at}));
+      return true;
+    }
+    function performOfflineTimeCatchup(){
+      if(worldSync&&!worldSync.isHost()||!ownsBlipBrain()||brainReadFailed)return false;
+      const now=Date.now();let checkpoint=null;
+      try{checkpoint=JSON.parse(worldStore.getItem('underpassOfflineCatchup')||'null')}
+      catch(error){console.warn('Offline Blip checkpoint could not be read:',error)}
+      const savedAt=Number.isFinite(checkpoint?.lastActiveAt)?checkpoint.lastActiveAt:
+        blipBrain.heartbeatAt>0?blipBrain.heartbeatAt:now;
+      const from=Math.min(savedAt,now);
+      const events=simulateBlipOfflineTime(blipBrain,{from,to:now});
+      for(const event of events)logAt(`[OFFLINE] ${event.text}`,event.at);
+      if(events.length&&Math.random()<.3){
+        const sides=['east','west'];
+        if(billboardScreenReady)sides.push('billboard');
+        if(garageGraffitiReady)sides.push('garage');
+        const side=garageGraffitiReady&&Math.random()<.4?'garage':sides[Math.floor(Math.random()*sides.length)];
+        const topic=side==='garage'?'PIXEL ORBIT':'COSMIC STRAY';
+        if(createGraffitiBuild(topic,side,false)){
+          logAt(`[OFFLINE] Blip painted a ${topic.toLowerCase()} piece on the ${side} surface.`,
+            Math.min(now,events[events.length-1].at+1));
+        }
+      }
+      if(events.length){saveBlipBrain();renderBlipLearning();renderBlipIntent()}
+      persistOfflineCatchup(now);
+      void postFileSave();
+      return events.length>0;
+    }
     const personalityMoods=['curious','inspired','nostalgic','playful','overwhelmed','cozy'];
     const personalityCategories=['music','graffiti','weather','companion','item','research','radio'];
     personality={version:1,mood:'curious',creativity:50,thought:'',daydream:'',opinions:[],wants:[],lastResearch:null,impulse:null};
@@ -6149,7 +6221,7 @@
           streetlampHeads:skateArea?[skateArea.fillLight.getWorldPosition(new THREE.Vector3())]:[],
           vendingAnchor:graffShop?.target.position||null,
           getGroundHeight:(x,z,y)=>findWalkableGround(x,z,y,2,.55),
-          unregisterCollisionModel,unregisterGroundModel,
+          unregisterCollisionModel,unregisterGroundModel,registerGroundModel,
           solidCollision:(x,z,dx,dz,y,radius)=>hasSolidCollision(x,z,dx,dz,y,.6,radius)});
         registerGroundHeightProvider(worldDressing.roadNetwork.groundHeight);
         worldDressing.registerConesIn(model);
@@ -6158,6 +6230,11 @@
           if(/cone|traffic/i.test(offering.label))offering.position=worldDressing.registerCone(offering.group).pivot.position;
         }
         registerWorldDressingInteractions(worldDressing,registerCollisionModel,worldZones);
+        if(worldDressing.arcadeCabinet){
+          targetAnchors.arcadeCabinetTop.position.copy(
+            worldDressing.arcadeCabinet.topAnchor.getWorldPosition(new THREE.Vector3()));
+          targetAnchors.arcadeCabinetTop.updateMatrixWorld(true);
+        }
         if(graffShop)worldDressing.curiosityTargets.push(graffShop.target);
         for(const node of worldDressing.roadNetwork.pavementNodes){
           const ground=findWalkableGround(node.x,node.z,3);
@@ -6258,7 +6335,7 @@
     });
 
     let routeIndex=0,atWaypoint=false,waypointPause=0,nextAlienDecisionAt=0,blipBreatherUntil=0;
-    let alienDecisionTarget=null,isThinking=false,pendingFreeWill=false,freeWillDebounceTimer=null;
+    let alienDecisionTarget=null,isThinking=false,pendingFreeWill=false,freeWillDebounceTimer=null,arcadePlayUntil=0;
     const homeworldTransmissions=[
       {id:'home-relay-01',title:'HOME RELAY 01 · VEYRA ORBIT',message:'The blue twin moons are rising over the glass dunes. Your old room light is still on, little pilot.'},
       {id:'home-relay-02',title:'HOME RELAY 02 · FAMILY CHANNEL',message:'We can hear the cargo-pod purrs. Keep Binx and Chip close; the star-map remembers all three of you.'},
@@ -6451,7 +6528,7 @@
       }
       saveEstateInteractions();void postFileSave();
     }
-    function buyVendingFizz(){
+    function buyVendingFizz(preserveNavigation=false){
       if(worldSync&&!worldSync.isHost()){showToast('WAIT FOR THE LIVE HOST');return false}
       if(pocketChangePence<100){
         playEstateTone('buzz');showToast('NEED £1.00 POCKET CHANGE');return false;
@@ -6462,7 +6539,7 @@
       estateInteractionState.vendingCanUntil=Date.now()+30000;saveEstateInteractions();
       playEstateTone('fizz');recordBrainEpisode('cosmic-fizz','Bought a cosmic fizz at the Graff Shop vending machine.',0);
       const approach=worldDressing?.vendingApproach;
-      if(ownsBlipBrain()&&approach&&navigationReady&&!isSleeping&&!activeAlienGraffiti){
+      if(!preserveNavigation&&ownsBlipBrain()&&approach&&navigationReady&&!isSleeping&&!activeAlienGraffiti){
         const route=underpassAccessWaypoints(approach).concat([{position:approach.clone(),objectName:'Graff Shop vending machine'}]);
         const first=route.shift();
         alienDecisionTarget={action:'vending_drink',position:(first?.position||approach).clone(),
@@ -6472,6 +6549,63 @@
       }
       renderPocketChange();log('Bought a £1.00 cosmic fizz from the vending machine beside Graff Shop.');
       showToast('COSMIC FIZZ · ENERGY +15 · JOY +10');
+      return true;
+    }
+    function playArcadeCabinet(autonomous=false,fromHost=false,preserveNavigation=false){
+      if(worldSync?.isGuest()&&!fromHost){
+        void requestSharedShopAction({type:'arcade'});return false;
+      }
+      if(worldSync&&!worldSync.isHost()){
+        showToast('WAIT FOR THE LIVE HOST');return false;
+      }
+      const transaction=arcadeCabinetController.play();
+      if(!transaction.ok){
+        if(transaction.message!=='Need 50p Pocket Change')showToast(transaction.message.toUpperCase());
+        return false;
+      }
+      arcadeAudio.playCelebration();
+      changeNeed('joy',15);changeNeed('wonder',12);saveNeeds();renderNeeds();
+      if(ownsBlipBrain()){
+        recordBrainEpisode('arcade-play','Played the outdoor Retro Arcade and watched a little pixel UFO.',0);
+        blipBrain.treasuredMemories.push({id:`arcade-${Date.now()}`,kind:'note',
+          text:'A bright pixel UFO danced across the arcade screen.',at:Date.now()});
+        blipBrain.treasuredMemories=blipBrain.treasuredMemories.slice(-5);
+        saveBlipBrain();renderBlipLearning();
+      }
+      const cabinet=worldDressing?.arcadeCabinet;
+      if(autonomous){
+        arcadePlayUntil=clock.elapsedTime+3.1;
+        alienDecisionTarget={action:'arcade_play',position:character.position.clone(),reached:true,
+          waypoints:[],lookAt:cabinet?.approach||null};
+        thoughtBubble.textContent='The tiny pixel ship is doing loops! I must press the buttons faster.';
+        thoughtBubble.style.display='block';
+      }else if(!preserveNavigation&&cabinet&&ownsBlipBrain()&&navigationReady&&!isSleeping&&!activeAlienGraffiti&&
+        Math.hypot(character.position.x-cabinet.approach.x,character.position.z-cabinet.approach.z)<18){
+        const route=underpassAccessWaypoints(cabinet.approach).concat([
+          {position:cabinet.approach.clone(),objectName:'Retro Arcade cabinet'}
+        ]);
+        const first=route.shift();
+        alienDecisionTarget={action:'arcade_watch',position:(first?.position||cabinet.approach).clone(),
+          objectName:first?.objectName||'Retro Arcade cabinet',waypoints:route,reached:false,pace:1.05,
+          lookAt:cabinet.approach.clone()};
+        atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
+        thoughtBubble.textContent='That little pixel ship looks fun. I want to see it up close.';
+        thoughtBubble.style.display='block';
+      }
+      if(cabinet){
+        targetAnchors.arcadeCabinetTop.position.copy(
+          cabinet.topAnchor.getWorldPosition(new THREE.Vector3()));
+        targetAnchors.arcadeCabinetTop.updateMatrixWorld(true);
+        const binx=getCompanion('Binx');
+        if(binx?.loaded&&!binx.shopRun&&!binx.boxNapState&&!binx.ledgeVisit){
+          const perch=targetAnchors.arcadeCabinetTop.position;
+          setCompanionTarget(binx,new THREE.Vector3(perch.x,perch.y,perch.z),'arcade-hop');
+          binx.specialUntil=clock.elapsedTime+6;
+        }
+      }
+      log('[ARCADE] Played the outdoor Retro Arcade for 50p.');
+      showToast('ARCADE PLAY · JOY +15 · WONDER +12');
+      renderPocketChange();void postFileSave();
       return true;
     }
     function updateCarAlarm(time){
@@ -6909,9 +7043,31 @@
       if(Array.isArray(history))localThoughtHistory=history.filter(value=>typeof value==='string').slice(-20);
     }catch(error){console.warn('Local thought history could not be read:',error)}
     const apiInput=document.querySelector('#apiKey'),keyStatus=document.querySelector('#keyStatus');
-    apiInput.value=worldStore.getItem('underpassGeminiKey')||'';
-    const updateKeyStatus=()=>keyStatus.textContent=(worldStore.getItem('underpassGeminiKey')||'').trim()?'GEMINI THOUGHTS ON':'USING LOCAL THOUGHTS';
+    let geminiApiKey='';
+    apiInput.value='';
+    worldStore.removeItem('underpassGeminiKey');
+    function refreshGeminiStatus(){
+      const now=Date.now();
+      if(ownsBlipBrain()){
+        const status=blipBrain.geminiStatus;
+        const mode=!geminiApiKey?'LOCAL_ONLY'
+          :status.mode==='COOLDOWN'&&status.cooldownUntil>now?'COOLDOWN':'GEMINI_READY';
+        const cooldownUntil=mode==='COOLDOWN'?status.cooldownUntil:0;
+        if(status.mode!==mode||status.cooldownUntil!==cooldownUntil){
+          blipBrain.geminiStatus={...status,mode,cooldownUntil};
+          saveBlipBrain();
+        }
+      }
+      uiHud.updateGeminiStatusPill(document.querySelector('#geminiSettingsStatus'),blipBrain.geminiStatus,now);
+    }
+    const updateKeyStatus=()=>{
+      keyStatus.textContent=geminiApiKey
+        ?worldSync?.isGuest()?'KEY STORED HERE · HOST BRAIN ONLY':'GEMINI THOUGHTS ON'
+        :'USING LOCAL THOUGHTS';
+      refreshGeminiStatus();
+    };
     updateKeyStatus();
+    setInterval(refreshGeminiStatus,1000);
     document.querySelector('#settingsTrigger').addEventListener('click',()=>document.querySelector('#settingsPanel').classList.toggle('open'));
     document.querySelector('#batterySaverToggle')?.addEventListener('click',()=>{
       setBatterySaver(!batterySaverEnabled);resizeLowTarget();updateVisualPreferenceReadout();
@@ -6938,10 +7094,11 @@
       event.currentTarget.setAttribute('aria-label',collapsed?'Expand diary':'Collapse diary');
     });
     document.querySelector('#saveKey').addEventListener('click',()=>{
-      const key=apiInput.value.trim();if(key)worldStore.setItem('underpassGeminiKey',key);else worldStore.removeItem('underpassGeminiKey');
-      updateKeyStatus();showToast(key?'Gemini key kept for this session.':'Using the local thoughts.');scheduleAlienFreeWill();
+      geminiApiKey=apiInput.value.trim();
+      updateKeyStatus();showToast(geminiApiKey?'Gemini key kept in session memory.':'Using the local thoughts.');scheduleAlienFreeWill();
     });
-    document.querySelector('#clearKey').addEventListener('click',()=>{apiInput.value='';worldStore.removeItem('underpassGeminiKey');updateKeyStatus();showToast('Gemini key cleared.');scheduleAlienFreeWill()});
+    document.querySelector('#clearKey').addEventListener('click',()=>{apiInput.value='';geminiApiKey='';
+      updateKeyStatus();showToast('Gemini key cleared.');scheduleAlienFreeWill()});
     const visualPreferenceInput=document.querySelector('#visualPreference');
     visualPreferenceInput.value=String(visualPreference);
     updateVisualPreferenceReadout();
@@ -7721,15 +7878,69 @@
     }catch(error){console.error('Alien Beacon initialization failed:',error)}
     let offeringSequence=0;
     let blipBuilds=[];
+    let blipWorldMarkers=[];
     try{
       const savedBuilds=JSON.parse(worldStore.getItem('underpassBlipBuilds')||'[]');
       if(Array.isArray(savedBuilds))blipBuilds=savedBuilds.filter(entry=>entry&&typeof entry.type==='string').slice(-20);
     }catch(error){console.warn('Blip builds could not be read:',error)}
+    try{
+      const savedMarkers=JSON.parse(worldStore.getItem('underpassBlipMarkers')||'[]');
+      if(Array.isArray(savedMarkers))blipWorldMarkers=savedMarkers.filter(marker=>marker&&
+        ['pebble_cairn','chalk_glyph'].includes(marker.kind)&&typeof marker.id==='string'&&
+        typeof marker.note==='string'&&['x','y','z','at'].every(key=>Number.isFinite(marker[key]))).slice(-20);
+    }catch(error){console.warn('Blip world markers could not be read:',error)}
+    function renderBlipWorldMarkers(){
+      for(const object of world.children.filter(child=>child.name.startsWith('Blip World Marker ·'))){
+        world.remove(object);
+        object.traverse(child=>{
+          child.geometry?.dispose();
+          const materials=Array.isArray(child.material)?child.material:[child.material];
+          materials.filter(Boolean).forEach(material=>material.dispose());
+        });
+      }
+      for(const marker of blipWorldMarkers){
+        const group=new THREE.Group();
+        group.name=`Blip World Marker · ${marker.kind}`;
+        group.position.set(marker.x,marker.y,marker.z);
+        const material=new THREE.MeshStandardMaterial({color:marker.kind==='chalk_glyph'?'#8ef6d2':'#b58cff',
+          emissive:marker.kind==='chalk_glyph'?'#42d9c5':'#7652c9',emissiveIntensity:.75,
+          roughness:.72,metalness:.08,flatShading:true,side:THREE.DoubleSide});
+        if(marker.kind==='pebble_cairn'){
+          for(let index=0;index<3;index++){
+            const pebble=new THREE.Mesh(new THREE.DodecahedronGeometry(.11-index*.018,0),material);
+            pebble.position.set((index-1)*.025,.09+index*.13,0);pebble.rotation.y=index*.7;group.add(pebble);
+          }
+        }else{
+          for(let index=0;index<3;index++){
+            const glyph=new THREE.Mesh(new THREE.TorusGeometry(.2-index*.045,.014,4,12),material);
+            glyph.rotation.x=-Math.PI/2;glyph.rotation.z=index*.72;glyph.position.y=.025+index*.002;group.add(glyph);
+          }
+        }
+        world.add(group);
+      }
+    }
+    function saveBlipWorldMarkers(){
+      worldStore.setItem('underpassBlipMarkers',JSON.stringify(blipWorldMarkers));
+      void postFileSave();
+    }
+    function createBlipWorldMarker(kind,note){
+      if(!ownsBlipBrain()||!['pebble_cairn','chalk_glyph'].includes(kind))return false;
+      const position=character.getWorldPosition(new THREE.Vector3());
+      const ground=alienGroundHeight(position.x,position.z,position.y);
+      const marker={id:`marker-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
+        kind,note:String(note).slice(0,100),x:position.x,y:ground,z:position.z,at:Date.now()};
+      blipWorldMarkers=[...blipWorldMarkers,marker].slice(-20);
+      renderBlipWorldMarkers();saveBlipWorldMarkers();
+      return true;
+    }
+    renderBlipWorldMarkers();
     let pendingBlipBuild=null;
     function finishBlipBuild(){
       if(!pendingBlipBuild)return;
       const {topic,type,placement}=pendingBlipBuild;
       pendingBlipBuild=null;
+      const buildNames={'cat-fort':'Cardboard & Crate Cat Fort','ufo-lamp':'Glowing UFO Core Lantern',
+        'scrap-totem':'Scrap Totem'};
       const group=new THREE.Group();group.name=`Blip Build · ${topic}`;
       const materials={
         cardboard:new THREE.MeshStandardMaterial({color:'#a47b52',roughness:.9,flatShading:true}),
@@ -7753,9 +7964,10 @@
       blipBuilds.push(build);blipBuilds=blipBuilds.slice(-20);
       try{worldStore.setItem('underpassBlipBuilds',JSON.stringify(blipBuilds))}
       catch(error){console.warn('Blip build could not be saved:',error)}
-      thoughtBubble.textContent=`I built a ${type.replaceAll('-',' ')} inspired by ${topic}.`;
-      thoughtBubble.style.display='block';log(`Blip Build — ${type.replaceAll('-',' ')} inspired by ${topic}.`);
-      showToast(`BLIP BUILT · ${type.toUpperCase()}`);
+      const label=buildNames[type]||type.replaceAll('-',' ');
+      thoughtBubble.textContent=`I built a ${label} inspired by ${topic}.`;
+      thoughtBubble.style.display='block';log(`Blip Build — ${label} inspired by ${topic}.`);
+      showToast(`BLIP BUILT · ${label.toUpperCase()}`);
       void postFileSave();
     }
     function createBlipBuild(topic){
@@ -7768,6 +7980,23 @@
         new THREE.Vector3(0,0,-10),
         new THREE.Vector3(2.2,0,-10)
       ];
+      for(const [zoneId,site] of [
+        ['community-garden',neighborhoodBuildings?.['community-garden']?.[0]],
+        ['control-yard',neighborhoodBuildings?.['control-yard']?.[0]]
+      ]){
+        if(!blipBrain.spatialMemory[zoneId]?.discovered||!site?.bounds)continue;
+        const bounds=site.bounds,center=bounds.getCenter(new THREE.Vector3());
+        const front=new THREE.Vector3(-center.x,0,-center.z);
+        if(front.lengthSq()<.01)front.set(0,0,1);
+        front.normalize();
+        const tangent=new THREE.Vector3(front.z,0,-front.x);
+        const halfDepth=Math.abs(front.x)*bounds.getSize(new THREE.Vector3()).x/2+
+          Math.abs(front.z)*bounds.getSize(new THREE.Vector3()).z/2;
+        const pocket=center.clone().addScaledVector(front,halfDepth+2.6);
+        for(const offset of [-1.5,0,1.5]){
+          candidates.push(new THREE.Vector3(pocket.x+tangent.x*offset,0,pocket.z+tangent.z*offset));
+        }
+      }
       let placement=null;
       for(const candidate of candidates){
         const groundY=findWalkableGround(candidate.x,candidate.z,5.5,2,.55);
@@ -7786,8 +8015,9 @@
       thoughtBubble.textContent=`I have an idea for ${topic}. I am walking over to build it.`;
       thoughtBubble.style.display='block';
     }
-    function createGraffitiBuild(topic){
-      const side=Math.random()<.5?'east':'west';
+    function createGraffitiBuild(topic,side=null,announce=true){
+      side=side|| (Math.random()<.5?'east':'west');
+      if(!graffitiSurfaces[side]||side==='garage'&&!garageGraffitiReady)return false;
       const uv=new THREE.Vector2(.5,.5),pixel=graffitiPixel(side,uv);
       const context=graffitiSurfaces[side].context;
       context.save();context.fillStyle='#54fff1';context.strokeStyle='#20272d';context.lineWidth=10;
@@ -7797,8 +8027,11 @@
       context.fillStyle='#ffe9a8';context.font='bold 28px ui-monospace,monospace';
       context.fillText('BLIP',pixel.x,pixel.y+70);context.restore();
       graffitiSurfaces[side].texture.needsUpdate=true;saveGraffitiSurface(side);
-      thoughtBubble.textContent=`I painted a ${topic} concept piece and signed BLIP.`;thoughtBubble.style.display='block';
-      log(`Blip Build — graffiti concept inspired by ${topic}, signed BLIP.`);
+      if(announce){
+        thoughtBubble.textContent=`I painted a ${topic} concept piece and signed BLIP.`;thoughtBubble.style.display='block';
+        log(`Blip Build — graffiti concept inspired by ${topic}, signed BLIP.`);
+      }
+      return true;
     }
     function restoreBlipBuilds(){
       for(const build of blipBuilds){
@@ -8494,7 +8727,10 @@
       if(action==='paint_graffiti'){
         const canControlReady=billboardState.graffitiSessions>=3||needs.wonder>=82;
         const masterBurner=blipBrain.hobbies.streetArt.xp>=75&&billboardScreenReady&&Math.random()<.65;
-        graffitiSide=masterBurner?'billboard':
+        const directiveWall=blipBrain.graffitiDirective?.wallId;
+        const directedWallReady={east:graffitiWallsReady,west:graffitiWallsReady,billboard:billboardScreenReady,
+          skate:Boolean(skateLedge),halfpipe:Boolean(halfpipe),funbox:Boolean(skateArea),garage:garageGraffitiReady};
+        graffitiSide=directedWallReady[directiveWall]?directiveWall:masterBurner?'billboard':
           garageGraffitiReady&&Math.random()<.16?'garage':
           skateArea&&Math.random()<.18?'funbox':
           halfpipe&&Math.random()<.18?'halfpipe':
@@ -8852,6 +9088,20 @@
         if(!point||!assignBrainDestination(point,'brain_explore',target.label,target.lookAt||point)){cancelBlipPlan();return}
         return;
       }
+      if(step==='travel_arcade'){
+        const cabinet=worldDressing?.arcadeCabinet;
+        if(!cabinet||pocketChangePence<50||
+          !assignBrainDestination(cabinet.approach,'brain_arcade','Retro Arcade cabinet',cabinet.approach)){
+          cancelBlipPlan();
+        }
+        return;
+      }
+      if(step==='play_arcade'){
+        if(clock.elapsedTime<arcadePlayUntil)return;
+        if(playArcadeCabinet(true,true))advanceBrainStep('play_arcade');
+        else cancelBlipPlan();
+        return;
+      }
       if(step==='travel_rest'||step==='sleep'){assignNeedsGoal('rest');return}
     }
     let nextBrainEvaluation=0,nextBrainThoughtAt=0,hadBrainAuthority=false;
@@ -8869,7 +9119,8 @@
       nextBrainEvaluation=time+BLIP_BRAIN_HEARTBEAT_MS/1000;
       const input={needs,paintLevel:blipSpraySupply.level,pocketChange:pocketChangePence,nightBlend,weather:weather.value,
         canBuyFood:canBuyBossmanSnack(),hasCats:companions.some(cat=>cat.loaded),canPaint:graffitiWallsReady,
-        forceRest:foodComaPending,alertUntil:estateInteractionState.alarmUntil};
+        arcadeAvailable:Boolean(worldDressing?.arcadeCabinet),forceRest:foodComaPending,
+        alertUntil:estateInteractionState.alarmUntil};
       updateBlipBrainTelemetry(blipBrain,input,Date.now());
       scanBlipAttention(Date.now());
       maybeTriggerDaydream(time,Date.now());
@@ -8912,48 +9163,85 @@
       dispatchBlipPlan();
       const activePlan=blipBrain.activeGoalPlan;
       if(activePlan){thoughtBubble.textContent=blipGoalDescription(blipBrain);thoughtBubble.style.display='block'}
-      if(!activePlan||clock.elapsedTime<nextBrainThoughtAt||!(worldStore.getItem('underpassGeminiKey')||'').trim())return;
-      nextBrainThoughtAt=clock.elapsedTime+25;
+      if(!activePlan||clock.elapsedTime<nextBrainThoughtAt||!geminiApiKey)return;
+      if(blipBrain.geminiStatus.mode==='COOLDOWN'&&blipBrain.geminiStatus.cooldownUntil>Date.now())return;
+      refreshGeminiStatus();
+      nextBrainThoughtAt=clock.elapsedTime+THREE.MathUtils.randFloat(28,38);
       isThinking=true;
       try{
-        const apiKey=(worldStore.getItem('underpassGeminiKey')||'').trim();
-        updateKeyStatus();
         let worldState=getWorldState(),decision;
-        if(!apiKey){
-          decision=generateLocalDecision(worldState);
-        }else{
+        const snapshot=buildGeminiCognitiveSnapshot({
+          brain:blipBrain,needs,earthFamiliarity:alienMemory.familiarity,blipStanding:blipBrain.blipStanding,
+          currentVibe:novelty.vibe.label,weather:weather.value,
+          timeOfDay:nightBlend>.78?'NIGHT':nightBlend>.32?'DUSK':'DAY',
+          attention:blipBrain.attentionFocus,pocketChange:pocketChangePence,worldState
+        });
+        const prompt=`You are Blip, a gentle amnesiac vinyl-toy alien exploring an unfamiliar but comforting British estate. Keep thoughts brief, in character, and grounded in the supplied state. Respect current needs, weather, the live attention spotlight, memories, beliefs, hobbies, and available coins. Never claim an action before its tool result confirms it. Use at most one world tool when it meaningfully helps; avoid repetitive purchases, research, or graffiti. For graffiti, direct only a currently usable wall. If no tool is needed, return a regular decision. Current cognitive state: ${JSON.stringify(snapshot)}`;
+        const systemInstruction="Blip may inspect the billboard only when the world state says it is available. Do not invent actions, discoveries, or companion behavior. Use one function call at most per thought. Return a short in-character thought and a valid target_action and diary_entry when you can; after a function call, use its result before describing what happened.";
+        const generationConfig={
+          responseMimeType:'application/json',
+          responseSchema:{type:'OBJECT',properties:{
+            thought:{type:'STRING'},target_action:{type:'STRING',enum:alienTargetActions},
+            diary_entry:{type:'STRING',nullable:true}
+          },required:['thought','target_action','diary_entry']},
+          temperature:.8,maxOutputTokens:220
+        };
+        const requestGemini=async(contents,callingMode='AUTO')=>{
+          const controller=new AbortController();
+          const timeout=setTimeout(()=>controller.abort(),12000);
           try{
-            const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,{
-              method:'POST',headers:{'Content-Type':'application/json'},
-              body:JSON.stringify({
-                systemInstruction:{parts:[{text:"The estate has a giant glowing billboard. If the billboard.screen_loaded world state is true, you may choose inspect_billboard to walk to its approach waypoint, look up at the current advert, and wonder aloud about it. Occasionally mention the chicken-wing advert, the Lost Binx and Chip poster, the council saucer notice, or the alien poster when that matches the displayed poster. When billboard.can_control is BOMBER or KING, or Wonder is above 80, you may occasionally choose paint_graffiti and target the billboard; do not claim to climb it, paint it, or see a poster unless the world state/action supports that event. Keep diary entries occasional."}]},
-                contents:[{parts:[{text:`You are a gentle, amnesiac vinyl-toy alien exploring a British estate at dusk after a crash landing. You do not remember your origin; Earth is unfamiliar but strangely comforting. Show curiosity, occasional memory fragments, and grounded British warmth. When fullness is low, look forward to a snack from Bossman's 24/7 shop. Chip is clingy, cuddly, loud and greedy: he circles my ankles, curls right against me when I rest, begs loudly outside Bossman's, rushes to any food offering and always tags along on a snack run. When sound is enabled, his greetings and begging can be heard as little synth meows. Binx is shy, quiet, curious and cheeky: he keeps a respectful distance, hides in shadowy nooks when I rest, explores the high grassy ridge and sparking UFO, watches graffiti, startles and darts away if I sprint or jump near him, and pounces at smoke, puddles and dropped non-food props. He sometimes does courtyard zoomies or bats Chip's tail before darting off. Comment on their exact traits only when the current companion state supports it; don't invent a meeting or action. When energy or calm is low, rest at your favorite Comfy Spot; inspect any queued offering before choosing another outing. When Wonder or Joy is above 60%, occasionally choose paint_graffiti and visit either tunnel wall to make a small, colourful piece; avoid repeating it too often. Choose one useful action from the schema: include visiting the council flats or UFO crash site when appropriate. When wandering, explore validated open ground, the underpass, both graffiti-wall inspection spots, the grassy ridge, the outside of Bossman's and the flats, and discovered Comfy Spots instead of repeating one short path. Stroll and glance around when curious; occasionally trot toward a discovery or shelter. Near the UFO, notice smoke, blue sparks, or the mint collar and wonder how you crashed. If alien_memory.space_companions_reunited is true, treat Binx and Chip as fellow cargo-pod crash survivors; occasionally escort them to sit by the crater ring, and mention Chip's ozone-and-nebula-dust collar or the relief of not being alone. Keep thoughts brief and moody; diary entries should be one sentence and only record notable discoveries, first visits, or meaningful companion moments. Current world state: ${JSON.stringify(worldState)}`}]}],
-                generationConfig:{
-                  responseMimeType:'application/json',
-                  responseSchema:{
-                    type:'OBJECT',
-                    properties:{
-                      thought:{type:'STRING'},
-                      target_action:{type:'STRING',enum:alienTargetActions},
-                      diary_entry:{type:'STRING',nullable:true}
-                    },
-                    required:['thought','target_action','diary_entry']
-                  },
-                  temperature:.8,maxOutputTokens:180
-                }
-              })
+            const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${encodeURIComponent(geminiApiKey)}`,{
+              method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
+              body:JSON.stringify({systemInstruction:{parts:[{text:systemInstruction}]},contents,
+                tools:[{functionDeclarations:BLIP_GEMINI_TOOL_DECLARATIONS}],
+                toolConfig:{functionCallingConfig:{mode:callingMode}},generationConfig})
             });
-            if(!response.ok)throw new Error(`Gemini request failed (${response.status})`);
-            const data=await response.json();
-            const responseText=data.candidates?.[0]?.content?.parts?.map(part=>part.text||'').join('').trim();
-            if(!responseText)throw new Error('Gemini returned no decision');
-            decision=validateAlienDecision(JSON.parse(responseText));
-          }catch(error){
-            console.warn('Gemini free-will decision unavailable:',error);
-            worldState=getWorldState();decision=generateLocalDecision(worldState);
-            showToast('Gemini is unavailable; using local thoughts.');
+            if(!response.ok){
+              const error=new Error(`Gemini request failed (${response.status})`);
+              error.status=response.status;throw error;
+            }
+            const data=await response.json(),candidate=data.candidates?.[0]?.content;
+            if(!candidate||!Array.isArray(candidate.parts))throw new Error('Gemini returned no decision content');
+            return candidate;
+          }finally{clearTimeout(timeout)}
+        };
+        const parseDecision=content=>{
+          const text=content?.parts?.map(part=>part.text||'').join('').trim();
+          if(!text)return null;
+          try{return validateAlienDecision(JSON.parse(text))}
+          catch(error){console.warn('Gemini decision did not match the response schema:',error);return null}
+        };
+        try{
+          const firstContent=await requestGemini([{parts:[{text:prompt}]}]);
+          const calls=firstContent.parts.filter(part=>part.functionCall).map(part=>part.functionCall);
+          decision=parseDecision(firstContent);
+          if(calls.length){
+            const functionCall=calls[0],toolResult=await executeGeminiTool(functionCall);
+            if(!decision){
+              const followup=await requestGemini([
+                {role:'user',parts:[{text:prompt}]},
+                {role:'model',parts:firstContent.parts},
+                {role:'user',parts:[{functionResponse:{name:functionCall.name,
+                  response:{ok:toolResult.ok,message:toolResult.message}}}]}
+              ],'NONE');
+              decision=parseDecision(followup);
+            }
           }
+          if(!decision)throw new Error('Gemini returned no valid thought after tool execution');
+          blipBrain.geminiStatus={...blipBrain.geminiStatus,mode:'GEMINI_READY',cooldownUntil:0};
+          saveBlipBrain();refreshGeminiStatus();
+        }catch(error){
+          console.warn('Gemini agent decision unavailable:',error);
+          const transient=error.status===429||error.status>=500||error.name==='TypeError'||error.name==='AbortError';
+          if(transient){
+            blipBrain.geminiStatus={...blipBrain.geminiStatus,mode:'COOLDOWN',
+              cooldownUntil:Date.now()+geminiCooldownMs()};
+            saveBlipBrain();refreshGeminiStatus();
+          }
+          worldState=getWorldState();decision=generateLocalDecision(worldState);
+          showToast('Gemini is unavailable; using Blip’s local brain.');
         }
+        if(decision?.diary_entry)log(`[GEMINI] ${decision.diary_entry}`);
         if(ownsBlipBrain()&&blipBrain.activeGoalPlan===activePlan&&decision?.thought){
           thoughtBubble.textContent=`${blipGoalDescription(blipBrain)} — ${decision.thought}`;
           thoughtBubble.style.display='block';
@@ -8962,6 +9250,99 @@
         isThinking=false;
         if(pendingFreeWill){pendingFreeWill=false;void triggerAlienFreeWill(true)}
       }
+    }
+
+    const blipTools=createBlipTools({
+      search_earth_archive:async({topic})=>{
+        const entry=await researchEarthTopic(topic,'gemini-agent');
+        return entry?.articleFound?{ok:true,message:`Read ${entry.title}: ${entry.interpretation}`}:
+          {ok:false,message:entry?.interpretation||'Earth archive search returned no result'};
+      },
+      spend_pocket_change:({item})=>{
+        const target=item==='arcade_cabinet'?worldDressing?.arcadeCabinet?.approach
+          :item==='vending_machine'?worldDressing?.vendingApproach:graffShop?.target?.position;
+        if(!target||Math.hypot(character.position.x-target.x,character.position.z-target.z)>18){
+          return{ok:false,message:'That purchase is too far away to reach right now'};
+        }
+        if(item==='arcade_cabinet'){
+          return playArcadeCabinet(false,true,true)?{ok:true,message:'Played the arcade cabinet for 50p'}
+            :{ok:false,message:'The arcade purchase could not be completed'};
+        }
+        if(item==='vending_machine'){
+          return buyVendingFizz(true)?{ok:true,message:'Bought a cosmic fizz for 100p'}
+            :{ok:false,message:'The vending purchase could not be completed'};
+        }
+        const can=bestAffordableSprayCan(pocketChangePence);
+        return can&&buyGraffShopItem(can,true,true)
+          ?{ok:true,message:`Bought a ${can.name} for ${can.price}p`}
+          :{ok:false,message:'No spray can is currently affordable'};
+      },
+      adjust_boombox:({mode,trackIndex})=>{
+        if(mode==='pause')setBoomboxTrack('mute');
+        else if(soundOn&&audioContext)setBoomboxTrack(BOOMBOX_TRACKS[trackIndex].id);
+        else{
+          boomboxTrack=BOOMBOX_TRACKS[trackIndex].id;playlistIndex=trackIndex;boomboxPlaying=false;
+          updateBoomboxIndicator();updateTrackSwitcher();saveBoomboxTrack();
+        }
+        return{ok:true,message:mode==='pause'?'Paused the boombox':`Selected ${BOOMBOX_TRACKS[trackIndex].title}`};
+      },
+      leave_world_marker:({kind,note})=>createBlipWorldMarker(kind,note)
+        ?{ok:true,message:`Left a ${kind==='pebble_cairn'?'pebble cairn':'chalk glyph'}: ${note||'no note'}`}
+        :{ok:false,message:'Could not leave a marker at this spot'},
+      direct_graffiti_piece:args=>{
+        const directive=normalizeGeminiGraffitiDirective(args);
+        const ready={east:graffitiWallsReady,west:graffitiWallsReady,billboard:billboardScreenReady,
+          skate:Boolean(skateLedge),halfpipe:Boolean(halfpipe),funbox:Boolean(skateArea),garage:garageGraffitiReady};
+        if(!ready[directive.wallId])return{ok:false,message:'That graffiti surface is not available'};
+        blipBrain.graffitiDirective={...directive,createdAt:Date.now()};
+        blipBrain.lastFiredReason=`Gemini directed the next mural: ${directive.concept}.`;
+        saveBlipBrain();renderBlipIntent();
+        return{ok:true,message:`Directed the next mural on ${directive.wallId}: ${directive.concept}`};
+      },
+      social_chirp:({action})=>{
+        if(action==='feed_pigeons'){
+          const point=character.getWorldPosition(new THREE.Vector3());
+          const ground=alienGroundHeight(point.x,point.z,point.y);
+          for(let index=0;index<4;index++){
+            const crumb=new THREE.Mesh(new THREE.DodecahedronGeometry(.045,0),
+              new THREE.MeshStandardMaterial({color:'#d9b879',roughness:.9,flatShading:true}));
+            crumb.name='Blip pigeon crumb';crumb.position.set(point.x+(index-1.5)*.11,ground+.035,
+              point.z+Math.sin(index*2)*.08);world.add(crumb);
+            setTimeout(()=>{world.remove(crumb);crumb.geometry.dispose();crumb.material.dispose()},12000);
+          }
+          thoughtBubble.textContent='A little crumb for the pigeons. I hope the small grey birds find it.';
+          thoughtBubble.style.display='block';
+          return{ok:true,message:'Scattered a few crumbs for nearby pigeons'};
+        }
+        const available=companions.filter(cat=>cat.loaded&&!cat.shopRun&&!cat.boxNapState&&!cat.ledgeVisit);
+        if(!available.length)return{ok:false,message:'Binx and Chip are not free to join a stroll'};
+        const destination=character.getWorldPosition(new THREE.Vector3());
+        for(const [index,cat] of available.entries()){
+          const ground=alienGroundHeight(destination.x+(index?1:-1),destination.z,destination.y);
+          setCompanionTarget(cat,new THREE.Vector3(destination.x+(index?1:-1),ground,destination.z),'wander');
+          setCompanionBubble(cat,'!',clock.elapsedTime,2);
+        }
+        thoughtBubble.textContent='Binx! Chip! Let us wander together for a little while.';
+        thoughtBubble.style.display='block';
+        return{ok:true,message:'Called Binx and Chip for a group stroll'};
+      }
+    });
+    async function executeGeminiTool(functionCall){
+      if(!ownsBlipBrain())return{ok:false,message:'Only the live host can run Blip tools'};
+      let result;
+      try{
+        result=await blipTools.execute(functionCall.name,functionCall.args);
+      }catch(error){
+        console.error(`Blip tool failed: ${functionCall.name}`,error);
+        result={ok:false,message:'The requested tool could not be completed'};
+      }
+      if(!ownsBlipBrain())return{ok:false,message:'Live host authority changed during tool execution'};
+      const summary=String(result.message||'Tool completed').replace(/\s+/g,' ').slice(0,160);
+      blipBrain.geminiStatus={...blipBrain.geminiStatus,lastToolInvoked:functionCall.name,
+        lastToolSummary:summary,lastToolAt:Date.now()};
+      saveBlipBrain();renderBlipLearning();
+      log(`[GEMINI TOOL] ${functionCall.name} · ${summary}`);
+      return result;
     }
 
     let cameraMode='orbit',followTarget=null;
@@ -9323,7 +9704,7 @@
       const estate=nearestEstateInteraction();
       if(estate){
         const target=estate==='phone'?worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()):
-          worldDressing?.vendingApproach;
+          estate==='arcade'?worldDressing?.arcadeCabinet?.approach:worldDressing?.vendingApproach;
         if(target)consider(target,3.2,()=>useEstateInteraction(estate));
       }
       if(interact)interact();else showToast('NO NEARBY INTERACTION');
@@ -9333,8 +9714,11 @@
       const point=camera.position;
       const phone=worldDressing.phoneBox?.getWorldPosition(new THREE.Vector3());
       const vending=worldDressing.vendingApproach;
+      const arcade=worldDressing.arcadeCabinet?.approach;
       const phoneDistance=phone?Math.hypot(point.x-phone.x,point.z-phone.z):Infinity;
       const vendingDistance=vending?Math.hypot(point.x-vending.x,point.z-vending.z):Infinity;
+      const arcadeDistance=arcade?Math.hypot(point.x-arcade.x,point.z-arcade.z):Infinity;
+      if(arcadeDistance<=3.2&&arcadeDistance<=phoneDistance&&arcadeDistance<=vendingDistance)return'arcade';
       if(phoneDistance<=3.2&&phoneDistance<=vendingDistance)return'phone';
       if(vendingDistance<=3.2)return'vending';
       return null;
@@ -9351,6 +9735,8 @@
       }else if(kind==='vending'){
         if(worldSync?.isGuest()){void requestSharedShopAction({type:'vending'});return}
         buyVendingFizz();
+      }else if(kind==='arcade'){
+        playArcadeCabinet();
       }
     }
     function updateEstatePrompt(){
@@ -9361,6 +9747,8 @@
           ()=>useEstateInteraction('phone'));
       }else if(interaction==='vending'){
         estateUsePrompt.show('USE VENDING MACHINE · £1.00 · E / F',()=>useEstateInteraction('vending'));
+      }else if(interaction==='arcade'){
+        estateUsePrompt.show('PLAY ARCADE · 50p · E / F',()=>useEstateInteraction('arcade'));
       }else estateUsePrompt.hide();
     }
     function endMobileSpray(){
@@ -9625,6 +10013,16 @@
     let ambientVolume=readSavedVolume('underpassAmbientVolume',1);
     let soundSaveTimer=null;
     let rainIntensity=0,audioContext=null,audioNodes=null,boomboxPlaying=false,spatialAudioElapsed=0;
+    const arcadeAudio=createArcadeCabinetAudio({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
+    const arcadeCabinetController=createArcadeCabinetController({
+      getBalance:()=>pocketChangePence,
+      charge:fee=>{
+        const previous=pocketChangePence;pocketChangePence-=fee;
+        if(!saveShopState()){pocketChangePence=previous;return false}
+        renderPocketChange();return true;
+      },
+      onInsufficient:()=>{arcadeAudio.playBuzz();showToast('Need 50p Pocket Change')}
+    });
     function playLadderRung(){
       if(!soundOn||!audioContext||audioContext.state!=='running')return;
       const now=audioContext.currentTime,oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
@@ -9685,12 +10083,13 @@
       try{
         const endpoint=source==='auto-comfy'
           ?'https://en.wikipedia.org/api/rest_v1/page/random/summary'
-          :`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(clean)}`;
+          :wikipediaSummaryEndpoint(clean);
         const response=await fetch(endpoint,{
           headers:{Accept:'application/json'},mode:'cors',cache:'no-store'
         });
         if(!response.ok)throw new Error(`Wikipedia returned ${response.status}`);
         const data=await response.json();
+        if(!isWikipediaSummary(data))throw new Error('Wikipedia article was not found or has no summary');
         const title=typeof data.title==='string'&&data.title.trim()?data.title.trim().slice(0,80):clean;
         const extract=data.extract||data.description||'A strange Earth subject.';
         const interpretation=alienInterpretation(title,extract);
@@ -9708,12 +10107,14 @@
           if(Math.random()<.5)createBlipBuild(title);else createGraffitiBuild(title);
         }
         void postFileSave();
+        return {...entry,articleFound:true};
       }catch(error){
         console.warn('Wikipedia research unavailable:',error);
         const fallback={title:clean,interpretation:`I could not reach Earth's archive, but ${clean} sounds like a small mystery worth keeping.`,
           source,time:new Date().toLocaleString(),at:Date.now()};
         earthResearch.push(fallback);earthResearch=earthResearch.slice(-30);saveEarthResearch();renderEarthResearch();
         thoughtBubble.textContent=fallback.interpretation;thoughtBubble.style.display='block';
+        return {...fallback,articleFound:false};
       }
     }
     renderEarthResearch();
@@ -11239,6 +11640,23 @@
               advanceBrainStep('hang_out');
             }
             nextAlienDecisionAt=time+4;
+          }else if(alienDecisionTarget.action==='brain_arcade'){
+            adoptComfySpot('arcade-cabinet-top');
+            recordBrainZoneVisit('arcade');
+            advanceBrainStep('travel_arcade');dispatchBlipPlan();
+            if(!alienDecisionTarget||alienDecisionTarget.action!=='arcade_play'){
+              thoughtBubble.textContent='The arcade screen is blinking at me. I wonder what the buttons do.';
+              thoughtBubble.style.display='block';playAlienAnimation('look');
+            }
+            nextAlienDecisionAt=time+3;
+          }else if(alienDecisionTarget.action==='arcade_watch'){
+            arcadePlayUntil=time+3.1;nextAlienDecisionAt=arcadePlayUntil;
+            character.rotation.y=Math.atan2(worldDressing.arcadeCabinet.approach.x-character.position.x,
+              worldDressing.arcadeCabinet.approach.z-character.position.z);
+            thoughtBubble.textContent='The pixel ship is darting around the screen. Earth games are delightful.';
+            thoughtBubble.style.display='block';playAlienAnimation('look');
+          }else if(alienDecisionTarget.action==='arcade_play'){
+            nextAlienDecisionAt=Math.max(time+1,arcadePlayUntil);
           }else if(alienDecisionTarget.action==='brain_explore'){
             advanceBrainStep('travel_explore');
             if(/skatepark|ramp|rail/i.test(alienDecisionTarget.brainLabel||''))recordBrainHobbySession('skateCulture');
@@ -11488,11 +11906,19 @@
         deepSignalFlash:Date.now()<estateInteractionState.deepSignalUntil&&Math.sin(time*16)>0,
         vendingCanActive:Date.now()<estateInteractionState.vendingCanUntil,
         alarming:Date.now()<estateInteractionState.alarmUntil});
+      if(worldDressing?.arcadeCabinet){
+        const approach=worldDressing.arcadeCabinet.approach;
+        arcadeAudio.update(Math.hypot(camera.position.x-approach.x,camera.position.z-approach.z),time);
+      }
       updateEstateInteractions(time);updateCarAlarm(time);
       const sleepPose=(syncGuest?latestSyncPose?.blip?.sleeping===true:isSleeping) ? .78 : 1;
       characterMotion.rotation.z=brainFreeze?Math.sin(time*32)*.1:
         blipMusicGroove&&!isWalking&&!isSleeping?Math.sin(time*6)*.025:THREE.MathUtils.damp(characterMotion.rotation.z,0,10,dt);
       if(time<greetingWaveUntil)characterMotion.rotation.z=Math.sin(time*16)*.045;
+      if(time<arcadePlayUntil){
+        characterMotion.rotation.x=Math.sin(time*18)*.045;
+        characterMotion.rotation.z=Math.sin(time*14)*.055;
+      }
       if(ownsBlipBrain()&&needs.energy<30&&!isWalking&&!isSleeping&&time>=nextLowEnergyStretchAt){
         nextLowEnergyStretchAt=time+THREE.MathUtils.randFloat(65,105);lowEnergyStretchUntil=time+2.4;
         playAlienAnimation('look');playEstateTone('yawn');
@@ -11618,6 +12044,10 @@
           }else if(name==='underpassBlipBuilds'){
             blipBuilds=JSON.parse(value);
             for(const object of [...world.children])if(object.name.startsWith('Blip Build ·'))world.remove(object);
+          }else if(name==='underpassBlipMarkers'){
+            blipWorldMarkers=JSON.parse(value);renderBlipWorldMarkers();
+          }else if(name==='underpassEarthResearch'){
+            earthResearch=JSON.parse(value);renderEarthResearch();
           }else if(name==='underpassLocalThoughtHistory'){
             localThoughtHistory=JSON.parse(value);
           }else if(name==='underpassSleepState'){
@@ -11647,7 +12077,9 @@
       }
       if(worldSync.isHost())saveEstateInteractions();
       if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
-    }
+    }else performOfflineTimeCatchup();
+    setInterval(()=>{if(!worldSync||worldSync.isHost())persistOfflineCatchup()},60000);
+    addEventListener('beforeunload',()=>{if(!worldSync||worldSync.isHost())persistOfflineCatchup()});
     async function resetBlipProgress(){
       if(worldSync&&!worldSync.isHost()){
         showToast('ONLY THE LIVE HOST CAN RESET BLIP');
@@ -11728,6 +12160,7 @@
       worldStore.setItem('underpassBlipBuilds','[]');
       worldStore.setItem('underpassLocalThoughtHistory','[]');
       replaceLogs('[]');worldStore.setItem('underpassDiary','[]');
+      persistOfflineCatchup();
       if(shopSaveTimer){clearTimeout(shopSaveTimer);shopSaveTimer=null}
       if(personalityFileSaveTimer){clearTimeout(personalityFileSaveTimer);personalityFileSaveTimer=null}
       if(blipSaveTimer){clearTimeout(blipSaveTimer);blipSaveTimer=null}

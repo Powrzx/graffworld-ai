@@ -74,9 +74,13 @@ test('HUD preserves controls and mobile audio menus without the light toggle',()
   const hud=section('  <div class="top-hud">','  <section class="controls-guide"');
   for(const id of ['environmentSubtitle','controlsHelpButton','liveSyncStatus','blipMenuButton',
     'weatherSelect','sceneClock','timeOfDayToggle','syncClockToggle','soundToggle','trackSwitcher',
-    'photoModeButton','phoneLinkButton','scrapbookButton','tuneSignalButton','sprayModeToggle']){
+    'photoModeButton','scrapbookButton','tuneSignalButton','sprayModeToggle']){
     assert.equal((hud.match(new RegExp(`id="${id}"`,'g'))||[]).length,1,id);
   }
+  assert.doesNotMatch(hud,/PHONE/i);
+  assert.doesNotMatch(source,/phoneLinkButton/);
+  assert.equal((source.match(/id="aboutPhoneButton"/g)||[]).length,1);
+  assert.match(source,/GITHUB ↗<\/a>\s*<button id="aboutPhoneButton"[^>]*>PHONE \/ QR<\/button>/);
   assert.match(hud,/<button id="timeOfDayToggle"[^>]*><time[^>]*id="sceneClock"/);
   assert.doesNotMatch(source,/lightToggle|blueMode|blue_led_on|WARM WHITE/);
   assert.match(source,/#trackSwitcher\{[^}]*text-overflow:ellipsis/);

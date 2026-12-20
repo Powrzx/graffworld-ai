@@ -316,11 +316,13 @@ const brainPlanSteps={
   social:['find_cat','hang_out'],
   radio:['radio'],
   explore:['travel_explore','inspect'],
+  arcade:['travel_arcade','play_arcade'],
   rest:['travel_rest','sleep']
 };
 const brainPlanLabels={
   paint:'Paint street art',restock:'Find paint and make a mural',forage_food:'Find a snack and chill',food:'Grab a snack and chill',
-  social:'Hang out with the cats',radio:'Listen to the Broken Ship Radio',explore:'Explore a curiosity',rest:'Rest and recharge'
+  social:'Hang out with the cats',radio:'Listen to the Broken Ship Radio',explore:'Explore a curiosity',
+  arcade:'Play the Retro Arcade',rest:'Rest and recharge'
 };
 export const BLIP_MEMORY_ZONES={
   'graff-shop':'Graff Shop',flats:'Flats',underpass:'Underpass','cut-through':'Cut-Through',
@@ -351,10 +353,91 @@ const legacyBlipMemoryZoneIds=['graff-shop','flats','underpass','cut-through','s
   'bus-stop','central-oval'];
 const musicMoods=['curious','cozy','inspired','playful','overwhelmed','nostalgic'];
 const episodeTypes=['rare-coin','cosmic-can','graffiti-rank','comfy-company','ship-beacon','graffiti-piece',
-  'radio-session','cosmic-fizz','seasonal-weather','building-discovery'];
+  'radio-session','cosmic-fizz','arcade-play','seasonal-weather','building-discovery'];
 const artStyles=['bubble','blockbuster','wildstyle'];
 const artMotifs=['ufo','cats','boombox','skate','cosmic','deep_orbit'];
 const artWords=['ORBIT','STRAY','BLIP','VOID','NEBULA','MEOW','COSMIC','DRIFT'];
+export const BLIP_GEMINI_TOOL_NAMES=Object.freeze([
+  'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
+  'direct_graffiti_piece','social_chirp'
+]);
+const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbox','garage'];
+export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
+  {name:'search_earth_archive',description:'Look up a short public Wikipedia summary about an Earth topic Blip wants to understand.',
+    parameters:{type:'OBJECT',properties:{topic:{type:'STRING',description:'A short topic to search, at most 80 characters.'}},required:['topic']}},
+  {name:'spend_pocket_change',description:"Spend Blip's own coins on one nearby arcade, vending, or Graff Shop purchase.",
+    parameters:{type:'OBJECT',properties:{item:{type:'STRING',enum:['arcade_cabinet','vending_machine','graff_shop']}},required:['item']}},
+  {name:'adjust_boombox',description:'Pause the boombox or choose one of its built-in tracks.',
+    parameters:{type:'OBJECT',properties:{mode:{type:'STRING',enum:['pause','track']},
+      trackIndex:{type:'INTEGER',description:'Built-in track index 0-5; required when mode is track.'}},required:['mode']}},
+  {name:'leave_world_marker',description:'Leave a small pebble cairn or chalk glyph with a short note at Blip’s current spot.',
+    parameters:{type:'OBJECT',properties:{kind:{type:'STRING',enum:['pebble_cairn','chalk_glyph']},
+      note:{type:'STRING',description:'A short note, at most 100 characters.'}},required:['kind','note']}},
+  {name:'direct_graffiti_piece',description:'Choose the wall, theme, and palette for Blip’s next graffiti piece.',
+    parameters:{type:'OBJECT',properties:{wallId:{type:'STRING',enum:['east','west','billboard','skate','halfpipe','funbox','garage']},
+      concept:{type:'STRING',description:'A short mural concept, at most 120 characters.'},
+      palette:{type:'ARRAY',items:{type:'STRING'},description:'Two to four six-digit hex colors.'}},
+      required:['wallId','concept','palette']}},
+  {name:'social_chirp',description:'Invite Binx and Chip on a stroll or scatter a few crumbs for nearby pigeons.',
+    parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['group_stroll','feed_pigeons']}},required:['action']}}
+]);
+export function wikipediaSummaryEndpoint(topic){
+  if(typeof topic!=='string'||!topic.trim()||topic.trim().length>80){
+    throw new TypeError('Wikipedia topic must contain 1 to 80 characters');
+  }
+  return `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topic.trim())}`;
+}
+export function isWikipediaSummary(data){
+  if(!data||typeof data!=='object'||Array.isArray(data))return false;
+  const missingType=typeof data.type==='string'&&/not[_-]?found/i.test(data.type);
+  const title=typeof data.title==='string'?data.title.trim():'';
+  const summary=typeof data.extract==='string'&&data.extract.trim()||
+    typeof data.description==='string'&&data.description.trim();
+  return !missingType&&title!==''&&!/^not found$/i.test(title)&&Boolean(summary);
+}
+const geminiStatusModes=['LOCAL_ONLY','GEMINI_READY','COOLDOWN'];
+function emptyGeminiStatus(){
+  return {mode:'LOCAL_ONLY',cooldownUntil:0,lastToolInvoked:null,lastToolSummary:'',lastToolAt:0};
+}
+function validGeminiStatus(status){
+  return status&&typeof status==='object'&&!Array.isArray(status)&&
+    Object.keys(status).length===5&&geminiStatusModes.includes(status.mode)&&
+    Number.isFinite(status.cooldownUntil)&&status.cooldownUntil>=0&&
+    (status.lastToolInvoked===null||BLIP_GEMINI_TOOL_NAMES.includes(status.lastToolInvoked))&&
+    typeof status.lastToolSummary==='string'&&status.lastToolSummary.length<=160&&
+    Number.isFinite(status.lastToolAt)&&status.lastToolAt>=0&&
+    (status.mode==='COOLDOWN'?status.cooldownUntil>0:status.cooldownUntil===0);
+}
+export function geminiCooldownMs(random=Math.random){
+  const roll=Number(random());
+  if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Gemini cooldown RNG must be in [0, 1)');
+  return 45000+Math.floor(roll*45001);
+}
+export function buildGeminiCognitiveSnapshot({brain,needs,earthFamiliarity,blipStanding,currentVibe,
+  weather,timeOfDay,attention,pocketChange,worldState}={}){
+  if(!brain||!needs||!worldState||!Number.isFinite(earthFamiliarity)||!Number.isFinite(blipStanding)||
+    !Number.isSafeInteger(pocketChange)||pocketChange<0){
+    throw new TypeError('Gemini cognitive snapshot requires complete live world state');
+  }
+  const concise=text=>String(text||'').replace(/\s+/g,' ').trim().slice(0,180);
+  return {
+    world:worldState,
+    needs:Object.fromEntries(['energy','fullness','wonder','joy','calm'].map(key=>
+      [key,Math.round(Math.max(0,Math.min(100,Number(needs[key])||0)))])),
+    earthFamiliarity:Math.round(Math.max(0,Math.min(100,earthFamiliarity))),
+    blipStanding:Math.round(Math.max(0,Math.min(100,blipStanding))),
+    currentVibe:concise(currentVibe),
+    weather:concise(weather),
+    timeOfDay:concise(timeOfDay),
+    attentionSpotlight:attention&&typeof attention==='object'
+      ?{kind:attention.kind,label:concise(attention.label)}:{kind:'none',label:'Nothing in focus.'},
+    coreBeliefs:(brain.coreBeliefs||[]).slice(-6).map(item=>concise(item.text)),
+    treasuredMemories:(brain.treasuredMemories||[]).slice(-3).map(item=>concise(item.text)),
+    sustainedHobbies:Object.fromEntries(Object.entries(brain.hobbies||{}).map(([id,hobby])=>
+      [id,Math.round(Math.max(0,Math.min(100,Number(hobby?.xp)||0)))])),
+    pocketChange
+  };
+}
 export const BLIP_HOBBIES={
   streetArt:'Street Art',radioAstronomy:'Radio Astronomy',catWhispering:'Cat Whispering',
   skateCulture:'Skate Culture',urbanScavenging:'Urban Scavenging'
@@ -484,6 +567,14 @@ function validArtConcept(concept){
     typeof concept.inspirationNote==='string'&&concept.inspirationNote.length>0&&concept.inspirationNote.length<=160&&
     (!concept.motifs||concept.motifs.length>=2&&concept.motifs.length<=3&&concept.motifs.every(motif=>artMotifs.includes(motif)));
 }
+function validGraffitiDirective(directive){
+  return directive===null||directive&&typeof directive==='object'&&!Array.isArray(directive)&&
+    Object.keys(directive).length===4&&geminiGraffitiWallIds.includes(directive.wallId)&&
+    typeof directive.concept==='string'&&directive.concept.length>0&&directive.concept.length<=120&&
+    Array.isArray(directive.palette)&&directive.palette.length>=2&&directive.palette.length<=4&&
+    directive.palette.every(color=>typeof color==='string'&&/^#[\da-f]{6}$/i.test(color))&&
+    Number.isFinite(directive.createdAt)&&directive.createdAt>=0;
+}
 function validArtCounts(counts,keys){
   return counts&&typeof counts==='object'&&!Array.isArray(counts)&&
     Object.keys(counts).length===keys.length&&keys.every(key=>
@@ -605,7 +696,7 @@ function validBrainPlan(plan){
 }
 
 export function validBlipBrain(value){
-  if(!value||![1,2,3,4,5,6,7,8,9].includes(value.version)||!value.traits||!value.drives)return false;
+  if(!value||![1,2,3,4,5,6,7,8,9,10].includes(value.version)||!value.traits||!value.drives)return false;
   const validUnit=(record,key)=>Number.isFinite(record[key])&&record[key]>=0&&record[key]<=1;
   if(!brainTraitNames.every(key=>validUnit(value.traits,key))||!brainDriveNames.every(key=>validUnit(value.drives,key)))return false;
   if(!validBrainPlan(value.activeGoalPlan))return false;
@@ -658,7 +749,7 @@ export function validBlipBrain(value){
   if(!validBrainScanState(value))return false;
   if(value.version>=6&&(!validAttentionFocus(value.attentionFocus)||!validVisitorRitual(value.visitorRitual)||
     !validDaydreams(value.daydreamHistory,value.daydreamInspiration)))return false;
-  return value.version<8||Object.entries(BLIP_BUILDING_NAMES).every(([id,names])=>{
+  const validBuildings=value.version<8||Object.entries(BLIP_BUILDING_NAMES).every(([id,names])=>{
     const zone=spatial[id];
     return typeof zone.isNewStructure==='boolean'&&typeof zone.discovered==='boolean'&&
       typeof zone.nameLearned==='boolean'&&zone.knownName===(zone.nameLearned?names.realName:names.nickname)&&
@@ -667,6 +758,8 @@ export function validBlipBrain(value){
       zone.isNewStructure===!zone.discovered&&(!zone.discovered||zone.observations>=1)&&
       (!zone.nameLearned||zone.discovered&&zone.observations>=2);
   });
+  return validBuildings&&(value.version<10||
+    validGeminiStatus(value.geminiStatus)&&validGraffitiDirective(value.graffitiDirective));
 }
 
 export function createBlipBrain(saved=null,random=Math.random){
@@ -719,6 +812,9 @@ export function createBlipBrain(saved=null,random=Math.random){
       }
       restored.version=9;
     }
+    if(restored.version===9){
+      restored.version=10;restored.geminiStatus=emptyGeminiStatus();restored.graffitiDirective=null;
+    }
     if(!Object.hasOwn(restored.artMemory.motifCounts,'deep_orbit'))restored.artMemory.motifCounts.deep_orbit=0;
     return restored;
   }
@@ -728,11 +824,12 @@ export function createBlipBrain(saved=null,random=Math.random){
     if(!Number.isFinite(value)||value<0||value>=1)throw new TypeError('Invalid brain random value');
     traits[key]=Math.round((.42+value*.16)*1000)/1000;
   }
-  return {version:9,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null,
+  return {version:10,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null,
     spatialMemory:emptySpatialMemory(),musicMemory:{},episodicMemories:[],episodeCooldowns:{},sprayMemory:emptySprayMemory(),
     artMemory:emptyArtMemory(),activeArtConcept:null,hobbies:emptyHobbies(),blipStanding:0,
     treasuredMemories:[],pendingOffering:null,attentionFocus:emptyAttentionFocus(),visitorRitual:emptyVisitorRitual(),
-    daydreamHistory:[],daydreamInspiration:null,...emptyBrainScanState()};
+    daydreamHistory:[],daydreamInspiration:null,geminiStatus:emptyGeminiStatus(),graffitiDirective:null,
+    ...emptyBrainScanState()};
 }
 
 export function detectNewWorldStructures(brain,worldZones,buildingLandmarks=[]){
@@ -1059,6 +1156,40 @@ export function recordBlipZoneVisit(brain,zoneId,joy,calm,now=Date.now()){
   return 0;
 }
 
+export function simulateBlipOfflineTime(brain,{from,to,random=Math.random}={}){
+  if(!validBlipBrain(brain)||!Number.isFinite(from)||from<0||!Number.isFinite(to)||to<from||
+    typeof random!=='function'){
+    throw new TypeError('Offline Blip simulation input is invalid');
+  }
+  const start=Math.max(from,to-24*60*60*1000),elapsed=to-start;
+  if(elapsed<5*60*1000)return[];
+  const ids=['community-garden','substation-yard','control-yard','launderette','garages','arcade'];
+  const eventCount=Math.min(18,Math.max(1,Math.floor(elapsed/(5*60*1000))));
+  const startIndex=Math.floor(start/(5*60*1000))%ids.length;
+  const moments=[
+    'I paused by the {place} and listened to the little sounds around it.',
+    'The {place} looked different beneath the changing sky.',
+    'I found a quiet corner near the {place} and watched the lights.',
+    'I returned to the {place}; it feels a little more familiar now.'
+  ];
+  const events=[];
+  for(let index=0;index<eventCount;index++){
+    const roll=Number(random());
+    if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Offline simulation RNG must be in [0, 1)');
+    const at=start+elapsed*(index+1)/(eventCount+1);
+    const id=ids[(startIndex+index)%ids.length],memory=brain.spatialMemory[id];
+    const place=memory.nameLearned?memory.knownName:memory.nickname;
+    recordBlipZoneVisit(brain,id,55,60,at);
+    const observation=observeBlipBuilding(brain,id,{at,earthFamiliarity:memory.fondness*100});
+    const text=observation?.type==='name-learned'
+      ?`Aha! I finally figured it out: the ${observation.nickname} is the ${observation.realName}.`
+      :moments[Math.floor(roll*moments.length)].replace('{place}',place);
+    recordBlipEpisode(brain,'building-discovery',text,at,0);
+    events.push({at,zoneId:id,text});
+  }
+  return events;
+}
+
 export function boostBlipZoneFondness(brain,zoneId,amount=.04){
   const zone=brain.spatialMemory[zoneId];
   if(!zone||!Number.isFinite(amount)||amount<=0)return false;
@@ -1235,7 +1366,8 @@ export function summarizeBlipLearning(brain,{sprayTier='matte'}={}){
   };
 }
 
-export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend,weather,canBuyFood,hasCats,canPaint,forceRest=false}){
+export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend,weather,canBuyFood,hasCats,canPaint,
+  arcadeAvailable=false,forceRest=false}){
   const unit=value=>Math.max(0,Math.min(1,value/100));
   const {creativeUrge,socialBattery}=brain.drives,traits=brain.traits;
   const energy=unit(needs.energy),fullness=unit(needs.fullness),wonder=unit(needs.wonder);
@@ -1251,6 +1383,8 @@ export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend
     social:hasCats ? .12+socialBattery*.45+(1-joy)*.2+traits.catBondedVsLone*.18 : -Infinity,
     radio:radioHobby>=35&&night>=.55 ? .35+radioHobby/100*.25+traits.curiousVsCautious*.1 : -Infinity,
     explore:.16+wonder*.3+traits.curiousVsCautious*.24+nightAffinity*.12-rain,
+    arcade:arcadeAvailable&&pocketChange>=50&&(joy<.65||wonder<.65)
+      ? .18+(1-joy)*.45+(1-wonder)*.45+traits.curiousVsCautious*.1:-Infinity,
     rest:.08+(1-energy)*.9+(1-calm)*.24-nightAffinity*.14+(energy<.22||forceRest?2:0)
   };
 }
@@ -1289,6 +1423,7 @@ function goalTriggerReason(goal,brain,input,scores){
     social:`Drive: Social Battery (${Math.round(brain.drives.socialBattery*100)}%) + cats nearby`,
     radio:'Drive: Radio Astronomy hobby + night-sky curiosity',
     explore:`Drive: Curiosity (${Math.round(input.needs.wonder)}%) + new places`,
+    arcade:`Drive: Arcade curiosity + low Joy (${Math.round(input.needs.joy)}%) or Wonder (${Math.round(input.needs.wonder)}%)`,
     rest:`Drive: Rest / Sleep (${Math.round(scores.rest*100)} utility) + low energy or calm`
   };
   return `${reasons[goal]||'Drive: Utility AI selected a new goal'}${memory} → ${brainPlanLabels[goal]}`.slice(0,240);
@@ -1305,6 +1440,9 @@ export function advanceBlipGoal(brain,step,{nightBlend=0,boldPaint=false}={}){
     brain.traits.catBondedVsLone=Math.min(1,brain.traits.catBondedVsLone+.003);
   }else if(step==='inspect'){
     brain.traits.curiousVsCautious=Math.min(1,brain.traits.curiousVsCautious+.002);
+  }else if(step==='play_arcade'){
+    brain.drives.creativeUrge=Math.max(0,brain.drives.creativeUrge-.08);
+    brain.drives.socialBattery=Math.min(1,brain.drives.socialBattery+.04);
   }else if(step==='sleep'){
     brain.traits.nocturnalVsDay=Math.max(0,Math.min(1,brain.traits.nocturnalVsDay+(nightBlend>=.5?.002:-.002)));
   }
@@ -1319,6 +1457,7 @@ export function blipGoalDescription(brain){
   const action={scavenge:`Find ${plan.targetPence===450?'£4.50':'£2.50'} for paint`,scavenge_food:'Find change for a snack',restock:'Restock at Graff Shop',
     travel_paint:'Find a wall',paint:'Paint a mural',buy_food:'Buy a snack',find_cat:'Find Binx or Chip',
     hang_out:'Chill with a cat',radio:'Tune in to the night static',travel_explore:'Visit a curiosity',inspect:'Inspect a curiosity',
+    travel_arcade:'Walk to the arcade cabinet',play_arcade:'Play a round',
     travel_rest:'Find a Comfy Spot',sleep:'Recharge at a Comfy Spot'}[plan.steps[plan.index]];
   return `${brainPlanLabels[plan.goal]} · ${action}`;
 }
