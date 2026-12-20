@@ -116,7 +116,7 @@ test('controls clamp analog input and clear held actions when disabled',()=>{
 
 test('mobile spray paints only nearby hits and finishes its saved stroke',()=>{
   const first=source.indexOf('    function endMobileSpray(){');
-  const last=source.indexOf("    for(const type of ['pointerdown'",first);
+  const last=source.indexOf("    renderer.domElement.addEventListener('pointerdown',event=>{\n      if(event.button!==0||!collectCoinAtEvent(event))return;",first);
   assert.ok(first>=0&&last>first);
   const hits=[{side:'east',distance:4.5},{side:'east',distance:4.51},null],painted=[];
   let time=0,finished=0;
@@ -153,19 +153,92 @@ test('nearby use ignores the boombox itself but not an intervening wall',()=>{
   assert.equal(toast,'NO NEARBY INTERACTION');
 });
 
-test('nearby mobile use opens Graff Shop at its storefront',()=>{
-  const first=source.indexOf('    function useNearbyMobileInteraction(){');
-  const last=source.indexOf('    function endMobileSpray(){',first);
-  let opened=0;
-  const context={camera:{position:new THREE.Vector3()},shopCounterReady:false,chippyVan:null,
-    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
-    targetAnchors:{launderetteDoor:{position:new THREE.Vector3(100,0,100)}},
-    graffShop:{target:{position:new THREE.Vector3(1,0,0)}},openGraffShopMenu:()=>opened++,
-    boombox:{position:new THREE.Vector3(10,0,0)},boomboxCollisionMeshes:[],mobileInteractionPosition:new THREE.Vector3(),
-    toggleBoomboxAudio(){},showToast(){},worldDressing:{},nearestEstateInteraction:()=>null,
-    isSleeping:false,cameraMode:'walk',sculptureInstances:[]};
-  runInNewContext(`${source.slice(first,last)} globalThis.use=useNearbyMobileInteraction;`,context);
-  context.use();assert.equal(opened,1);
+test('Graff Shop prompt and use require the front of the doorway within two units',()=>{
+  const first=source.indexOf('    function nearestEstateInteraction(){');
+  const last=source.indexOf('    function playZineRustle(){',first);
+  const promptStart=source.indexOf('    function updateEstatePrompt(){');
+  const promptEnd=source.indexOf('    function endMobileSpray(){',promptStart);
+  assert.ok(first>=0&&last>first&&promptStart>=0&&promptEnd>promptStart);
+  let opened=0,label=null,action=null;
+  const context={THREE,worldDressing:{launderetteWash:null},zineMailbox:null,shopCounterReady:false,chippyVan:null,
+    graffShop:{interactionPosition:new THREE.Vector3(5,0,0)},
+    camera:{position:new THREE.Vector3(3,1.1,0)},targetAnchors:{launderetteDoor:{position:new THREE.Vector3(50,0,50)}},
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,walkEyeHeight:1.1,
+    isSleeping:false,cameraMode:'walk',sculptureInstances:[],soundOn:false,audioContext:null,
+    openGraffShopMenu:()=>opened++,estateUsePrompt:{
+      show:(text,handler)=>{label=text;action=handler},hide:()=>{label=null;action=null}
+    }};
+  runInNewContext(`${source.slice(first,last)} ${source.slice(promptStart,promptEnd)}
+    globalThis.nearest=nearestEstateInteraction;globalThis.update=updateEstatePrompt;globalThis.use=useEstateInteraction;`,context);
+  assert.equal(context.nearest(),'graff-shop');context.update();
+  assert.equal(label,'OPEN GRAFF SHOP · [E / F]');action();assert.equal(opened,1);
+  context.camera.position.x=2.9999;assert.equal(context.nearest(),null);context.use('graff-shop');assert.equal(opened,1);
+  context.camera.position.x=5.01;assert.equal(context.nearest(),null);
+  context.camera.position.set(5,1.1,2.0001);assert.equal(context.nearest(),null);
+  context.camera.position.set(4,1.1,0);context.cameraMode='follow';assert.equal(context.nearest(),'graff-shop');
+  context.cameraMode='orbit';assert.equal(context.nearest(),null);
+});
+
+test('shop prompts use the nearest front-facing hatch or counter within two units',()=>{
+  const first=source.indexOf('    function nearestEstateInteraction(){');
+  const last=source.indexOf('    function playZineRustle(){',first);
+  const promptStart=source.indexOf('    function updateEstatePrompt(){');
+  const promptEnd=source.indexOf('    function endMobileSpray(){',promptStart);
+  const chippyStart=source.indexOf('    function openChippyMenu(){');
+  const chippyEnd=source.indexOf('    function closeChippyMenu(){',chippyStart);
+  assert.ok(first>=0&&last>first&&promptStart>=0&&promptEnd>promptStart&&chippyStart>=0&&chippyEnd>chippyStart);
+  const hatch=new THREE.Object3D();hatch.position.set(10,1.76,0);hatch.updateMatrixWorld(true);
+  let prompt=null,handler=null,bossmanOpened=0,chippyOpened=0,toast='';
+  const context={THREE,worldDressing:{launderetteWash:null},zineMailbox:null,shopCounterReady:true,graffShop:null,
+    shopCounterApproachOffset:1.6,chippyVan:{hatch,open:false},
+    targetAnchors:{shop:{position:new THREE.Vector3(1.4,0,0)},launderetteDoor:{position:new THREE.Vector3(50,0,50)}},
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,walkEyeHeight:1.1,
+    camera:{position:new THREE.Vector3(1,1.1,0)},isSleeping:false,cameraMode:'walk',sculptureInstances:[],
+    soundOn:false,audioContext:null,openBossmanMenu:()=>bossmanOpened++,
+    showToast:value=>{toast=value},closeBossmanMenu(){},closeGraffShopMenu(){},renderChippyMenu(){},
+    document:{querySelector:()=>({classList:{add(){chippyOpened++}},setAttribute(){}})},
+    exitWalkPointerLock(){},
+    estateUsePrompt:{show:(label,action)=>{prompt=label;handler=action},hide:()=>{prompt=null;handler=null}}};
+  runInNewContext(`${source.slice(chippyStart,chippyEnd)} ${source.slice(first,last)}
+    ${source.slice(promptStart,promptEnd)} globalThis.nearest=nearestEstateInteraction;
+    globalThis.update=updateEstatePrompt;globalThis.use=useEstateInteraction;`,context);
+  assert.equal(context.nearest(),'bossman');
+  context.update();assert.equal(prompt,"OPEN BOSSMAN'S COUNTER · [E / F]");handler();
+  assert.equal(bossmanOpened,1);
+  context.camera.position.x=.9999;assert.equal(context.nearest(),null);
+  context.camera.position.x=3.01;assert.equal(context.nearest(),null);
+  context.camera.position.set(10,1.1,-2);assert.equal(context.nearest(),'chippy');
+  context.update();assert.equal(prompt,'CHIPPY SHUTTERED · OPENS 5:30 PM');handler();
+  assert.equal(chippyOpened,0);assert.equal(toast,prompt);
+  context.chippyVan.open=true;context.update();assert.equal(prompt,'OPEN LATE-NIGHT CHIPPY · [E / F]');
+  handler();assert.equal(chippyOpened,1);
+  context.camera.position.z=-2.0001;assert.equal(context.nearest(),null);
+  context.camera.position.z=.01;assert.equal(context.nearest(),null);
+  context.camera.position.z=-1;
+  context.worldDressing.vendingApproach=new THREE.Vector3(10,0,-.75);
+  assert.equal(context.nearest(),'vending');
+  context.worldDressing.vendingApproach.x=20;assert.equal(context.nearest(),'chippy');
+  context.cameraMode='orbit';assert.equal(context.nearest(),null);
+  context.cameraMode='follow';assert.equal(context.nearest(),'chippy');
+  context.isSleeping=true;assert.equal(context.nearest(),null);
+});
+
+test('mobile use prioritizes the selected shop even with spray enabled',()=>{
+  const first=source.indexOf('    const mobileControls=createMobileWalkControls({');
+  const last=source.indexOf("    document.querySelectorAll('[data-follow-zoom]')",first);
+  assert.ok(first>=0&&last>first);
+  let options,interaction='bossman',sprayed=0,nearby=0;const used=[];
+  const context={renderer:{domElement:{}},document:{querySelector:()=>({})},
+    createMobileWalkControls:value=>{options=value;return{}},handleMobileLook(){},
+    nearestEstateInteraction:()=>interaction,useEstateInteraction:value=>used.push(value),
+    useNearbyMobileInteraction:()=>nearby++,updateMobileSpray:()=>sprayed++,endMobileSpray(){}};
+  runInNewContext(`let sprayMode=true,mobileSpraying=false,nextMobileSprayAt=0,walkJumpRequested=false;
+    ${source.slice(first,last)} globalThis.setSpray=value=>{sprayMode=value};`,context);
+  options.onActionStart();interaction='chippy';options.onActionStart();
+  interaction='graff-shop';options.onActionStart();
+  assert.deepEqual(used,['bossman','chippy','graff-shop']);assert.equal(sprayed,0);
+  interaction=null;options.onActionStart();assert.equal(sprayed,1);
+  context.setSpray(false);options.onActionStart();assert.equal(nearby,1);
 });
 
 test('launderette interaction only activates within 1.6 units of its storefront',()=>{
@@ -173,6 +246,7 @@ test('launderette interaction only activates within 1.6 units of its storefront'
   const last=source.indexOf('    function useEstateInteraction(kind){',first);
   assert.ok(first>=0&&last>first);
   const context={worldDressing:{launderetteWash:{},phoneBox:null,vendingApproach:null,arcadeCabinet:null},
+    shopCounterReady:false,chippyVan:null,graffShop:null,
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(1.6,0,0)}},
     arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
     camera:{position:new THREE.Vector3(0,1.1,0)},
@@ -188,6 +262,7 @@ test('cosmic garden planter prompts require close-up proximity',()=>{
   const last=source.indexOf('    function useEstateInteraction(kind){',first);
   const context={worldDressing:{launderetteWash:null,phoneBox:null,vendingApproach:null,arcadeCabinet:null,
       cosmicGarden:{waterTarget:new THREE.Vector3(20,0,20),targets:[new THREE.Vector3(1.6,0,0)]}},
+    shopCounterReady:false,chippyVan:null,graffShop:null,
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(30,0,30)}},
     arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
     camera:{position:new THREE.Vector3(0,1.1,0)},isSleeping:false,cameraMode:'walk',sculptureInstances:[]};
@@ -202,6 +277,7 @@ test('sculpture plaques require 1.6-unit close-up proximity and lose to a nearer
   const last=source.indexOf('    function useEstateInteraction(kind){',first);
   const target=new THREE.Vector3(1.6,0,0);
   const context={worldDressing:{launderetteWash:null},zineMailbox:null,
+    shopCounterReady:false,chippyVan:null,graffShop:null,
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(30,0,30)}},
     arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,walkEyeHeight:1.1,
     camera:{position:new THREE.Vector3(0,1.1,0)},isSleeping:false,cameraMode:'walk',

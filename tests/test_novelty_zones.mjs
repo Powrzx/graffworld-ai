@@ -146,6 +146,8 @@ test('Graff Shop is grounded, textured, solid on every side, and lights up at ni
   assert.equal(texture.colorSpace,THREE.SRGBColorSpace);assert.equal(texture.anisotropy,8);
   assert.deepEqual(texts,['GRAFF SHOP']);assert.equal(result.target.label,'Graff Shop');
   assert.ok(result.target.position.x<result.box.min.x);
+  assert.equal(result.interactionPosition.x,result.box.min.x);
+  assert.equal(result.interactionPosition.z,result.target.position.z);
   const collision=createCharacterCollision(THREE,()=>{},()=>0);
   collision.registerCollisionModel(result.collider);
   const center=result.box.getCenter(new THREE.Vector3());

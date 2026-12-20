@@ -795,6 +795,7 @@ export function createGraffShop({THREE,model,world,renderer,groundSurfaces}){
   const size=box.getSize(new THREE.Vector3());
   const approach=new THREE.Vector3(box.min.x-1.8,0,box.min.z+size.z*.25);
   approach.y=groundAt(approach.x,approach.z);
+  const interactionPosition=new THREE.Vector3(box.min.x,approach.y,approach.z);
   const lookAt=new THREE.Vector3(box.min.x,box.min.y+size.y*.4,approach.z);
   const target={id:'graff-shop',label:'Graff Shop',tags:['taggable','signal'],position:approach,lookAt,radius:9};
   const collider=new THREE.Mesh(new THREE.BoxGeometry(size.x,size.y,size.z),
@@ -825,7 +826,7 @@ export function createGraffShop({THREE,model,world,renderer,groundSurfaces}){
     signMaterial.emissiveIntensity=(.06+nightBlend*.45)*brightness;
     light.intensity=nightBlend*1.6*brightness;
   }
-  return {shop,box,collider,target,sign,light,update};
+  return {shop,box,collider,target,interactionPosition,sign,light,update};
 }
 
 export function createChippyController({THREE,camera,getVan,getTimeState,sceneBrightness,closeChippyMenu,getAudioState}){

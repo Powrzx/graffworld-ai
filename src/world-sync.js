@@ -177,9 +177,13 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
           Number.isFinite(marker.at)&&marker.at>=0);
       if(name==='underpassEarthResearch')return Array.isArray(parsed)&&parsed.length<=30&&
         parsed.every(entry=>entry&&typeof entry==='object'&&!Array.isArray(entry)&&
-          typeof entry.title==='string'&&entry.title.length>0&&entry.title.length<=80&&
-          typeof entry.interpretation==='string'&&entry.interpretation.length>0&&entry.interpretation.length<=240&&
+          typeof entry.title==='string'&&entry.title.length>0&&entry.title.length<=200&&
+          typeof entry.interpretation==='string'&&entry.interpretation.length>0&&entry.interpretation.length<=512&&
           typeof entry.source==='string'&&entry.source.length<=40&&typeof entry.time==='string'&&entry.time.length<=100&&
+          (entry.feedId===undefined||typeof entry.feedId==='string'&&entry.feedId.length>0&&entry.feedId.length<=100)&&
+          (entry.feedKind===undefined||['on_this_day','cosmic'].includes(entry.feedKind))&&
+          (entry.feedDate===undefined||typeof entry.feedDate==='string'&&
+            (entry.feedDate===''||/^\d{4}-\d{2}-\d{2}$/.test(entry.feedDate)))&&
           Number.isFinite(entry.at)&&entry.at>=0);
       if(name==='underpassLocalThoughtHistory')return Array.isArray(parsed)&&parsed.length<=20&&
         parsed.every(thought=>typeof thought==='string'&&thought.length<=400);

@@ -1544,7 +1544,7 @@ export function createWorldDressing(scene,options={}){
     phone=buildPhoneBox(group,roadNetwork.groundAt(54,-42.37)+.08,colliders,curiosityTargets,boxGeometry);
     const shopApproach=options.vendingAnchor;
     const vendingPosition=shopApproach
-      ?{x:shopApproach.x+1.1,z:shopApproach.z+1.9}
+      ?{x:shopApproach.x+1.1,z:shopApproach.z+5.5}
       :{x:76.15,z:42.1};
     vending=buildVendingMachine(group,roadNetwork.groundAt(vendingPosition.x,vendingPosition.z)+.08,
       colliders,curiosityTargets,boxGeometry,vendingPosition);

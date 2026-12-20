@@ -53,6 +53,7 @@ test('mailbox interaction uses a strict 1.6-unit distance and chooses the neares
   const last=html.indexOf('    function useEstateInteraction(kind){',first);
   const position={x:1.6,y:0,z:0};
   const context={worldDressing:{launderetteWash:null},zineMailbox:{position},
+    shopCounterReady:false,chippyVan:null,graffShop:null,
     targetAnchors:{launderetteDoor:{position:{x:50,z:50}}},camera:{position:{x:0,y:1.1,z:0}},
     isSleeping:false,cameraMode:'walk',walkEyeHeight:1.1,arcadeInteractionRadius:1.8,
     launderetteInteractionRadius:1.6,sculptureInstances:[]};

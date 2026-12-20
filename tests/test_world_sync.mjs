@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const currencySource=readFileSync(new URL('../src/pocket-change.js',import.meta.url));
@@ -24,7 +25,8 @@ const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8'
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {interpolateWorldActor}=await import(`data:text/javascript;base64,${actorSource.toString('base64')}`);
 const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlipArtCompletion,
-  queueBlipOffering,createCatBrains,createEstateZineState,publishEstateZine,collectEstateZine}=await import(actorUrl);
+  queueBlipOffering,createCatBrains,createEstateZineState,publishEstateZine,collectEstateZine,
+  selectCosmicFeedResearch}=await import(actorUrl);
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
   rollCosmicTelescopeUfoSighting,
@@ -371,6 +373,70 @@ function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualReq
   return{sync,values,walls,poses,statuses,errors};
 }
 async function settle(){for(let i=0;i<100;i++)await Promise.resolve()}
+
+test('recorded Earth research synchronizes and reloads with producer-sized text and feed metadata',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  function section(start,end){
+    const from=html.indexOf(start),to=html.indexOf(end,from);
+    assert.ok(from>=0&&to>from);
+    return html.slice(from,to);
+  }
+  const noop=()=>{};
+  const context={earthResearch:[],personality:{},worldStore:{
+    setItem:(name,value)=>host.sync.setValue(name,value)
+  },console,submitBlipVocabulary:noop,renderEarthResearch:noop,personalityText:(value,max)=>value.slice(0,max),
+  observePersonality:noop,refreshPersonality:noop,savePersonality:noop,increaseFamiliarity:noop,changeNeed:noop,
+  renderNeeds:noop,saveNeeds:noop,thoughtBubble:{style:{}},log:noop,showToast:noop,createBlipBuild:noop,
+  createGraffitiBuild:noop,postFileSave:noop,noteBlipRequestEvent:noop};
+  runInNewContext([
+    section('    function saveEarthResearch(){','    function renderEarthResearch(){'),
+    section('    function alienInterpretation(title,extract){','    async function readCosmicFeed(){'),
+    section('    function rememberBlipLink(preview){','    async function readLocalVideoSummary(videoId){')
+  ].join('\n'),context);
+  const title='T'.repeat(80);
+  const interpretation=context.alienInterpretation(title,`${'S'.repeat(159)}.`);
+  assert.ok(interpretation.length>240);
+  context.recordEarthResearch({title,interpretation,source:'manual',time:'now',at:1});
+  const feed={date:'2026-05-03',items:[
+    {id:'event-one',title:'Sky survey',summary:'Astronomers mapped the sky.',kind:'on_this_day',year:1962},
+    {id:'event-two',title:'Moonlight',summary:'The Moon reflects sunlight.',kind:'cosmic'}
+  ]};
+  context.recordEarthResearch(selectCosmicFeedResearch(feed,[],2));
+  context.recordEarthResearch(selectCosmicFeedResearch(feed,['event-one'],3));
+  context.recordEarthResearch({title:'Passing UFO Streak',interpretation:'A light crossed the sky.',
+    source:'telescope',time:'now',at:4});
+  context.rememberBlipLink({title:'L'.repeat(200),author:'A'.repeat(120),kind:'video'});
+  await settle();
+  assert.equal(host.errors.length,0);
+  assert.equal(guest.errors.length,0);
+  const value=guest.values.filter(([name])=>name==='underpassEarthResearch').at(-1)[1];
+  const entries=JSON.parse(value);
+  assert.equal(entries.length,5);
+  assert.ok(entries[4].interpretation.length>240);
+  assert.equal(entries[4].title.length,200);
+  assert.equal(entries[1].feedDate,'2026-05-03');
+  assert.equal(entries[2].feedDate,'');
+  room.runSaves();await settle();
+  assert.equal(room.writes.at(-1).values.underpassEarthResearch,value);
+  const restored=peer(fakeRoom({walls:{},values:{underpassEarthResearch:value}}),'restored',100);
+  assert.equal((await restored.sync.start()).values.underpassEarthResearch,value);
+
+  for(const invalid of [
+    {...entries[0],title:'x'.repeat(201)},
+    {...entries[0],interpretation:'x'.repeat(513)},
+    {...entries[1],feedId:'x'.repeat(101)},
+    {...entries[1],feedKind:'unknown'},
+    {...entries[1],feedDate:'not-a-date'},
+    {...entries[0],at:-1}
+  ]){
+    const errors=host.errors.length;
+    host.sync.setValue('underpassEarthResearch',JSON.stringify([invalid]));
+    assert.equal(host.errors.length,errors+1);
+    assert.match(host.errors.at(-1).message,/Invalid shared value: underpassEarthResearch/);
+  }
+});
 
 test('guest video research requests reach only the elected host and reject invalid IDs',async()=>{
   const room=fakeRoom(),requests=[];

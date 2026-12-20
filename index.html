@@ -3097,11 +3097,12 @@
         {id:'ufo',radius:14,position:()=>environmentLoaded?ufoCrashCenter:null}
       ]});
     locationSubtitle.setPhase(lastTimePhaseUI||'DUSK');
+    const shopCounterApproachOffset=1.6;
     function updateShopAnchorGround(){
       if(!shopFrontMesh)return;
       const bounds=new THREE.Box3().setFromObject(shopFrontMesh),center=bounds.getCenter(new THREE.Vector3());
       worldLandmarks.shop.x=center.x;worldLandmarks.shop.z=center.z;
-      const x=bounds.min.x-1.6,z=center.z;
+      const x=bounds.min.x-shopCounterApproachOffset,z=center.z;
       targetAnchors.shop.position.set(x,walkableHeight(x,z,0),z);
       targetAnchors.shop.updateMatrixWorld(true);
       winterShopLight.position.set(center.x,5,center.z);
@@ -6072,7 +6073,7 @@
       renderPocketChange();
     }
     function openChippyMenu(){
-      if(!chippyVan?.open){showToast('THE CHIPPY IS CLOSED UNTIL DUSK');return}
+      if(!chippyVan?.open){showToast('CHIPPY SHUTTERED · OPENS 5:30 PM');return}
       closeBossmanMenu();closeGraffShopMenu();
       renderChippyMenu();
       const menu=document.querySelector('#chippyMenu');menu.classList.add('open');menu.setAttribute('aria-hidden','false');
@@ -8753,14 +8754,15 @@
       return true;
     }
     function collectCoinAtEvent(event){
-      if(cameraMode!=='walk'||!coins.length)return;
+      if(cameraMode!=='walk'||!coins.length)return false;
       const rect=renderer.domElement.getBoundingClientRect(),pointerLocked=document.pointerLockElement===renderer.domElement;
       coinPointer.set(pointerLocked?0:((event.clientX-rect.left)/rect.width)*2-1,
         pointerLocked?0:-((event.clientY-rect.top)/rect.height)*2+1);
       coinRaycaster.setFromCamera(coinPointer,camera);coinRaycaster.far=7;
       const hit=coinRaycaster.intersectObjects(coinMeshes,false)[0];
       const coin=hit&&coinMeshToCoin.get(hit.object);
-      if(coin)collectCoin(coin,'Walk');
+      if(!coin)return false;
+      collectCoin(coin,'Walk');return true;
     }
     function updateCoins(time,allowCharacterActions=true){
       for(const coin of coins){
@@ -10768,6 +10770,10 @@
       onLook:handleMobileLook,
       onJump:()=>{walkJumpRequested=true},
       onActionStart:()=>{
+        const interaction=nearestEstateInteraction();
+        if(interaction==='bossman'||interaction==='chippy'||interaction==='graff-shop'){
+          useEstateInteraction(interaction);return;
+        }
         if(!sprayMode){useNearbyMobileInteraction();return}
         mobileSpraying=true;nextMobileSprayAt=0;updateMobileSpray();
       },
@@ -10927,13 +10933,11 @@
         }
         nearest=distance;interact=handler;
       }
-      if(shopCounterReady)consider(anchorPosition(targetAnchors.shop),4.5,openBossmanMenu);
-      if(graffShop)consider(graffShop.target.position,4.5,openGraffShopMenu);
-      if(chippyVan)consider(chippyVan.hatch.getWorldPosition(mobileInteractionPosition),3.5,openChippyMenu,true);
       mobileInteractionPosition.copy(boombox.position);mobileInteractionPosition.y+=.35;
       consider(mobileInteractionPosition,2.5,toggleBoomboxAudio,true,boomboxCollisionMeshes);
       const estate=nearestEstateInteraction();
       if(estate){
+        if(estate==='bossman'||estate==='chippy'||estate==='graff-shop'){useEstateInteraction(estate);return}
         const target=estate==='phone'?worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()):
           estate==='arcade'?worldDressing?.arcadeCabinet?.approach:
             estate==='launderette'?targetAnchors.launderetteDoor.position:worldDressing?.vendingApproach;
@@ -10963,6 +10967,13 @@
       const telescope=worldDressing.cosmicTelescope?.approach;
       const mailbox=zineMailbox?.position;
       const laundry=targetAnchors.launderetteDoor.position;
+      const shop=shopCounterReady?targetAnchors.shop.position:null;
+      const hatch=chippyVan?.hatch.getWorldPosition(new THREE.Vector3());
+      const graff=graffShop?.interactionPosition;
+      const shopFrontX=shop?shop.x+shopCounterApproachOffset:0;
+      const shopDistance=shop&&point.x<=shopFrontX?Math.hypot(point.x-shopFrontX,point.z-shop.z):Infinity;
+      const chippyDistance=hatch&&point.z<=hatch.z?Math.hypot(point.x-hatch.x,point.z-hatch.z):Infinity;
+      const graffDistance=graff&&point.x<=graff.x?Math.hypot(point.x-graff.x,point.z-graff.z):Infinity;
       const phoneDistance=phone?Math.hypot(point.x-phone.x,point.z-phone.z):Infinity;
       const vendingDistance=vending?Math.hypot(point.x-vending.x,point.z-vending.z):Infinity;
       const arcadeDistance=arcade?Math.hypot(point.x-arcade.x,point.z-arcade.z):Infinity;
@@ -10988,31 +10999,31 @@
           if(distance<gardenDistance){gardenDistance=distance;gardenKind=`garden-slot-${index}`}
         }
       }
-      if(sculptureDistance<=1.6&&sculptureDistance<=Math.min(
-        mailboxDistance,gardenDistance,phoneDistance,vendingDistance,arcadeDistance,laundryDistance,telescopeDistance)){
-        return sculptureKind;
+      let nearest=null,distance=Infinity;
+      function consider(kind,value,range){
+        if(value<=range&&value<distance){nearest=kind;distance=value}
       }
-      if(mailboxDistance<=1.6&&mailboxDistance<=Math.min(
-        gardenDistance,phoneDistance,vendingDistance,arcadeDistance,laundryDistance,telescopeDistance))return'zine';
-      if(telescopeDistance<=1.6&&telescopeDistance<=Math.min(
-        gardenDistance,phoneDistance,vendingDistance,arcadeDistance,laundryDistance))return'telescope';
-      if(gardenDistance<=1.6&&gardenDistance<=Math.min(
-        phoneDistance,vendingDistance,arcadeDistance,laundryDistance,telescopeDistance)){
-        return gardenKind;
-      }
-      if(laundryDistance<=launderetteInteractionRadius&&laundryDistance<=phoneDistance&&
-        laundryDistance<=vendingDistance&&laundryDistance<=arcadeDistance&&
-        laundryDistance<=telescopeDistance)return'launderette';
-      if(arcadeDistance<=arcadeInteractionRadius&&arcadeDistance<=phoneDistance&&
-        arcadeDistance<=vendingDistance&&arcadeDistance<=telescopeDistance)return'arcade';
-      if(phoneDistance<=3.2&&phoneDistance<=vendingDistance&&phoneDistance<=telescopeDistance)return'phone';
-      if(telescopeDistance<=1.6)return'telescope';
-      if(vendingDistance<=3.2)return'vending';
-      return null;
+      consider(sculptureKind,sculptureDistance,1.6);
+      consider('zine',mailboxDistance,1.6);
+      consider('telescope',telescopeDistance,1.6);
+      consider(gardenKind,gardenDistance,1.6);
+      consider('launderette',laundryDistance,launderetteInteractionRadius);
+      consider('arcade',arcadeDistance,arcadeInteractionRadius);
+      consider('phone',phoneDistance,3.2);
+      consider('vending',vendingDistance,3.2);
+      consider('bossman',shopDistance,2);
+      consider('chippy',chippyDistance,2);
+      consider('graff-shop',graffDistance,2);
+      return nearest;
     }
     function useEstateInteraction(kind){
       if(soundOn&&!audioContext)startSound();
-      if(kind==='phone'){
+      if(kind==='bossman'||kind==='chippy'||kind==='graff-shop'){
+        if(nearestEstateInteraction()!==kind)return;
+        if(kind==='bossman')openBossmanMenu();
+        else if(kind==='chippy')openChippyMenu();
+        else openGraffShopMenu();
+      }else if(kind==='phone'){
         if(Date.now()>=estateInteractionState.ringUntil){
           thoughtBubble.textContent='The phone box is quiet for now. I can check again after dusk.';
           thoughtBubble.style.display='block';showToast('PHONE BOX · QUIET SIGNAL');return;
@@ -11152,7 +11163,14 @@
     }
     function updateEstatePrompt(){
       const interaction=nearestEstateInteraction();
-      if(interaction==='phone'){
+      if(interaction==='bossman'){
+        estateUsePrompt.show("OPEN BOSSMAN'S COUNTER · [E / F]",()=>useEstateInteraction(interaction));
+      }else if(interaction==='chippy'){
+        estateUsePrompt.show(chippyVan.open?'OPEN LATE-NIGHT CHIPPY · [E / F]':'CHIPPY SHUTTERED · OPENS 5:30 PM',
+          ()=>useEstateInteraction(interaction));
+      }else if(interaction==='graff-shop'){
+        estateUsePrompt.show('OPEN GRAFF SHOP · [E / F]',()=>useEstateInteraction(interaction));
+      }else if(interaction==='phone'){
         const ringing=Date.now()<estateInteractionState.ringUntil;
         estateUsePrompt.show(ringing?'ANSWER RINGING PHONE · E / F':'INSPECT PHONE BOX · E / F',
           ()=>useEstateInteraction('phone'));
@@ -11191,6 +11209,10 @@
       const hit=graffitiHitAt({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
       applySprayHit(hit&&hit.distance<=4.5?hit:null);
     }
+    renderer.domElement.addEventListener('pointerdown',event=>{
+      if(event.button!==0||!collectCoinAtEvent(event))return;
+      event.preventDefault();event.stopImmediatePropagation();
+    },{capture:true});
     for(const type of ['pointerdown','pointermove','pointerup','pointercancel']){
       renderer.domElement.addEventListener(type,event=>{
         if((cameraMode==='walk'||cameraMode==='follow')&&!document.body.classList.contains('photo-active')&&event.pointerType==='touch'){
@@ -11198,49 +11220,12 @@
         }
       },{capture:true});
     }
-    const shopClickRaycaster=new THREE.Raycaster(),shopClickPointer=new THREE.Vector2();
     renderer.domElement.addEventListener('pointerdown',event=>{
       if(sprayMode||event.button!==0||!['walk','follow'].includes(cameraMode)||!worldDressing?.launderetteWash)return;
       const door=targetAnchors.launderetteDoor.position;
       if(Math.hypot(camera.position.x-door.x,camera.position.z-door.z)<=launderetteInteractionRadius){
         event.preventDefault();event.stopImmediatePropagation();useEstateInteraction('launderette');
       }
-    },{capture:true});
-    renderer.domElement.addEventListener('pointerdown',event=>{
-      if(sprayMode||event.button!==0||cameraMode!=='walk'||!graffShop)return;
-      const position=graffShop.target.position;
-      if(Math.hypot(camera.position.x-position.x,camera.position.z-position.z)<4.5){
-        event.preventDefault();event.stopImmediatePropagation();openGraffShopMenu();
-      }
-    },{capture:true});
-    renderer.domElement.addEventListener('pointerdown',event=>{
-      if(sprayMode||event.button!==0||!shopCounterReady)return;
-      const position=anchorPosition(targetAnchors.shop);
-      if(cameraMode==='walk'&&Math.hypot(camera.position.x-position.x,camera.position.z-position.z)<4.5){
-        event.preventDefault();event.stopImmediatePropagation();openBossmanMenu();return;
-      }
-      if(cameraMode==='walk')return;
-      const rect=renderer.domElement.getBoundingClientRect();
-      const locked=document.pointerLockElement===renderer.domElement;
-      shopClickPointer.set(locked?0:(event.clientX-rect.left)/rect.width*2-1,locked?0:-(event.clientY-rect.top)/rect.height*2+1);
-      shopClickRaycaster.setFromCamera(shopClickPointer,camera);
-      const hits=shopClickRaycaster.intersectObjects(collisionMeshes,false);
-      if(hits[0]?.object===shopFrontMesh){
-        event.preventDefault();event.stopImmediatePropagation();openBossmanMenu();
-      }
-    },{capture:true});
-    const chippyClickRaycaster=new THREE.Raycaster(),chippyClickPointer=new THREE.Vector2();
-    renderer.domElement.addEventListener('pointerdown',event=>{
-      if(sprayMode||event.button!==0||!chippyVan)return;
-      const rect=renderer.domElement.getBoundingClientRect(),locked=document.pointerLockElement===renderer.domElement;
-      chippyClickPointer.set(locked?0:(event.clientX-rect.left)/rect.width*2-1,locked?0:-(event.clientY-rect.top)/rect.height*2+1);
-      chippyClickRaycaster.setFromCamera(chippyClickPointer,camera);
-      const targets=chippyVan.shutter.visible?[chippyVan.hatch,chippyVan.shutter]:[chippyVan.hatch];
-      const hit=chippyClickRaycaster.intersectObjects(targets,false)[0];
-      if(!hit)return;
-      const obstacle=chippyClickRaycaster.intersectObjects(collisionMeshes,false)[0];
-      if(obstacle&&obstacle.distance<hit.distance-.01)return;
-      event.preventDefault();event.stopImmediatePropagation();openChippyMenu();
     },{capture:true});
     renderer.domElement.addEventListener('pointerdown',event=>{
       if(sprayMode||event.button!==0)return;
@@ -11284,10 +11269,6 @@
       if(document.pointerLockElement===renderer.domElement||typeof renderer.domElement.requestPointerLock==='function')return;
       draggingWalkLook=true;lastPointerX=event.clientX;lastPointerY=event.clientY;
       renderer.domElement.classList.add('dragging');renderer.domElement.setPointerCapture(event.pointerId);event.preventDefault();
-    });
-    renderer.domElement.addEventListener('pointerdown',event=>{
-      if(cameraMode!=='walk'||event.button!==0||sprayMode)return;
-      collectCoinAtEvent(event);
     });
     renderer.domElement.addEventListener('pointermove',event=>{
       if(cameraMode!=='walk'||!draggingWalkLook)return;

@@ -392,19 +392,26 @@ test('phone and vending lights soften by day, brighten by night, and the tube fl
   assert.ok(phoneLight.intensity<night[2]);
 });
 
-test('Graff Shop vending machine sits closer to the facade and left in front of the window',()=>{
+test('Graff Shop and vending interaction zones are separated along the facade',t=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+  t.after(()=>previous?Object.defineProperty(globalThis,'document',previous):delete globalThis.document);
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(294,240),new THREE.MeshBasicMaterial());
   ground.rotation.x=-Math.PI/2;ground.position.y=.044;ground.updateMatrixWorld(true);
-  const shopApproach=new THREE.Vector3(75,0,42);
-  const dressing=createWorldDressing(new THREE.Scene(),{
-    bounds,groundSurfaces:[ground],vendingAnchor:shopApproach
+  const world=new THREE.Scene(),model=new THREE.Group(),shop=new THREE.Mesh(
+    new THREE.BoxGeometry(8,6,9.8),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  shop.name='graffshop';shop.position.set(80,3,100);model.add(shop);world.add(ground,model);world.updateMatrixWorld(true);
+  const graff=poiModule.createGraffShop({THREE,model,world,renderer:{capabilities:{getMaxAnisotropy:()=>1}},
+    groundSurfaces:[ground]});
+  const dressing=createWorldDressing(world,{
+    bounds,groundSurfaces:[ground],vendingAnchor:graff.target.position
   });
   const machine=dressing.vendingMachine;
   assert.ok(machine);
-  assert.ok(Math.abs(machine.position.x-(shopApproach.x+1.1))<1e-6);
-  assert.ok(Math.abs(machine.position.z-(shopApproach.z+1.9))<1e-6);
-  assert.ok(Math.abs(dressing.vendingApproach.x-(shopApproach.x-.5))<1e-6);
-  assert.ok(Math.abs(dressing.vendingApproach.z-(shopApproach.z+1.9))<1e-6);
+  assert.ok(machine.position.z>graff.box.min.z&&machine.position.z<graff.box.max.z);
+  assert.ok(machine.position.x<graff.box.min.x);
+  assert.ok(Math.hypot(dressing.vendingApproach.x-graff.interactionPosition.x,
+    dressing.vendingApproach.z-graff.interactionPosition.z)>2+3.2);
 });
 
 test('existing model and skatepark cones join the same pool without static collisions',()=>{

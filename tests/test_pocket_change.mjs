@@ -132,3 +132,35 @@ test('rare note and £2 coin stay grounded and animate, and guests request the p
   assert.equal(api.snapshot().coins.length,0);
   assert.equal(api.snapshot().coinMeshes.length,0);
 });
+
+test('coin ray hits take priority over scene interactions, including when spraying',()=>{
+  const rayStart=html.indexOf('    function collectCoinAtEvent(event){');
+  const rayEnd=html.indexOf('    function updateCoins(',rayStart);
+  const inputStart=html.indexOf("    renderer.domElement.addEventListener('pointerdown',event=>{\n      if(event.button!==0||!collectCoinAtEvent(event))return;");
+  const inputEnd=html.indexOf('    function applySprayHit(hit){',inputStart);
+  assert.ok(rayStart>=0&&rayEnd>rayStart&&inputStart>=0&&inputEnd>inputStart);
+  const listeners=[],coin={},mesh={};let hit=true,collected=0,other=0;
+  const canvas={addEventListener:(type,fn)=>{if(type==='pointerdown')listeners.push(fn)},
+    getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})};
+  const context={renderer:{domElement:canvas},cameraMode:'walk',camera:{},coins:[coin],coinMeshes:[mesh],
+    coinMeshToCoin:new Map([[mesh,coin]]),coinPointer:{set(){}},
+    coinRaycaster:{setFromCamera(){},intersectObjects:()=>hit?[{object:mesh}]:[]},
+    collectCoin:()=>{collected++;return false},
+    document:{pointerLockElement:null,body:{classList:{contains:()=>false}}},
+    sprayMode:false,worldDressing:{},graffShop:{target:{position:{x:0,z:0}}},graffitiHitAt:()=>null,
+    shopCounterReady:true,chippyVan:{},openBossmanMenu:()=>other++,openChippyMenu:()=>other++,
+    openGraffShopMenu:()=>other++,
+    showNextBillboardPoster:()=>other++};
+  runInNewContext(`${html.slice(rayStart,rayEnd)} ${html.slice(inputStart,inputEnd)}`,context);
+  function click(pointerType='mouse'){
+    const event={button:0,pointerType,clientX:50,clientY:50,stopped:false,defaultPrevented:false,
+      preventDefault(){this.defaultPrevented=true},stopImmediatePropagation(){this.stopped=true}};
+    for(const listener of listeners){listener(event);if(event.stopped)break}
+    return event;
+  }
+  assert.equal(click().stopped,true);assert.equal(collected,1);
+  context.sprayMode=true;assert.equal(click().stopped,true);assert.equal(collected,2);
+  assert.equal(click('touch').stopped,true);assert.equal(collected,3);
+  context.sprayMode=false;hit=false;assert.equal(click().stopped,false);
+  assert.equal(collected,3);assert.equal(other,0);
+});

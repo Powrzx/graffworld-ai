@@ -205,8 +205,9 @@ reappear after a reload.
 
 On a touch device, Walk Around shows a left thumbstick, right-side drag-to-look,
 and Jump and Spray / Use buttons. Turn on the spray can in the top bar, then
-hold Spray / Use while aiming at a nearby paintable surface; with the can off,
-the button uses a nearby counter or boombox. The controls hide in photo mode,
+hold Spray / Use while aiming at a nearby paintable surface; nearby shop
+prompts take priority. With the can off, the button also uses other
+nearby interactions. The controls hide in photo mode,
 dialogs and mobile drawers.
 
 Blip's needs stay in the top-left HUD; use the collapse control to tuck them
@@ -261,16 +262,16 @@ Place the object at a safe, walkable approach point. Zones are discovered
 periodically; use tags such as `skate`, `food`, `pigeons`, `shade`, `taggable`,
 `signal`, or `highGround` to influence behavior.
 
-Bossman's counter is on the textured shopfront: click the shop in orbit mode,
-or click while standing near its entrance in Walk Around. The counter sells
+Bossman's counter is on the textured shopfront. Stand close to the counter in
+Walk Around or Follow and press E / F, or use SPRAY / USE on mobile, to buy
 snacks and drinks.
 Both billboard faces show the same poster and graffiti, oriented to read
 normally from either side. Spray-painting either face updates both.
 Blip buys affordable snacks autonomously without opening the player's shop
 menus; he waits until he has enough Pocket Change before making a hunger run.
 
-At Graff Shop, click near the storefront in Walk Around (or use SPRAY / USE
-on mobile) to buy Blip a Budget Matte can for £2.50, Pro Bomber for £3.50, or
+At Graff Shop, stand close to the storefront in Walk Around or Follow and press
+E / F (or use SPRAY / USE on mobile) to buy Blip a Budget Matte can for £2.50, Pro Bomber for £3.50, or
 Cosmic Glow for £4.50. Blip starts with a full can, uses paint as he works,
 and patrols the neighbourhood for nearby coins or the best affordable refill
 when empty. Pro cans produce
@@ -286,9 +287,10 @@ The late-night chippy along the back wall near the DIY skate area opens from
 5:30pm until 4am on the automatic clock, or throughout the Dusk and Retro
 Night presets. Its shutter, lighting and nearby sizzling and fan sounds
 transition with the opening hours; the sounds follow the ambient volume and
-master sound controls. Click the open hatch for food and drinks using Pocket
-Change. Chip waits at the hatch, and Blip can investigate the steam and buy an
-affordable snack without opening the menu.
+master sound controls. Stand close to the serving hatch and press E / F, or use
+SPRAY / USE on mobile, to buy food and drinks using Pocket Change. Chip waits
+at the hatch, and Blip can investigate the steam and buy an affordable snack
+without opening the menu.
 
 After all three antenna boosts, hidden deep signals can be found on the broken
 ship's tuner at dusk or night, or at any time after finding all five beacons.

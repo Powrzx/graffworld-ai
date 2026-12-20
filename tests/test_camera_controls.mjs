@@ -109,6 +109,18 @@ test('F cycles follow targets without repeating or intercepting modified shortcu
   assert.equal(input.cycles(),1);
 });
 
+test('E and F use a nearby shop instead of cycling follow targets',()=>{
+  const input=createCameraInput(),used=[];
+  input.context.nearestEstateInteraction=()=>'graff-shop';
+  input.context.useEstateInteraction=kind=>used.push(kind);
+  for(const code of ['KeyE','KeyF']){
+    const key=input.event({code});input.listeners.keydown(key);
+    assert.equal(key.defaultPrevented,true);
+  }
+  assert.deepEqual(used,['graff-shop','graff-shop']);
+  assert.equal(input.cycles(),0);
+});
+
 test('the follow HUD button cycles while other buttons select their modes',()=>{
   let handler;const actions=[];
   const context={document:{querySelector:()=>({addEventListener:(type,fn)=>{handler=fn}})},
