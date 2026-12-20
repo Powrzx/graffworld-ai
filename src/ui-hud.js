@@ -161,12 +161,15 @@ export function createOrbitLoader({root=globalThis.document,setTimeoutFn=globalT
   return{setProgress,showError,finish,get progress(){return current}};
 }
 
-export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAIN',catBrains=null){
+export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAIN',catBrains=null,semanticState='fallback'){
   if(!root||root.hidden||!brain)return false;
   const query=selector=>root.querySelector(selector);
   const pulse=query('#brainScanPulse'),bpmLabel=brain.currentBpmLabel||'CURIOUS · 68 BPM';
   query('#brainScanBpm').textContent=bpmLabel;
   query('#brainScanAuthority').textContent=authority;
+  const semanticStatus=query('#brainScanSemanticStatus');
+  if(semanticStatus)semanticStatus.textContent=semanticState==='active'?'SEMANTIC RECALL · ACTIVE':
+    semanticState==='loading'?'SEMANTIC RECALL · LOADING':'SEMANTIC RECALL · FALLBACK';
   updateGeminiStatusPill(query('#brainScanGeminiStatus'),brain.geminiStatus,now);
   const lastTool=query('#brainScanLastTool');
   if(lastTool){

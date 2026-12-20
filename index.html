@@ -668,6 +668,7 @@
         <span class="gemini-status-pill is-local" id="brainScanGeminiStatus">LOCAL BRAIN ONLY</span>
         <div class="brain-scan-last-tool">LAST TOOL INVOKED · <strong id="brainScanLastTool">No tool invoked yet.</strong></div>
       </div>
+      <div class="brain-scan-last-tool" id="brainScanSemanticStatus">SEMANTIC RECALL · FALLBACK</div>
       <div class="brain-scan-decision">
         <span>ACTIVE DECISION</span><strong id="brainScanGoal">Choosing what to do next</strong>
         <p id="brainScanReason">Waiting for the next thought beat.</p>
@@ -980,6 +981,7 @@
       chooseGraffitiConcept,recordBlipArtCompletion,recordBlipCoOpGarageMural,resetBlipMind,recordBlipHobbySession,
       queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,createOrbitalTelemetryMonitor,
       updateBlipAttentionSpotlight,triggerDaydream,recordBlipVisitorRitual,blipVisitorGreeting,
+      createSemanticMemoryEngine,collectBlipRecallMemories,
       createCatBrains,updateCatBrain,scoreCatUtilities,chooseCatUtilityAction,recordCatBrainSpot,
       catBrainRecentlyVisited,catHasForwardSightline,
       BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
@@ -1385,9 +1387,13 @@
     camera.position.set(0,34,58);
     const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});
     renderer.shadowMap.autoUpdate=false;
-    let batterySaverEnabled=false,photoModeActive=false;
+    let batterySaverEnabled=false,photoModeActive=false,semanticMemory=null,semanticSceneReady=false;
     function setBatterySaver(enabled){
       batterySaverEnabled=enabled;
+      if(semanticMemory){
+        if(enabled){semanticMemory.stop();latestRecall=[];recallSequence++}
+        else if(semanticSceneReady)void semanticMemory.start();
+      }
       renderer.setPixelRatio(enabled?1:Math.min(window.devicePixelRatio,1.5));
       renderer.shadowMap.enabled=!enabled;
       renderer.shadowMap.type=enabled?THREE.BasicShadowMap:THREE.PCFSoftShadowMap;
@@ -5110,6 +5116,7 @@
     function recordBrainZoneVisit(zoneId){
       if(!ownsBlipBrain())return;
       const gain=recordBlipZoneVisit(blipBrain,zoneId,needs.joy,needs.calm);
+      noteBlipRecall(`Visiting ${blipBrain.spatialMemory[zoneId]?.knownName||BLIP_MEMORY_ZONES[zoneId]||zoneId}`);
       if(gain)increaseFamiliarity(gain);
       saveBlipBrain();renderBlipLearning();renderAlienMemory();
     }
@@ -5296,17 +5303,33 @@
       return focus.kind==='eyeing'&&/^(£2 coin|£5 note) near /.test(focus.label)&&
         Math.hypot(focus.x-point.x,focus.z-point.z)<.25;
     }
+    let latestRecallCue='',latestRecall=[],recallSequence=0;
+    function noteBlipRecall(cue){
+      if(!semanticMemory||!ownsBlipBrain())return;
+      latestRecallCue=cue;latestRecall=[];
+      const currentBrain=blipBrain,sequence=++recallSequence;
+      const previousMemories=collectBlipRecallMemories(currentBrain,earthResearch)
+        .filter(memory=>!Number.isFinite(memory.at)||memory.at<Date.now()-1000);
+      void semanticMemory.recall(cue,previousMemories).then(matches=>{
+        if(sequence===recallSequence&&currentBrain===blipBrain&&ownsBlipBrain())latestRecall=matches;
+      }).catch(error=>console.warn('Blip memory recall failed:',error));
+    }
     function maybeTriggerDaydream(time,now){
       const quiet=(!alienDecisionTarget||alienDecisionTarget.reached)&&!activeAlienGraffiti&&!skateRide&&!blipBrain.pendingOffering;
       const weatherWatching=(weatherSnowIntensity>.25||weatherRainIntensity>.45||weatherDrizzleIntensity>.4)&&quiet;
       const asleepAtNight=isSleeping&&nightBlend>.4;
       if(now<nextDaydreamAt||!(quiet||weatherWatching||asleepAtNight))return false;
       nextDaydreamAt=now+THREE.MathUtils.randFloat(90000,180000);
-      const dream=triggerDaydream(blipBrain,{at:now});
-      if(!dream)return false;
-      thoughtBubble.textContent=`Dreaming: ${dream.text}`;thoughtBubble.style.display='block';
-      if(Math.random()<.35)log(`[DREAM] ${dream.text}`);
-      saveBlipBrain();
+      const currentBrain=blipBrain;
+      const cue=[latestRecallCue,personality.mood,weatherMode].filter(Boolean).join(' · ');
+      void semanticMemory.recall(cue,collectBlipRecallMemories(currentBrain,earthResearch)).then(matches=>{
+        if(currentBrain!==blipBrain||!ownsBlipBrain())return;
+        const dream=triggerDaydream(currentBrain,{at:now,recalledMemories:matches});
+        if(!dream)return;
+        thoughtBubble.textContent=`Dreaming: ${dream.text}`;thoughtBubble.style.display='block';
+        if(Math.random()<.35)log(`[DREAM] ${dream.text}`);
+        saveBlipBrain();
+      }).catch(error=>console.warn('Blip daydream recall failed:',error));
       return true;
     }
     function renderBlipIntent(){
@@ -6282,6 +6305,7 @@
       if(personality.opinions.length>32)personality.opinions.splice(0,personality.opinions.length-32);
       personality.creativity=THREE.MathUtils.clamp(personality.creativity+creativity,0,100);
       if(personalityMoods.includes(mood))personality.impulse={mood,until:now+45000};
+      if(mood&&mood!==personality.mood)noteBlipRecall(`Feeling ${mood} about ${safeLabel}: ${opinion||''}`);
       if(Math.abs(previous)<2&&Math.abs(entry.score)>=2){
         log(`Opinion formed — ${entry.score>0?'I like':'I dislike'} ${entry.label}. ${entry.opinion}`);
       }
@@ -8192,7 +8216,9 @@
       const recentThoughts=localThoughtHistory.slice(-5);
       const freshThoughts=thoughtPool.filter(text=>!recentThoughts.includes(text));
       const matchingWant=(worldState.personality?.wants||[]).find(want=>want.action===targetAction);
-      const thought=matchingWant&&Math.random()<.65?matchingWant.text:chooseLocalText(freshThoughts.length?freshThoughts:thoughtPool);
+      const thought=targetAction==='explore_underpass'&&latestRecall.length
+        ?`That reminds me of ${latestRecall[0].text.slice(0,160)}`
+        :matchingWant&&Math.random()<.65?matchingWant.text:chooseLocalText(freshThoughts.length?freshThoughts:thoughtPool);
       localThoughtHistory.push(thought);
       if(localThoughtHistory.length>20)localThoughtHistory.splice(0,localThoughtHistory.length-20);
       try{worldStore.setItem('underpassLocalThoughtHistory',JSON.stringify(localThoughtHistory))}
@@ -11238,6 +11264,7 @@
       if(!previous||next.mode===previous.mode||!['drizzle','rain','snow'].includes(next.mode)||!ownsBlipBrain())return;
       const now=Date.now();
       if(!recordBlipWeatherExperience(blipBrain,next.mode,now))return;
+      noteBlipRecall(`Watching the ${next.mode} weather`);
       changeNeed('wonder',next.mode==='snow'?7:next.mode==='rain'?4:2);
       renderNeeds();saveNeeds();increaseFamiliarity(.1);saveBlipBrain();renderBlipLearning();renderAlienMemory();
       if(alienModelLoaded&&!isSleeping){
@@ -11954,7 +11981,7 @@
     }
     function renderBrainScan(){
       updateBrainScanUI(document.querySelector('#blipBrainScanPanel'),blipBrain,Date.now(),
-        ownsBlipBrain()?'HOST LIVE':'GUEST SYNC',catBrains);
+        ownsBlipBrain()?'HOST LIVE':'GUEST SYNC',catBrains,semanticMemory?.state||'fallback');
     }
     function selectBlipTab(tab){
       stopBrainScanRenderer();
@@ -12102,7 +12129,7 @@
       blipChat.messages=blipChat.messages.slice(-60);
       saveBlipData('underpassBlipChat',blipChat);renderBlipChat();
     }
-    function blipChatReply(message){
+    function blipChatReply(message,recalled=[]){
       const text=message.toLowerCase();
       const likes=personality.opinions.filter(entry=>entry.score>=2),dislikes=personality.opinions.filter(entry=>entry.score<=-2);
       if(/\b(how are you|how do you feel|mood|feeling)\b/.test(text)){
@@ -12111,6 +12138,7 @@
       if(/\b(want|wish|request|help)\b/.test(text))return personality.wants[0]?.text||'I wonder what else is hiding around here.';
       if(/\b(dislike|hate)\b/.test(text))return dislikes.length?`I'm not keen on ${dislikes[dislikes.length-1].label}.`:"I'm still figuring out what I don't like.";
       if(/\b(like|favourite|favorite|love)\b/.test(text))return likes.length?`I like ${likes[likes.length-1].label}. ${likes[likes.length-1].opinion}`:"I'm still forming opinions. Show me a few things and I'll remember.";
+      if(recalled.length&&!/\b(hello|hi|hey|hiya)\b/.test(text))return `That reminds me of ${recalled[0].text.slice(0,180)}`;
       if(/\b(binx|chip|cats?|kittens?)\b/.test(text))return 'Binx spots every little mystery, and Chip thinks every mystery might be food. They make this planet feel less lonely.';
       if(/\b(home|homeworld|ship|ufo)\b/.test(text))return personality.mood==='nostalgic'
         ?'That home signal has been on my mind. I hope the next transmission brings us a little closer.'
@@ -12237,7 +12265,17 @@
       }
       blipChatInput.value='';document.querySelector('#blipChatStatus').textContent='';
       addBlipMessage('user',text);
-      if(!link){addBlipMessage('blip',blipChatReply(text));return}
+      if(!link){
+        blipChatBusy=true;document.querySelector('#blipChatSend').disabled=true;
+        try{
+          const currentBrain=blipBrain;
+          const matches=await semanticMemory.recall(text,collectBlipRecallMemories(currentBrain,earthResearch));
+          addBlipMessage('blip',blipChatReply(text,currentBrain===blipBrain?matches:[]));
+        }catch(error){
+          console.warn('Blip chat recall failed:',error);addBlipMessage('blip',blipChatReply(text));
+        }finally{blipChatBusy=false;document.querySelector('#blipChatSend').disabled=false}
+        return;
+      }
       blipChatBusy=true;document.querySelector('#blipChatSend').disabled=true;
       document.querySelector('#blipChatStatus').textContent='Reading public link details…';
       try{
@@ -13086,6 +13124,10 @@
       if(environmentLoaded&&navigationReady&&characterAssetsReady&&!orbitLoaderDismissed){
         finishOrbitLoader();
       }
+      if(environmentLoaded&&navigationReady&&characterAssetsReady&&!semanticSceneReady){
+        semanticSceneReady=true;
+        if(!batterySaverEnabled)setTimeout(()=>{if(!batterySaverEnabled)void semanticMemory.start()},0);
+      }
       if(!tabHidden)animationFrameId=requestAnimationFrame(animate);
     }
     if(worldSync){
@@ -13254,6 +13296,14 @@
       if(cosmicTelescopeViewfinder.dialog.open)cosmicTelescopeViewfinder.setTelemetry(blipBrain.orbitalTelemetry);
     },30000);
     setInterval(()=>{if(!worldSync||worldSync.isHost())persistOfflineCatchup()},60000);
+    semanticMemory=createSemanticMemoryEngine({
+      onStateChange:state=>{
+        if(state==='active')semanticMemory.indexMemories(collectBlipRecallMemories(blipBrain,earthResearch));
+      }
+    });
+    setInterval(()=>{
+      if(semanticMemory.state==='active')semanticMemory.indexMemories(collectBlipRecallMemories(blipBrain,earthResearch));
+    },15000);
     addEventListener('beforeunload',()=>{if(!worldSync||worldSync.isHost())persistOfflineCatchup()});
     async function resetBlipProgress(){
       if(worldSync&&!worldSync.isHost()){
@@ -13283,6 +13333,8 @@
       if(freeWillDebounceTimer){clearTimeout(freeWillDebounceTimer);freeWillDebounceTimer=null}
 
       invalidateOrbitalTelemetry();
+      semanticMemory.stop();latestRecallCue='';latestRecall=[];recallSequence++;
+      if(semanticSceneReady&&!batterySaverEnabled)void semanticMemory.start();
       brainReadFailed=false;blipBrain=resetBlipMind(Math.random,worldZones,[],catBrains);brainSupplyTier='matte';
       catSoundEvents.length=0;
       for(const companion of companions){

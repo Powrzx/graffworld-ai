@@ -1214,20 +1214,149 @@ export function updateBlipAttentionSpotlight(brain,{position,heading=0,visualTar
   return brain.attentionFocus;
 }
 
-export function triggerDaydream(brain,{random=Math.random,at=Date.now()}={}){
+export function collectBlipRecallMemories(brain,earthResearch=[]){
+  const entries=[
+    ...(brain.treasuredMemories||[]).map(entry=>({text:entry.text,kind:entry.kind,at:entry.at})),
+    ...(brain.coreBeliefs||[]).map(entry=>({text:entry.text,kind:'belief',at:entry.at})),
+    ...(brain.dailyBuffer||[]).map(entry=>({text:entry.text,kind:'daily',at:entry.at})),
+    ...earthResearch.map(entry=>({text:`${entry.title||''}: ${entry.interpretation||''}`,kind:'research',at:entry.at}))
+  ];
+  const seen=new Set();
+  return entries.filter(entry=>{
+    entry.text=String(entry.text||'').trim().slice(0,400);
+    if(!entry.text||seen.has(entry.text))return false;
+    seen.add(entry.text);return true;
+  });
+}
+
+export function createSemanticMemoryEngine({createWorker=()=>new Worker(
+  new URL('./semantic-memory-worker.js',import.meta.url),{type:'module'}),
+  onStateChange=()=>{},onError=error=>console.warn('Semantic recall unavailable:',error)}={}){
+  let state='fallback',worker=null,sequence=0,activeJob=null,jobTimer=null,indexing=false,memories=[];
+  const vectors=new Map(),pending=new Map(),queue=[];
+  const stopWords=new Set(['a','an','and','are','at','be','for','from','i','in','is','it','me','my',
+    'of','on','or','that','the','this','to','was','with']);
+  function setState(next){state=next;onStateChange(next)}
+  function stop(){
+    worker?.terminate();worker=null;activeJob=null;indexing=false;
+    if(jobTimer!==null){clearTimeout(jobTimer);jobTimer=null}
+    for(const job of pending.values())job.resolve(null);
+    pending.clear();queue.length=0;vectors.clear();setState('fallback');
+  }
+  function fail(error){stop();onError(error)}
+  function pump(){
+    if(!worker||activeJob||!queue.length)return;
+    activeJob=queue.shift();
+    jobTimer=setTimeout(()=>fail(new Error('Semantic worker timed out')),
+      activeJob.type==='init'?45000:15000);
+    try{worker.postMessage({id:activeJob.id,type:activeJob.type,text:activeJob.text})}
+    catch(error){fail(error)}
+  }
+  function enqueue(type,text='',priority=false){
+    if(!worker)return Promise.resolve(null);
+    if(type==='embed'&&vectors.has(text))return Promise.resolve(vectors.get(text));
+    if(type==='embed'&&pending.has(text))return pending.get(text).promise;
+    let resolve;
+    const promise=new Promise(done=>{resolve=done});
+    const job={id:++sequence,type,text,resolve,promise};
+    if(type==='embed')pending.set(text,job);
+    else pending.set(`init:${job.id}`,job);
+    if(priority)queue.unshift(job);else queue.push(job);
+    pump();return promise;
+  }
+  async function start(){
+    if(worker)return;
+    try{
+      worker=createWorker();
+      const current=worker;
+      worker.onmessage=event=>{
+        const job=activeJob,data=event.data;
+        if(!job||data?.id!==job.id)return;
+        clearTimeout(jobTimer);jobTimer=null;
+        activeJob=null;pending.delete(job.type==='embed'?job.text:`init:${job.id}`);
+        if(!data.ok){job.resolve(null);fail(new Error(data.error||'Semantic worker failed'));return}
+        if(job.type==='embed'){
+          const vector=data.vector;
+          if(!vector||vector.length!==384||!Array.from(vector).every(Number.isFinite)){
+            job.resolve(null);fail(new Error('Invalid semantic embedding'));return;
+          }
+          const magnitude=Math.hypot(...vector);
+          if(!magnitude){job.resolve(null);fail(new Error('Empty semantic embedding'));return}
+          const normalized=Float32Array.from(vector,value=>value/magnitude);
+          if(vectors.size>=128)vectors.delete(vectors.keys().next().value);
+          vectors.set(job.text,normalized);job.resolve(normalized);
+        }else job.resolve(true);
+        pump();
+      };
+      worker.onerror=event=>{if(worker===current)fail(new Error(event.message||'Semantic worker failed'))};
+      setState('loading');
+      const ready=await enqueue('init');
+      if(ready&&worker===current){setState('active');indexMemories(memories)}
+    }catch(error){fail(error)}
+  }
+  function indexMemories(entries){
+    memories=entries.slice(0,64);
+    if(state!=='active'||indexing)return;
+    indexing=true;
+    const current=worker;
+    void (async()=>{
+      while(worker===current&&state==='active'){
+        const next=memories.find(entry=>!vectors.has(entry.text)&&!pending.has(entry.text));
+        if(!next)break;
+        await enqueue('embed',next.text);
+      }
+      if(worker===current)indexing=false;
+    })();
+  }
+  function rank(query,entries,queryVector=null){
+    const words=text=>new Set((text.toLowerCase().match(/[a-z0-9]+/g)||[])
+      .filter(word=>word.length>2&&!stopWords.has(word)));
+    const queryWords=words(query);
+    const indexed=queryVector?entries.filter(entry=>vectors.has(entry.text)):[];
+    return (indexed.length?indexed:entries).filter(entry=>entry.text!==query).map(entry=>{
+      let score=0,mode='keyword';
+      if(indexed.length){
+        const vector=vectors.get(entry.text);mode='semantic';
+        for(let i=0;i<vector.length;i++)score+=vector[i]*queryVector[i];
+      }else{
+        const tokens=words(entry.text);
+        for(const word of queryWords)if(tokens.has(word))score++;
+        score=queryWords.size?score/Math.sqrt(queryWords.size*Math.max(1,tokens.size)):0;
+      }
+      return {...entry,score,mode};
+    }).filter(entry=>entry.score>(entry.mode==='semantic'?.22:0))
+      .sort((a,b)=>b.score-a.score).slice(0,4);
+  }
+  async function recall(query,entries){
+    if(typeof query!=='string'||!query.trim())return [];
+    query=query.trim().slice(0,400);
+    indexMemories(entries);
+    if(state!=='active')return rank(query,entries);
+    let timer;
+    const vector=await Promise.race([enqueue('embed',query,true),
+      new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1500)})]);
+    clearTimeout(timer);
+    return rank(query,entries,state==='active'?vector:null);
+  }
+  return {start,stop,indexMemories,recall,get state(){return state}};
+}
+
+export function triggerDaydream(brain,{random=Math.random,at=Date.now(),recalledMemories=[]}={}){
   if(!validBlipBrain(brain)||typeof random!=='function'||!Number.isFinite(at)||at<0){
     throw new TypeError('Daydream input is invalid');
   }
-  const sources=[
+  const usualSources=[
     ...(brain.treasuredMemories||[]).map(memory=>({text:memory.text,kind:memory.kind})),
     ...(brain.coreBeliefs||[]).map(belief=>({text:belief.text,kind:'belief'})),
     ...Object.values(brain.musicMemory||{}).filter(track=>track.listens>0)
       .map(track=>({text:track.label,kind:'music'}))
   ];
+  const sources=[...recalledMemories,...usualSources.filter(source=>
+    !recalledMemories.some(memory=>memory.text===source.text))];
   if(sources.length<2)return null;
-  const firstIndex=Math.floor(random()*sources.length);
+  const firstIndex=recalledMemories.length?0:Math.floor(random()*sources.length);
   if(!Number.isFinite(firstIndex)||firstIndex<0||firstIndex>=sources.length)throw new RangeError('Daydream random value is invalid');
-  let secondIndex=Math.floor(random()*(sources.length-1));
+  let secondIndex=recalledMemories.length?0:Math.floor(random()*(sources.length-1));
   if(!Number.isFinite(secondIndex)||secondIndex<0||secondIndex>=sources.length-1)throw new RangeError('Daydream random value is invalid');
   if(secondIndex>=firstIndex)secondIndex++;
   const first=sources[firstIndex],second=sources[secondIndex];

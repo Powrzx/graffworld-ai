@@ -32,6 +32,13 @@ reading and mark it as such. This automatic request contacts wheretheiss.at
 directly without game state or credentials; the service receives the host's IP
 address as with any web request.
 
+After the scene loads, semantic recall can download a quantized Transformers.js
+model and run embeddings in a browser worker. Semantic recall keeps vectors in
+session memory and does not send memory text to the model download services;
+the model and library downloads contact Hugging Face and jsDelivr. Battery Saver
+skips the model, and keyword recall remains available when download or
+inference is unavailable.
+
 ## Static deployment
 
 Publish this folder as a static site using GitHub Pages or Cloudflare Pages.
