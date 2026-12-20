@@ -7,7 +7,7 @@ const supplySource=readFileSync(new URL('../src/spray-supply.js',import.meta.url
 const {sprayCanItems,readSpraySupply,buySprayCan,bestAffordableSprayCan,consumeSprayStroke}=
   await import(`data:text/javascript;base64,${supplySource.toString('base64')}`);
 const aiSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
-const {findNearbyPaintCoin,chooseLuckyCoinZone,createBlipBrain,chooseGraffitiConcept}=
+const {findNearbyPaintCoin,findVisibleCurrencyDrop,chooseLuckyCoinZone,createBlipBrain,chooseGraffitiConcept}=
   await import(`data:text/javascript;base64,${aiSource.toString('base64')}`);
 const {recordBlipArtCompletion,recordBlipEpisode,recordBlipSprayUse,boostBlipZoneFondness}=
   await import(`data:text/javascript;base64,${aiSource.toString('base64')}`);
@@ -35,6 +35,22 @@ test('paint consumption stops exactly at zero',()=>{
   assert.equal(consumeSprayStroke(supply),true);
   assert.equal(supply.level,0);
   assert.equal(consumeSprayStroke(supply),false);
+});
+
+test('Blip spots unclaimed currency in its vision cone and scans farther with rank or alertness',()=>{
+  const drops=[
+    {id:'ahead',value:5,position:{x:0,z:10}},
+    {id:'side',value:200,position:{x:8,z:0}},
+    {id:'claimed',value:500,claimedBy:'Player',position:{x:0,z:2}},
+    {id:'far',value:10,position:{x:0,z:13}}
+  ];
+  assert.equal(findVisibleCurrencyDrop(drops,{x:0,y:0,z:0},0)?.id,'ahead');
+  assert.equal(findVisibleCurrencyDrop(drops,{x:0,y:0,z:0},0,{heartbeat:'ALERT · 96 BPM'})?.id,'ahead');
+  assert.equal(findVisibleCurrencyDrop(drops,{x:0,y:0,z:0},0,{hobbyXp:35})?.id,'ahead');
+  assert.equal(findVisibleCurrencyDrop(drops,{x:0,y:0,z:0},0,{hobbyXp:35,isBlocked:point=>point.z===10})?.id,'far');
+  assert.equal(findVisibleCurrencyDrop(drops,{x:0,y:0,z:0},0,{isBlocked:point=>point.z===10}),null);
+  assert.equal(findVisibleCurrencyDrop([{id:'peripheral',position:{x:2.7,z:0}}],
+    {x:0,y:0,z:0},0)?.id,'peripheral');
 });
 
 test('live painting passes rank, mood, can tier and deliberate art choices to the generator',async()=>{
@@ -274,6 +290,7 @@ test('empty-can AI patrols varied zones, detects nearby coins, and seeks an affo
   runInNewContext(`
       let pocketChangePence=0,coins=[],alienDecisionTarget=null,activeNeedsGoal=null,atWaypoint=false,
         waypointPause=0,nextAlienDecisionAt=0;
+      const ignoredCurrencyDrops=new Map();
       const graffShop={target:{position:new THREE.Vector3(10,0,0),lookAt:new THREE.Vector3(11,1,0)}};
       const character={position:new THREE.Vector3()},clock={elapsedTime:10},alienBlockedSpots=[];
       const blipSpraySupply={level:0},offeringQueue=[],worldZones={all:()=>['graff-shop','flats','underpass','skatepark','chippy']

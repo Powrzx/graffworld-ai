@@ -258,8 +258,9 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,1000),.2);
   assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,1001),0);
   assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,241000),.02);
-  assert.equal(recordBlipCoinFind(migrated,'graff-shop',50,241001),0);
+  assert.equal(recordBlipCoinFind(migrated,'graff-shop',50,241001),.01);
   assert.equal(recordBlipCoinFind(migrated,'graff-shop',50,481000),.02);
+  assert.equal(recordBlipCoinFind(migrated,'graff-shop',100,481001),.08);
   assert.equal(recordBlipCoinFind(migrated,'graff-shop',500,481001),.35);
   assert.equal(chooseLuckyCoinZone(migrated.spatialMemory,()=>0),'graff-shop');
   assert.equal(recordBlipMusicExposure(migrated,{

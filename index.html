@@ -987,9 +987,10 @@
       createCoOpSprayPalette,GARAGE_GRAFFITI_PANEL_IDS,validGarageCoOpState } from './src/blip-graffiti-studio.js';
     import { sprayCanItems,readSpraySupply,buySprayCan,bestAffordableSprayCan,consumeSprayStroke } from './src/spray-supply.js';
     import { MAX_CURRENCY_PICKUPS,rollCurrency,currencyIntervalMs,formatCurrencyPickup,
-      emptyCurrencyState,validCurrencyState,currencyAnchors,chooseCurrencySpawn } from './src/pocket-change.js';
+      currencyDropKind,createCurrencyDropRegistry,emptyCurrencyState,validCurrencyState,currencyAnchors,
+      chooseCurrencySpawn } from './src/pocket-change.js';
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,
-      registerWorldDressingInteractions,findNearbyPaintCoin,createBlipBrain,scoreBlipActions,
+      registerWorldDressingInteractions,findNearbyPaintCoin,findVisibleCurrencyDrop,createBlipBrain,scoreBlipActions,
       planBlipGoal,advanceBlipGoal,blipGoalDescription,recordBlipZoneVisit,recordBlipCoinFind,
       BLIP_MEMORY_ZONES,detectNewWorldStructures,observeBlipBuilding,simulateBlipOfflineTime,
       boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,favoriteBlipMusicTrack,blipKnownZoneName,
@@ -1028,7 +1029,7 @@
     const {createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
       createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
       createCosmicTelescopeViewfinder,createZineReader,createSculpturePlaque,
-      formatOrbitalTelemetry,formatEarthResearchEntry,updateWeatherSelect}=uiHud;
+      formatOrbitalTelemetry,formatEarthResearchEntry,formatCurrencyDropFeedback,updateWeatherSelect}=uiHud;
     function createInlineOrbitLoader({root=document,initialProgress=0}={}){
       const overlay=root.querySelector('#orbit-loader'),bar=root.querySelector('#orbit-loader-progress');
       const percentage=root.querySelector('#orbit-loader-percent'),status=root.querySelector('#orbit-loader-status');
@@ -5350,13 +5351,16 @@
           visualTargets.push({label:'Retro Arcade cabinet screen',position:point});
         }
       }
-      for(const coin of coins){
-        if(coin.value!==200&&coin.value!==500)continue;
-        const point=coin.group.position;
-        if(!hasBlipSightline(point))continue;
-        const zoneId=resolveBlipMemoryZoneId(worldZones,point);
-        const zone=blipBrain.spatialMemory[zoneId]?.knownName||BLIP_MEMORY_ZONES[zoneId]||'the estate';
-        visualTargets.push({label:`${coin.value===500?'£5 note':'£2 coin'} near ${zone}`,position:point});
+      const visitorRitualActive=pendingVisitorRituals.length>0||clock.elapsedTime<greetingWaveUntil;
+      if(!isSleeping&&!activeAlienGraffiti&&!visitorRitualActive&&!blipBrain.pendingOffering&&!offeringQueue.length){
+        for(const coin of coins){
+          if(coin.claimedBy)continue;
+          const point=coin.group.position;
+          if(!hasBlipSightline(point))continue;
+          const zoneId=resolveBlipMemoryZoneId(worldZones,point);
+          const zone=blipBrain.spatialMemory[zoneId]?.knownName||BLIP_MEMORY_ZONES[zoneId]||'the estate';
+          visualTargets.push({label:`${formatCurrencyPickup(coin.value)} ${coin.kind} near ${zone}`,position:point});
+        }
       }
       const offering=blipBrain.pendingOffering;
       if(offering?.phase==='waiting'&&hasBlipSightline(offering.position,offering.kind==='graffiti')){
@@ -5403,9 +5407,45 @@
       if(buildingEvent)recordBuildingDiscovery(buildingEvent,now);
       else if(buildingChanged)saveBlipBrain();
     }
+    function scanBlipCurrency(now){
+      if(!ownsBlipBrain()||!alienModelLoaded||isSleeping||activeAlienGraffiti||
+        pendingVisitorRituals.length||clock.elapsedTime<greetingWaveUntil||
+        blipBrain.pendingOffering||offeringQueue.length)return;
+      for(const [id,until] of ignoredCurrencyDrops)if(until<=now)ignoredCurrencyDrops.delete(id);
+      if(alienDecisionTarget?.action==='inspect_coin'&&alienDecisionTarget.startedAt&&
+        now-alienDecisionTarget.startedAt>=12000){
+        ignoredCurrencyDrops.set(alienDecisionTarget.coinId,now+30000);
+        thoughtBubble.textContent='That little Earth treasure is too far for now. I will look somewhere else.';
+        thoughtBubble.style.display='block';
+        alienDecisionTarget={action:'idle_chill',position:character.position.clone(),objectName:'Current position',
+          waypoints:[],lookAt:null,reached:true,pace:1};
+        nextAlienDecisionAt=clock.elapsedTime+1;
+      }
+      const goal=blipBrain.activeGoalPlan?.goal;
+      if(goal&&!['restock','forage_food'].includes(goal))return;
+      const drop=findVisibleCurrencyDrop(coins,character.position,character.rotation.y,{
+        hobbyXp:blipBrain.hobbies.urbanScavenging.xp,heartbeat:blipBrain.currentBpmLabel,
+        isBlocked:(point,entry)=>(ignoredCurrencyDrops.get(entry.id)||0)>now||!hasBlipSightline(point)
+      });
+      if(!drop)return;
+      if(alienDecisionTarget?.action==='inspect_coin'&&!alienDecisionTarget.reached&&
+        coins.some(entry=>entry.id===alienDecisionTarget.coinId))return;
+      if(alienDecisionTarget&&!alienDecisionTarget.reached&&
+        !['idle_chill','wander','inspect_coin'].includes(alienDecisionTarget.action))return;
+      if(alienDecisionTarget?.coinId===drop.id)return;
+      const position=drop.group.position.clone();
+      if(!assignBrainDestination(position,'inspect_coin',`${formatCurrencyPickup(drop.value)} ${drop.kind}`,position))return;
+      alienDecisionTarget.coinId=drop.id;alienDecisionTarget.startedAt=now;
+      const zoneId=resolveBlipMemoryZoneId(worldZones,position);
+      const zone=blipBrain.spatialMemory[zoneId]?.knownName||BLIP_MEMORY_ZONES[zoneId]||'the kerb';
+      thoughtBubble.textContent=drop.kind==='note'?'Crinkly blue Earth-paper on the kerb... £5!!':
+        drop.value>=100?`A gold-ringed ${formatCurrencyPickup(drop.value)} coin... that is special.`:
+          `A little ${formatCurrencyPickup(drop.value)} coin is waiting near ${zone}.`;
+      thoughtBubble.style.display='block';
+    }
     function coinIsInBlipSpotlight(point){
       const focus=blipBrain.attentionFocus;
-      return focus.kind==='eyeing'&&/^(£2 coin|£5 note) near /.test(focus.label)&&
+      return focus.kind==='eyeing'&&/^(?:\d+p|£[125]) (?:coin|note) near /.test(focus.label)&&
         Math.hypot(focus.x-point.x,focus.z-point.z)<.25;
     }
     let latestRecallCue='',latestRecall=[],recallSequence=0;
@@ -5907,7 +5947,7 @@
       brainSupplyTier=blipSpraySupply.tier;
       if(savedShop.currency!==undefined){
         if(!validCurrencyState(savedShop.currency))throw new Error('Invalid saved currency pickups');
-        currencyState=savedShop.currency;
+        currencyState={...savedShop.currency,items:savedShop.currency.items.map(item=>({...item,kind:currencyDropKind(item.value)}))};
       }
     }catch(error){shopStateReadFailed=true;console.warn('Shop state could not be read:',error);showToast('SHOP SAVE COULD NOT BE READ')}
     function saveShopState(){
@@ -6183,7 +6223,7 @@
         const coin=coins.find(entry=>entry.id===action.id);
         if(!coin)return{ok:false,message:'PICKUP ALREADY COLLECTED'};
         if(!collectCoin(coin,'Visitor'))return{ok:false,message:'PICKUP COULD NOT BE SAVED'};
-        return{ok:true,message:`+${formatCurrencyPickup(coin.value)} · POCKET CHANGE ${formatPence(pocketChangePence)}`};
+        return{ok:true,message:`+${formatCurrencyDropFeedback(coin.value,coin.kind)} · POCKET CHANGE ${formatPence(pocketChangePence)}`};
       }
       return{ok:false,message:'UNKNOWN SHOP TRANSACTION'};
     };
@@ -7144,6 +7184,8 @@
     let routeIndex=0,atWaypoint=false,waypointPause=0,nextAlienDecisionAt=0,blipBreatherUntil=0;
     let alienDecisionTarget=null,isThinking=false,pendingFreeWill=false,freeWillDebounceTimer=null,arcadePlayUntil=0,
       arcadePlayArm=null,arcadePlayArmBase=null;
+    let currencyAlertUntil=0;
+    const ignoredCurrencyDrops=new Map();
     const homeworldTransmissions=[
       {id:'home-relay-01',title:'HOME RELAY 01 · VEYRA ORBIT',message:'The blue twin moons are rising over the glass dunes. Your old room light is still on, little pilot.'},
       {id:'home-relay-02',title:'HOME RELAY 02 · FAMILY CHANNEL',message:'We can hear the cargo-pod purrs. Keep Binx and Chip close; the star-map remembers all three of you.'},
@@ -8643,35 +8685,61 @@
       }
       return null;
     }
-    const offerings=[],offeringQueue=[],coins=[],coinMeshes=[],coinMeshToCoin=new Map();
+    const offerings=[],offeringQueue=[],currencyDropRegistry=createCurrencyDropRegistry(),
+      activeCurrencyDrops=currencyDropRegistry.active,coins=activeCurrencyDrops,coinMeshes=[],coinMeshToCoin=new Map();
     const coinRaycaster=new THREE.Raycaster(),coinPointer=new THREE.Vector2();
     const currencyTemplates=new Map();
     function createCoinProp(value){
       let template=currencyTemplates.get(value);
       if(!template){
         template=new THREE.Group();template.name=value===500?'£5 note':`${formatCurrencyPickup(value)} coin`;
-        const material=color=>new THREE.MeshStandardMaterial({color,metalness:.68,roughness:.42,flatShading:true});
+        const material=color=>new THREE.MeshStandardMaterial({color,metalness:.82,roughness:.28,flatShading:true});
         if(value===500){
-          const paper=new THREE.MeshStandardMaterial({color:'#3ba6ad',roughness:.68,side:THREE.DoubleSide});
-          const detail=new THREE.MeshBasicMaterial({color:'#c3f6e8'});
-          const base=new THREE.Mesh(new THREE.BoxGeometry(.48,.015,.25),paper);base.position.y=.012;template.add(base);
-          const stripe=new THREE.Mesh(new THREE.BoxGeometry(.04,.003,.22),detail);stripe.position.set(-.1,.021,0);template.add(stripe);
-          const flap=new THREE.Group();flap.name='Note flutter';flap.position.set(.01,.027,0);template.add(flap);
-          const fold=new THREE.Mesh(new THREE.BoxGeometry(.22,.009,.245),paper);fold.position.x=.11;flap.add(fold);
-          const gleam=new THREE.Mesh(new THREE.BoxGeometry(.09,.003,.03),detail);
-          gleam.name='Currency glint';gleam.position.set(.1,.006,0);flap.add(gleam);
+          const canvas=document.createElement('canvas');canvas.width=256;canvas.height=144;
+          const context=canvas.getContext('2d');
+          if(!context)throw new Error('Pocket Change note texture is unavailable');
+          context.fillStyle='#39b9b1';context.fillRect(0,0,256,144);
+          context.strokeStyle='#c9fff0';context.lineWidth=7;context.strokeRect(7,7,242,130);
+          context.fillStyle='#173e4a';context.fillRect(17,17,222,110);
+          context.strokeStyle='#7ee7d6';context.lineWidth=3;
+          for(let index=0;index<4;index++){
+            context.beginPath();context.moveTo(24,28+index*25);context.lineTo(232,28+index*25);context.stroke();
+          }
+          context.fillStyle='#d5fff1';context.font='bold 64px monospace';context.textAlign='center';
+          context.textBaseline='middle';context.fillText('£5',128,70);
+          context.font='bold 15px monospace';context.fillText('ORBIT · STRAY',128,111);
+          const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+          texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestFilter;texture.generateMipmaps=false;
+          const paper=new THREE.MeshStandardMaterial({map:texture,color:'#ffffff',metalness:.12,
+            roughness:.58,side:THREE.DoubleSide});
+          const geometry=new THREE.PlaneGeometry(.62,.34,4,2);geometry.rotateX(-Math.PI/2);
+          const vertices=geometry.attributes.position;
+          for(let index=0;index<vertices.count;index++){
+            const x=vertices.getX(index);
+            vertices.setY(index,.012+.025*Math.max(0,1-Math.abs(x)/.31));
+          }
+          vertices.needsUpdate=true;geometry.computeVertexNormals();
+          const flap=new THREE.Group();flap.name='Note flutter';flap.position.y=.008;template.add(flap);
+          const note=new THREE.Mesh(geometry,paper);note.position.y=.018;flap.add(note);
+          const gleam=new THREE.Mesh(new THREE.PlaneGeometry(.07,.025),
+            new THREE.MeshBasicMaterial({color:'#d8fff3',side:THREE.DoubleSide}));
+          gleam.name='Currency glint';gleam.rotation.x=-Math.PI/2;gleam.position.set(.19,.035,-.09);flap.add(gleam);
         }else{
-          const radius={5:.105,10:.14,20:.16,50:.205,100:.19,200:.225}[value];
+          const radius={5:.09,10:.12,20:.16,50:.205,100:.19,200:.235}[value];
           const sides=value===20||value===50?7:16;
-          const outer=material(value===5?'#b8774b':value===200?'#d9b85f':'#bdcbcb');
-          const face=material(value===5?'#d39563':value===100?'#ffe08a':value===200?'#d8e1de':'#e0e9e7');
+          const bimetal=value===100||value===200;
+          const outer=material(bimetal?'#d9b75c':'#bdc9ca');
+          const face=material('#e2e9e7');
           const disc=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.035,sides),outer);
           disc.position.y=.019;template.add(disc);
-          const center=new THREE.Mesh(new THREE.CylinderGeometry(radius*(value>=100 ? .68 : .77),radius*(value>=100 ? .68 : .77),.004,sides),face);
+          const center=new THREE.Mesh(new THREE.CylinderGeometry(radius*(bimetal?.68:.77),
+            radius*(bimetal?.68:.77),.004,sides),face);
           center.position.y=.039;template.add(center);
-          if(value===200){
-            const shine=new THREE.Mesh(new THREE.PlaneGeometry(.055,.014),new THREE.MeshBasicMaterial({color:'#fff1b1',side:THREE.DoubleSide}));
-            shine.name='Currency glint';shine.rotation.x=-Math.PI/2;shine.position.set(.13,.043,0);template.add(shine);
+          if(bimetal){
+            const shine=new THREE.Mesh(new THREE.PlaneGeometry(.07,.018),
+              new THREE.MeshBasicMaterial({color:'#fff1b1',side:THREE.DoubleSide}));
+            shine.name='Currency glint';shine.rotation.x=-Math.PI/2;
+            shine.position.set(radius*.48,.043,0);template.add(shine);
           }
         }
         currencyTemplates.set(value,template);
@@ -8679,7 +8747,7 @@
       return template.clone(true);
     }
     function removeCoinVisual(coin){
-      const index=coins.indexOf(coin);if(index>=0)coins.splice(index,1);
+      currencyDropRegistry.remove(coin.id);
       world.remove(coin.group);
       coin.group.traverse(object=>{if(coinMeshToCoin.get(object)===coin){
         coinMeshToCoin.delete(object);const meshIndex=coinMeshes.indexOf(object);if(meshIndex>=0)coinMeshes.splice(meshIndex,1);
@@ -8693,18 +8761,26 @@
       for(const item of currencyState.items){
         if(coins.some(coin=>coin.id===item.id))continue;
         const group=createCoinProp(item.value);group.position.set(item.x,item.y,item.z);world.add(group);group.updateMatrixWorld(true);
-        const coin={...item,group,groundY:item.y,phase:Math.random()*Math.PI*2,
-          flutter:group.getObjectByName('Note flutter'),glint:group.getObjectByName('Currency glint')};
+        const coin=currencyDropRegistry.add({...item,kind:currencyDropKind(item.value),group,
+          mesh:group,position:group.position,groundY:item.y,phase:Math.random()*Math.PI*2,
+          flutter:group.getObjectByName('Note flutter'),glint:group.getObjectByName('Currency glint')});
         group.traverse(object=>{if(object.isMesh){coinMeshes.push(object);coinMeshToCoin.set(object,coin)}});
-        coins.push(coin);
       }
     }
     reconcileCurrencyPickups();
-    function spawnCoin(){
-      const anchors=currencyAnchors({graffShop,shop:shopCounterReady?targetAnchors.shop.position:null,
-        halfpipe,skateLedge,skateArea,chippyVan});
+    function currencyPoiPositions(){
+      return{
+        vending:worldDressing?.vendingApproach,
+        launderette:targetAnchors.launderetteDoor.position,
+        arcade:worldDressing?.arcadeCabinet?.approach,
+        phone:worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()),
+        busStop:targetAnchors.busStop.position
+      };
+    }
+    function spawnCoin(state=currencyState,value=rollCurrency()){
+      const anchors=currencyAnchors({...currencyPoiPositions(),shop:shopCounterReady?targetAnchors.shop.position:null,chippyVan});
       const avoid=[character.position,cameraMode==='walk'?camera.position:null];
-      const position=chooseCurrencySpawn({anchors,state:currencyState,avoid,locate:(x,z)=>{
+      const position=chooseCurrencySpawn({anchors,state,avoid,value,locate:(x,z)=>{
         if(!playerEstateBounds||x<playerEstateBounds.min.x||x>playerEstateBounds.max.x||
           z<playerEstateBounds.min.z||z>playerEstateBounds.max.z)return null;
         const point=playerPlacement.find(x,z,2.2,0);
@@ -8713,7 +8789,21 @@
         return y!==null&&Math.abs(y-point.y)<.2?{x,y,z}:null;
       }});
       if(!position){console.warn('No clear currency hiding spot was available.');return null}
-      return {...position,id:`pickup-${Date.now()}-${Math.floor(Math.random()*1000000000)}`,value:rollCurrency()};
+      return {...position,id:`pickup-${Date.now()}-${Math.floor(Math.random()*1000000000)}`,
+        value,kind:currencyDropKind(value)};
+    }
+    function scatterInitialCurrency(now){
+      const previous=currencyState;let next={...currencyState,items:currencyState.items.slice()};
+      const count=4+Math.floor(Math.random()*2);
+      for(let index=0;index<count&&next.items.length<MAX_CURRENCY_PICKUPS;index++){
+        const item=spawnCoin(next);
+        if(!item)break;
+        next={...next,items:[...next.items,item]};
+      }
+      next.nextSpawnAt=now+currencyIntervalMs();
+      currencyState=next;
+      if(!saveShopState()){currencyState=previous;return false}
+      reconcileCurrencyPickups();return true;
     }
     function collectCoin(coin,source='Blip'){
       if(!coin||!coins.includes(coin))return false;
@@ -8724,18 +8814,33 @@
         void requestSharedShopAction({type:'coin',id:coin.id},worldSync.createEntryId()).then(()=>{coin.pending=false});
         return false;
       }
+      const claimant=source==='Blip'?'Blip':'Player';
+      if(!currencyDropRegistry.claim(coin.id,claimant))return false;
       const previous=currencyState,previousPence=pocketChangePence;
       currencyState={...currencyState,items:currencyState.items.filter(item=>item.id!==coin.id),
         recent:[...currencyState.recent.filter(anchor=>anchor!==coin.anchor),coin.anchor].slice(-3)};
       pocketChangePence+=coin.value;
-      if(!saveShopState()){currencyState=previous;pocketChangePence=previousPence;return false}
+      if(!saveShopState()){
+        currencyState=previous;pocketChangePence=previousPence;currencyDropRegistry.release(coin.id,claimant);return false;
+      }
       removeCoinVisual(coin);renderPocketChange();
       if(source==='Blip'){
         const zoneId=resolveBlipMemoryZoneId(worldZones,coin.group.position);
         recordBrainCoin(zoneId,coin.value);
         if(coin.value>=200){
           const value=formatCurrencyPickup(coin.value),place=BLIP_MEMORY_ZONES[zoneId];
-          recordBrainEpisode('rare-coin',`Found a rare ${value} near ${place}.`,60000);
+          const memory=coin.kind==='note'?`Found a £5 note near ${place}.`:`Found a rare ${value} coin near ${place}.`;
+          recordBrainEpisode('rare-coin',memory,0);
+          if(coin.kind==='note'){
+            blipBrain.treasuredMemories.push({id:`currency-drop:${coin.id}`,kind:'note',
+              text:'Crinkly blue Earth-paper on the kerb... £5!!',at:Date.now()});
+            blipBrain.treasuredMemories=blipBrain.treasuredMemories.slice(-5);
+            saveBlipBrain();renderBlipLearning();renderAlienMemory();
+          }
+          const now=Date.now();
+          currencyAlertUntil=now+(coin.kind==='note'?15000:8000);
+          blipBrain.currentBpmLabel=coin.kind==='note'?'ALERT · 96 BPM':'CURIOUS · 68 BPM';
+          blipBrain.heartbeatAt=now;saveBlipBrain();
           brainPositiveMusicUntil=clock.elapsedTime+45;
           observePersonalityAudio();
         }
@@ -8743,14 +8848,18 @@
       if(source==='Blip'&&alienDecisionTarget?.action==='inspect_coin'&&alienDecisionTarget.coinId===coin.id){
         alienDecisionTarget.reached=true;nextAlienDecisionAt=clock.elapsedTime+1;
       }
-      const label=formatCurrencyPickup(coin.value);
-      const kind=coin.value===500?'note':'coin';
-      thoughtBubble.textContent=source==='Blip'?`A shiny ${label} ${kind} for pocket change.`:`I found a ${label} ${kind} in the grass.`;
-      thoughtBubble.style.display='block';log(`${source} collected a shiny ${label} ${kind} for the pocket-change jar.`);
-      if(source==='Blip')observePersonality({id:'item:coins',category:'item',label:'Shiny coins',
-        opinion:'Little metal circles can turn into snacks at Bossman’s.',mood:'curious',creativity:1});
+      const label=formatCurrencyPickup(coin.value),pickupLabel=formatCurrencyDropFeedback(coin.value,coin.kind);
+      thoughtBubble.textContent=source==='Blip'
+        ?coin.kind==='note'?'Crinkly blue Earth-paper on the kerb... £5!!'
+          :coin.value>=100?`A gold-ringed ${label} coin! That's a proper Earth treasure.`
+            :`A shiny ${label} coin for my pocket-change jar.`
+        :`I found ${pickupLabel} in the grass.`;
+      thoughtBubble.style.display='block';log(`${source} collected ${pickupLabel} for the pocket-change jar.`);
+      if(source==='Blip')observePersonality({id:'item:coins',category:'item',label:'Pocket Change',
+        opinion:'Little Earth coins can turn into snacks at Bossman’s.',mood:'curious',creativity:1});
       if(coin.value===100)noteBlipRequestEvent({type:'coin',value:coin.value});
-      showToast(`+${label} · POCKET CHANGE ${formatPence(pocketChangePence)}`);
+      playEstateTone('chime');
+      showToast(`+${pickupLabel} · POCKET CHANGE ${formatPence(pocketChangePence)}`);
       return true;
     }
     function collectCoinAtEvent(event){
@@ -8772,9 +8881,15 @@
       if(allowCharacterActions&&navigationReady&&!shopStateReadFailed){
         const now=Date.now();
         if(!currencyState.nextSpawnAt){
-          const previous=currencyState;currencyState={...currencyState,nextSpawnAt:now+currencyIntervalMs()};
-          if(!saveShopState())currencyState=previous;
-        }else if(now>=currencyState.nextSpawnAt&&currencyState.items.length<MAX_CURRENCY_PICKUPS){
+          if((!worldSync||worldSync.isHost())&&!worldSync?.isGuest()){
+            if(!currencyState.items.length)scatterInitialCurrency(now);
+            else{
+              const previous=currencyState;currencyState={...currencyState,nextSpawnAt:now+currencyIntervalMs()};
+              if(!saveShopState())currencyState=previous;
+            }
+          }
+        }else if((!worldSync||worldSync.isHost())&&!worldSync?.isGuest()&&
+          now>=currencyState.nextSpawnAt&&currencyState.items.length<MAX_CURRENCY_PICKUPS){
           const item=spawnCoin(),previous=currencyState;
           currencyState={...currencyState,nextSpawnAt:now+currencyIntervalMs(),
             items:item?[...currencyState.items,item]:currencyState.items};
@@ -8784,7 +8899,7 @@
         }
       }
       for(const coin of allowCharacterActions?[...coins]:[]){
-        if(Math.hypot(coin.group.position.x-character.position.x,coin.group.position.z-character.position.z)<1.15){
+        if(Math.hypot(coin.group.position.x-character.position.x,coin.group.position.z-character.position.z)<=1.1){
           collectCoin(coin,'Blip');
         }
       }
@@ -10012,7 +10127,8 @@
       const affordable=step==='restock'&&pocketChangePence>=threshold?bestAffordableSprayCan(pocketChangePence):null;
       const scavengeRadius=blipBrain.hobbies.urbanScavenging.xp>=35?27:22;
       const coin=!affordable?findNearbyPaintCoin(coins,character.position,
-        point=>isRecentRoamSpot(alienBlockedSpots,point)||!coinIsInBlipSpotlight(point),scavengeRadius):null;
+        (point,drop)=>isRecentRoamSpot(alienBlockedSpots,point)||!coinIsInBlipSpotlight(point)||
+          (ignoredCurrencyDrops.get(drop.id)||0)>Date.now(),scavengeRadius):null;
       let patrol=null;
       if(!affordable&&!coin){
         const zones=worldZones.all();
@@ -10067,7 +10183,8 @@
         .concat([{position,objectName}]);
       const first=waypoints.shift();
       activeNeedsGoal=null;
-      alienDecisionTarget={action:affordable?'visit_graff_shop':coin?'inspect_coin':'scavenge_paint',coinId:coin?.id,
+      alienDecisionTarget={action:affordable?'visit_graff_shop':coin?'inspect_coin':'scavenge_paint',
+        coinId:coin?.id,startedAt:coin?Date.now():undefined,
         position:first.position.clone(),objectName:first.objectName,waypoints,reached:false,pace:1,
         lookAt:affordable?graffShop.target.lookAt:position,arrivalAnimation:'look'};
       atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
@@ -10256,7 +10373,7 @@
         paintedHeavily:graffitiStudioState.sessions>=3&&now-lastAlienGraffitiAt<5*60*1000,
         forceRest:foodComaPending,
         attentionFocus:blipBrain.attentionFocus,position:character.position,mood:personality?.mood,now,
-        alertUntil:estateInteractionState.alarmUntil};
+        alertUntil:Math.max(estateInteractionState.alarmUntil,currencyAlertUntil)};
       updateBlipBrainTelemetry(blipBrain,input,now);
       if(blipBrain.drives.creativeUrge>=.78&&alienMemory.familiarity>=50&&!isSleeping&&
         !activeAlienGraffiti&&!zineState.pending&&
@@ -10295,6 +10412,7 @@
         planBlipGoal(blipBrain,input);renderBlipIntent();
         alienDecisionTarget=null;nextAlienDecisionAt=time;
       }
+      scanBlipCurrency(now);
       saveBlipBrain();
     }
     async function triggerAlienFreeWill(force=false){

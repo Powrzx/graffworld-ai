@@ -7,6 +7,8 @@ const source=readFileSync(new URL('../src/pocket-change.js',import.meta.url));
 const currency=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.url));
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
+const hudSource=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
+const {formatCurrencyDropFeedback}=await import(`data:text/javascript;base64,${hudSource.toString('base64')}`);
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 
 test('denomination weights, boundaries, formatting, and spawn intervals are exact',()=>{
@@ -15,37 +17,44 @@ test('denomination weights, boundaries, formatting, and spawn intervals are exac
     const value=currency.rollCurrency(()=>(i+.5)/1000);
     counts.set(value,(counts.get(value)||0)+1);
   }
-  assert.deepEqual([...counts],[[5,400],[10,280],[20,170],[50,90],[100,40],[200,15],[500,5]]);
-  for(const [roll,value] of [[0,5],[.4,10],[.68,20],[.85,50],[.94,100],[.98,200],[.995,500]]){
+  assert.deepEqual([...counts],[[5,350],[10,280],[20,180],[50,100],[100,50],[200,30],[500,10]]);
+  for(const [roll,value] of [[0,5],[.35,10],[.63,20],[.81,50],[.91,100],[.96,200],[.99,500]]){
     assert.equal(currency.rollCurrency(()=>roll),value);
   }
   assert.throws(()=>currency.rollCurrency(()=>1),RangeError);
-  assert.equal(currency.currencyIntervalMs(()=>0),50000);
-  assert.equal(currency.currencyIntervalMs(()=>.999999),79999);
+  assert.equal(currency.currencyIntervalMs(()=>0),45000);
+  assert.equal(currency.currencyIntervalMs(()=>.999999),75000);
   assert.deepEqual([5,50,100,200,500].map(currency.formatCurrencyPickup),['5p','50p','£1','£2','£5']);
+  assert.deepEqual([[5,'coin'],[100,'coin'],[200,'coin'],[500,'note']].map(([value,kind])=>
+    formatCurrencyDropFeedback(value,kind)),['5p','£1','£2','£5 Note!']);
+  assert.throws(()=>formatCurrencyDropFeedback(500,'coin'),TypeError);
 });
 
 test('anchors cover the map and avoid recent, active, occupied, and obstructed spots',()=>{
   const position=(x,z)=>({x,z});
-  const anchors=currency.currencyAnchors({graffShop:{target:{position:position(10,10)}},
-    shop:position(70,40),chippyVan:{group:{position:position(-120,116)}},
-    halfpipe:{center:position(-110,90)},skateLedge:{ledge:{position:position(-100,90)}},
-    skateArea:{railCenter:position(-90,90)}});
-  assert.ok(anchors.length>=30);
+  const anchors=currency.currencyAnchors({shop:position(70,40),chippyVan:{group:{position:position(-120,116)}},
+    vending:position(75,42),launderette:position(52,-40),arcade:position(5,5),
+    phone:position(54,-42),busStop:position(-15,15)});
+  assert.ok(anchors.length>=26);
   assert.equal(new Set(anchors.map(anchor=>anchor.id)).size,anchors.length);
-  for(const name of ['graff-front','flats-steps','phone-box','tunnel-middle','halfpipe-back',
-    'skate-ledge','flatbar-end','bossman-front','vending','chippy-front','ufo-approach','roadworks','bus-shelter']){
+  for(const name of ['phone-box-front','tunnel-middle','bossman-front','vending-front','chippy-front',
+    'launderette-door','arcade-cabinet','bus-stop-shelter','ufo-approach','roadworks']){
     assert.ok(anchors.some(anchor=>anchor.id===name),name);
   }
+  const rare=currency.chooseCurrencySpawn({anchors,state:currency.emptyCurrencyState(),value:500,
+    random:()=>0,locate:(x,z)=>({x,y:.08,z})});
+  assert.equal(anchors.find(anchor=>anchor.id===rare.anchor).kind,'poi');
   const state={...currency.emptyCurrencyState(),recent:['old1','old2','old3'],
     items:[{id:'p',anchor:'active',value:5,x:40,y:0,z:0}]};
   const choices=['old1','old2','old3','active','underfoot','blocked','clear'].map((id,i)=>({id,x:i*10,z:0}));
   const chosen=currency.chooseCurrencySpawn({anchors:choices,state,avoid:[position(40,0)],
-    random:()=>.5,locate:(x,z)=>x===50?null:{x,y:.08,z}});
-  assert.deepEqual(chosen,{anchor:'clear',x:60,y:.08,z:0});
+    random:()=>.5,locate:(x,z)=>x>=47&&x<=53?null:{x,y:.08,z}});
+  assert.equal(chosen.anchor,'clear');
+  assert.ok(Math.hypot(chosen.x-60,chosen.z)<=2.2&&Math.hypot(chosen.x-60,chosen.z)>=.6);
+  assert.equal(chosen.y,.08);
   const scattered=currency.chooseCurrencySpawn({anchors:[{id:'spot',x:10,z:20}],state:currency.emptyCurrencyState(),
     random:()=>0,locate:(x,z)=>({x,y:0,z})});
-  assert.ok(Math.abs(scattered.x-8.8)<1e-10&&Math.abs(scattered.z-18.8)<1e-10);
+  assert.ok(Math.abs(scattered.x-10.6)<1e-10&&Math.abs(scattered.z-20)<1e-10);
   assert.equal(currency.chooseCurrencySpawn({anchors:[{id:'spot',x:0,z:0}],state:currency.emptyCurrencyState(),
     random:()=>.5,locate:()=>null}),null);
 });
@@ -57,17 +66,33 @@ test('saved pickup state rejects invalid items, duplicate IDs, anchors, and exce
   assert.equal(currency.validCurrencyState({...state,items:[item,{...item}]}),false);
   assert.equal(currency.validCurrencyState({...state,items:[item,{...item,id:'b'}]}),false);
   assert.equal(currency.validCurrencyState({...state,items:[{...item,value:1}]}),false);
+  assert.equal(currency.validCurrencyState({...state,items:[{...item,kind:'note'}]}),false);
+  assert.equal(currency.validCurrencyState({...state,items:[{...item,value:500,kind:'note'}]}),true);
   assert.equal(currency.validCurrencyState({...state,items:[{...item,x:NaN}]}),false);
   assert.equal(currency.validCurrencyState({...state,recent:['a','b','c','d']}),false);
   assert.equal(currency.validCurrencyState({...state,items:Array.from({length:currency.MAX_CURRENCY_PICKUPS+1},
     (_,i)=>({...item,id:`${i}`,anchor:`${i}`}))}),false);
 });
 
+test('active drop registry prevents duplicate claims and exposes exact shared drop fields',()=>{
+  const registry=currency.createCurrencyDropRegistry(),mesh={position:{x:1,y:.1,z:2}};
+  const drop=registry.add({id:'note-1',position:mesh.position,value:500,mesh});
+  assert.deepEqual({id:drop.id,position:drop.position,value:drop.value,kind:drop.kind,
+    mesh:drop.mesh,claimedBy:drop.claimedBy},{id:'note-1',position:mesh.position,value:500,
+    kind:'note',mesh,claimedBy:null});
+  assert.equal(registry.claim(drop.id,'Blip'),drop);
+  assert.equal(registry.claim(drop.id,'Player'),null);
+  assert.equal(registry.release(drop.id,'Player'),false);
+  assert.equal(registry.release(drop.id,'Blip'),true);
+  assert.equal(registry.remove(drop.id).id,drop.id);
+});
+
 function pickupHarness(items){
-  const start=html.indexOf('    const offerings=[],offeringQueue=[],coins=[]');
+  const start=html.indexOf('    const offerings=[],offeringQueue=[],currencyDropRegistry=');
   const end=html.indexOf('    const beaconSpots=',start);
   assert.ok(start>=0&&end>start);
-  const context={THREE,...currency,console};
+  const context={THREE,...currency,formatCurrencyDropFeedback,console,
+    document:{createElement:()=>({getContext:()=>({fillRect(){},strokeRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){}})})}};
   runInNewContext(`
     const world=new THREE.Group(),character={position:new THREE.Vector3(1000,0,1000)};
     const camera={position:new THREE.Vector3(1000,0,1000)},cameraMode='walk';
@@ -78,9 +103,10 @@ function pickupHarness(items){
     let pocketChangePence=0,worldSync=null,failSave=false,saves=[],requests=[];
     let navigationReady=true,shopStateReadFailed=false,shopCounterReady=false,graffShop=null,halfpipe=null,skateLedge=null,skateArea=null,chippyVan=null;
     let alienDecisionTarget=null,nextAlienDecisionAt=0;
-    const targetAnchors={},clock={elapsedTime:0},thoughtBubble={style:{}};
+    const targetAnchors={launderetteDoor:{position:new THREE.Vector3()},busStop:{position:new THREE.Vector3()}},
+      worldDressing={},clock={elapsedTime:0},thoughtBubble={style:{}};
     function saveShopState(){if(failSave)return false;saves.push(JSON.parse(JSON.stringify({currency:currencyState,pence:pocketChangePence})));return true}
-    function renderPocketChange(){} function log(){} function showToast(){} function observePersonality(){}
+    function renderPocketChange(){} function log(){} function showToast(){} function playEstateTone(){} function observePersonality(){}
     function noteBlipRequestEvent(){} function formatPence(n){return n>=100?'£'+(n/100).toFixed(2):n+'p'}
     function requestSharedShopAction(action,id){requests.push({action,id});return Promise.resolve(false)}
     ${html.slice(start,end)}
@@ -88,6 +114,8 @@ function pickupHarness(items){
       update:updateCoins,collect:index=>collectCoin(coins[index],'Walk'),
       fail:value=>{failSave=value},setSync:value=>{worldSync=value},
       apply:value=>{currencyState=value;reconcileCurrencyPickups()},
+      reset:()=>{currencyState=emptyCurrencyState()},
+      setSpawnDue:()=>{currencyState={...currencyState,nextSpawnAt:Date.now()}},
       snapshot:()=>({currencyState,pocketChangePence,coins,saves,requests,world,coinMeshes})
     };
   `,context);
@@ -97,7 +125,7 @@ function pickupHarness(items){
 test('visuals restore, collection is atomic, and the active cap is respected',()=>{
   const items=[5,10,20,50,100,200].map((value,i)=>({id:`item${i}`,anchor:`spot${i}`,value,x:i*2,y:.08,z:0}));
   const api=pickupHarness(items);
-  assert.equal(api.snapshot().world.children.length,currency.MAX_CURRENCY_PICKUPS);
+  assert.equal(api.snapshot().world.children.length,6);
   const sevenSided=api.snapshot().coins[2].group.children[0].geometry.parameters.radialSegments;
   assert.equal(sevenSided,7);
   api.update(1,true);
@@ -111,8 +139,28 @@ test('visuals restore, collection is atomic, and the active cap is respected',()
   assert.equal(after.saves.at(-1).currency.items.length,currency.MAX_CURRENCY_PICKUPS-1);
   assert.equal(after.saves.at(-1).currency.recent.at(-1),'spot0');
   api.update(2,true);
+  assert.equal(api.snapshot().coins.length,currency.MAX_CURRENCY_PICKUPS-1);
+  api.setSpawnDue();api.update(3,true);
   assert.equal(api.snapshot().coins.length,currency.MAX_CURRENCY_PICKUPS);
   assert.ok(api.snapshot().currencyState.nextSpawnAt>Date.now());
+});
+
+test('host scatters four or five initial drops and the registry exposes claimable note metadata',()=>{
+  const api=pickupHarness([]);
+  api.reset();
+  api.update(1,true);
+  const snapshot=api.snapshot();
+  assert.ok(snapshot.coins.length===4||snapshot.coins.length===5);
+  assert.ok(snapshot.coins.every(drop=>drop.mesh===drop.group&&drop.position===drop.group.position&&
+    drop.claimedBy===null&&drop.kind===currency.currencyDropKind(drop.value)));
+  const poiPrefixes=['bossman','chippy','vending','launderette','arcade','phone-box','bus-stop'];
+  assert.ok(snapshot.coins.filter(drop=>drop.value>=100)
+    .every(drop=>poiPrefixes.some(prefix=>drop.anchor.startsWith(prefix))));
+  const note=snapshot.coins.find(drop=>drop.kind==='note');
+  if(note){
+    assert.equal(note.mesh.name,'£5 note');
+    assert.equal(api.snapshot().currencyState.items.find(item=>item.id===note.id).kind,'note');
+  }
 });
 
 test('rare note and £2 coin stay grounded and animate, and guests request the pickup ID',async()=>{

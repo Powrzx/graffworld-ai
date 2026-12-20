@@ -261,6 +261,13 @@ export function formatOrbitalTelemetry(snapshot,now=Date.now()){
   return `ISS ${freshness} · ${latitude}, ${longitude} · ${Math.round(snapshot.altitude)} km · ${Math.round(snapshot.velocity).toLocaleString('en-US')} km/h`;
 }
 
+export function formatCurrencyDropFeedback(value,kind){
+  if(![5,10,20,50,100,200,500].includes(value)||
+    kind!==(value===500?'note':'coin'))throw new TypeError('Currency pickup value or kind is invalid');
+  if(kind==='note')return '£5 Note!';
+  return value>=100?`£${value/100}`:`${value}p`;
+}
+
 export function createInteractionPrompt(root=document.body){
   if(!root||typeof root.append!=='function')throw new TypeError('Interaction prompt requires a DOM root');
   const button=document.createElement('button');

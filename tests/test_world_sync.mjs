@@ -751,8 +751,8 @@ test('host serializes guest spray purchases and synchronizes money, paint and gl
   assert.equal(room.writes.at(-1).walls['glow-east'],'data:image/webp;base64,glow');
 });
 
-test('shared pickups serialize competing collection, survive late joins, and transfer to the new host',async()=>{
-  const room=fakeRoom(),item={id:'coin-1',anchor:'flats',value:200,x:1,y:.08,z:2};
+test('shared pickups serialize competing collection, preserve note kinds, survive late joins, and transfer to the new host',async()=>{
+  const room=fakeRoom(),item={id:'coin-1',anchor:'flats',value:200,kind:'coin',x:1,y:.08,z:2};
   let state={pence:0,purchases:[],currency:{version:1,nextSpawnAt:50000,recent:[],items:[item]}};
   let host,first,second;
   const collect=owner=>action=>{
@@ -778,11 +778,12 @@ test('shared pickups serialize competing collection, survive late joins, and tra
   assert.deepEqual(results.map(result=>result.ok),[true,false]);
   assert.equal((await first.sync.requestShopAction({type:'coin',id:item.id},'first-request')).ok,true);
   assert.equal(state.pence,200);assert.equal(state.currency.items.length,0);
-  state={...state,currency:{...state.currency,items:[{...item,id:'note',anchor:'shop',value:500}]}};
+  state={...state,currency:{...state.currency,items:[{...item,id:'note',anchor:'shop',value:500,kind:'note'}]}};
   host.sync.setValue('underpassShopState',JSON.stringify(state));
   const late=peer(room,'late',400);
   await late.sync.start();late.sync.activate();await settle();
-  assert.equal(JSON.parse(late.values.filter(([name])=>name==='underpassShopState').at(-1)[1]).currency.items[0].id,'note');
+  const lateItem=JSON.parse(late.values.filter(([name])=>name==='underpassShopState').at(-1)[1]).currency.items[0];
+  assert.equal(lateItem.id,'note');assert.equal(lateItem.kind,'note');assert.equal(lateItem.value,500);
   room.disconnect([...room.channels][0]);await settle();
   assert.equal(first.sync.isHost(),true);
   assert.equal((await second.sync.requestShopAction({type:'coin',id:'note'})).ok,true);

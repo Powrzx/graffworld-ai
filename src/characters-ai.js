@@ -299,9 +299,31 @@ export function interpolateWorldActor(actor,pose,dt){
 export function findNearbyPaintCoin(coins,position,isBlocked,radius=22){
   let nearest=null,best=radius*radius;
   for(const coin of coins){
-    const point=coin.group.position;
+    if(coin.claimedBy)continue;
+    const point=coin.position||coin.mesh?.position||coin.group?.position;
+    if(!point)continue;
     const distance=(point.x-position.x)**2+(point.y-position.y)**2+(point.z-position.z)**2;
-    if(distance<=best&&!isBlocked(point)){nearest=coin;best=distance}
+    if(distance<=best&&!isBlocked(point,coin)){nearest=coin;best=distance}
+  }
+  return nearest;
+}
+
+export function findVisibleCurrencyDrop(drops,position,heading,{hobbyXp=0,heartbeat='CALM',isBlocked=()=>false}={}){
+  if(!Array.isArray(drops)||!position||!['x','y','z'].every(axis=>Number.isFinite(position[axis]))||
+    !Number.isFinite(heading)||!Number.isFinite(hobbyXp)||typeof isBlocked!=='function'){
+    throw new TypeError('Currency perception input is invalid');
+  }
+  const range=hobbyXp>=35||/\b(?:CURIOUS|ALERT)\b/.test(heartbeat)?14:11;
+  const forwardX=Math.sin(heading),forwardZ=Math.cos(heading),peripheralRadius=2.8;
+  let nearest=null,best=Infinity;
+  for(const drop of drops){
+    if(!drop||drop.claimedBy)continue;
+    const point=drop.position||drop.mesh?.position||drop.group?.position;
+    if(!point||isBlocked(point,drop))continue;
+    const dx=point.x-position.x,dz=point.z-position.z,distance=Math.hypot(dx,dz);
+    if(distance>best||distance>range||distance>peripheralRadius&&
+      (dx*forwardX+dz*forwardZ)/distance<Math.cos(65*Math.PI/180))continue;
+    nearest=drop;best=distance;
   }
   return nearest;
 }
@@ -1826,9 +1848,14 @@ export function recordBlipCoinFind(brain,zoneId,pence,now=Date.now()){
   if(!zone||!Number.isSafeInteger(pence)||pence<=0||!Number.isFinite(now)||now<0)return 0;
   zone.coinsFound=Math.min(1000000,zone.coinsFound+1);
   zone.totalPenceFound=Math.min(1000000000,zone.totalPenceFound+pence);
-  const gain=pence>=500?.35:pence>=200?.25:
-    now-zone.lastFamiliarityAt>=240000?.02:0;
-  if(gain)zone.lastFamiliarityAt=now;
+  const hobby=brain.hobbies.urbanScavenging;
+  const xpGain=pence>=500?1.25:pence>=200?.8:pence>=100?.5:.2;
+  hobby.xp=Math.min(100,hobby.xp+xpGain);
+  hobby.sessions=Math.min(1000000,hobby.sessions+1);
+  hobby.lastSessionAt=now;
+  const gain=pence>=500?.35:pence>=200?.25:pence>=100?.08:
+    now-zone.lastFamiliarityAt>=240000?.02:.01;
+  if(gain>=.02)zone.lastFamiliarityAt=now;
   return gain;
 }
 

@@ -279,9 +279,20 @@ faster, cleaner work; Cosmic accents glow after dark. The player's manual
 spray tool is unlimited. Paint and Pocket Change are saved with the world and
 shared with connected players.
 
-Up to five Pocket Change pickups appear across the map, roughly 50–80 seconds
-apart. Most are small coins; £2 coins and fluttering £5 notes are rare. Active
-pickups and recent hiding spots are saved and shared along with the balance.
+The host scatters four or five Pocket Change pickups when the world has no saved
+drops, then checks for replenishment every 45–75 seconds up to a seven-drop cap.
+Denominations use integer pence: 5p (35%), 10p (28%), 20p (18%), 50p (10%),
+£1 (5%), £2 (3%), and a £5 note (1%). Ordinary drops favor busy POIs, while
+70% of ordinary drops favor busy POIs and 30% use roads or underpass paths;
+£1-and-up finds are placed only at POIs. £1 and £2 coins are bimetallic, and
+£5 notes are creased teal polymer with a gentle flutter. Active drops, their
+denomination and kind, and recent hiding spots are saved and shared with the balance.
+
+Blip scans visible drops within 11m (up to 14m as his scavenging hobby or
+curiosity grows) and can spot currency just outside his forward view nearby.
+He earns Scavenging experience and Earth familiarity for each find; £2 coins
+and £5 notes prompt special memories, and the £5 note is added to Treasured
+Memories.
 
 The late-night chippy along the back wall near the DIY skate area opens from
 5:30pm until 4am on the automatic clock, or throughout the Dusk and Retro
