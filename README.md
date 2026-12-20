@@ -92,6 +92,15 @@ local file saves. Local mode keeps its existing file saves and does not join
 the live world. Direct `file:` sessions remain in memory. The app does not
 access browser localStorage or delete old browser-storage keys.
 
+Local autonomous Earth Research can read `/api/cosmic-feed`. The endpoint
+returns cached or curated facts immediately while a background worker refreshes
+`saves/cosmic_feed.json` at most once per 12 hours, including failed attempts.
+Wikimedia receives the server's IP address and the requested UTC calendar date;
+no game state or credentials are sent. The browser labels cached history by
+its feed date and uses curated space facts if no online feed is available.
+Historical excerpts are attributed to Wikipedia under CC BY-SA 4.0, with a
+source link in Earth Research.
+
 Public HTTP hosting connects to the `last-stop-somewhere` Supabase Realtime
 channel and loads `world_state` row `main` (`id text`, `data jsonb`,
 `updated_at timestamptz`). The row must exist, allow public select/update via

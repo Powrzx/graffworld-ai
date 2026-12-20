@@ -995,7 +995,7 @@
       createCatBrains,updateCatBrain,scoreCatUtilities,chooseCatUtilityAction,recordCatBrainSpot,
       catBrainRecentlyVisited,catHasForwardSightline,
       BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
-      geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary } from './src/characters-ai.js';
+      geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary,selectCosmicFeedResearch } from './src/characters-ai.js';
     import { discoverNeighborhoodBuildings,createArcadeCabinetController,createLaunderetteController,
       createArcadeCabinetAudio,createProceduralFootstepAudio,createBuildingMicroSoundscapes,
       validLaunderetteState,createCosmicGardenState,validCosmicGardenState,rollCosmicTelescopeUfoSighting,
@@ -1016,7 +1016,7 @@
 
     const {createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
       createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
-      createCosmicTelescopeViewfinder,createZineReader,formatOrbitalTelemetry,updateWeatherSelect}=uiHud;
+      createCosmicTelescopeViewfinder,createZineReader,formatOrbitalTelemetry,formatEarthResearchEntry,updateWeatherSelect}=uiHud;
     function createInlineOrbitLoader({root=document,initialProgress=0}={}){
       const overlay=root.querySelector('#orbit-loader'),bar=root.querySelector('#orbit-loader-progress');
       const percentage=root.querySelector('#orbit-loader-percent'),status=root.querySelector('#orbit-loader-status');
@@ -11276,11 +11276,21 @@
       }
     }catch(error){console.warn('Boombox track preference could not be read:',error)}
     const weather=document.querySelector('#weatherSelect');
-    let earthResearch=[];let researchNextAt=0;
+    let earthResearch=[],cosmicFeedReadIds=[],cosmicFeedHistoryReadable=true;let researchNextAt=0;
     try{
       const savedResearch=JSON.parse(worldStore.getItem('underpassEarthResearch')||'[]');
       if(Array.isArray(savedResearch))earthResearch=savedResearch.filter(entry=>entry&&typeof entry.title==='string').slice(-30);
     }catch(error){console.warn('Earth research archive could not be read:',error)}
+    try{
+      const savedIds=JSON.parse(worldStore.getItem('underpassCosmicFeedReads')||'[]');
+      if(!Array.isArray(savedIds)||!savedIds.every(id=>typeof id==='string'&&id.length>0&&id.length<=100)){
+        throw new TypeError('Invalid cosmic feed reading history');
+      }
+      cosmicFeedReadIds=savedIds.slice(-512);
+    }catch(error){
+      cosmicFeedHistoryReadable=false;console.warn('Cosmic feed reading history could not be read:',error);
+      showToast('COSMIC FEED HISTORY COULD NOT BE READ');
+    }
     function saveEarthResearch(){
       try{worldStore.setItem('underpassEarthResearch',JSON.stringify(earthResearch))}
       catch(error){console.warn('Earth research archive could not be saved:',error)}
@@ -11291,12 +11301,19 @@
       list.replaceChildren();count.textContent=`${earthResearch.length} FACT${earthResearch.length===1?'':'S'}`;
       for(const entry of [...earthResearch].reverse().slice(0,12)){
         const li=document.createElement('li'),time=document.createElement('time'),text=document.createElement('span');
-        time.textContent=entry.time||'';text.textContent=`${entry.title}: ${entry.interpretation}`;li.append(time,text);list.append(li);
+        time.textContent=entry.time||'';text.textContent=formatEarthResearchEntry(entry);li.append(time,text);
+        if(entry.source==='cosmic-feed'&&entry.feedKind==='on_this_day'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.feedDate)){
+          const link=document.createElement('a');
+          link.href=`https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/selected/${entry.feedDate.slice(5,7)}/${entry.feedDate.slice(8,10)}`;
+          link.textContent='SOURCE · WIKIPEDIA · CC BY-SA 4.0';link.target='_blank';link.rel='noopener noreferrer';
+          li.append(link);
+        }
+        list.append(li);
       }
     }
     function researchAtComfySpot(time){
       const scanningUfo=alienDecisionTarget?.action==='investigate_ufo_crash';
-      if(time<researchNextAt||(!isSleeping&&!scanningUfo))return;
+      if(!ownsBlipBrain()||time<researchNextAt||(!isSleeping&&!scanningUfo))return;
       researchNextAt=time+THREE.MathUtils.randFloat(180,260);
       void researchEarthTopic('Earth', 'auto-comfy');
     }
@@ -11305,10 +11322,59 @@
       const sentence=clean.match(/[^.!?]+[.!?]/)?.[0]||clean.slice(0,170);
       return `Earth calls ${title} “${sentence.slice(0,160)}” — I suspect humans keep it in a drawer beside their finest cardboard.`;
     }
+    function recordEarthResearch(entry){
+      earthResearch.push(entry);earthResearch=earthResearch.slice(-30);saveEarthResearch();renderEarthResearch();
+      const {title,interpretation}=entry;
+      personality.lastResearch={title:personalityText(title,80),fact:personalityText(interpretation,240),inspired:false};
+      observePersonality({id:`research:${title.toLowerCase()}`,category:'research',label:title,
+        opinion:'Learning about this made me imagine how it might work back home.',mood:'inspired',creativity:5});
+      refreshPersonality();savePersonality();
+      increaseFamiliarity(4);changeNeed('wonder',12);changeNeed('joy',6);renderNeeds();saveNeeds();
+      thoughtBubble.textContent=interpretation;thoughtBubble.style.display='block';
+      log(`Earth Research — ${title}: ${interpretation}`);
+      showToast(`EARTH RESEARCH · ${title.toUpperCase()}`);
+      if(earthResearch.length%2===0){
+        if(Math.random()<.5)createBlipBuild(title);else createGraffitiBuild(title);
+      }
+      void postFileSave();
+    }
+    async function readCosmicFeed(){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
+      try{
+        const response=await fetch('./api/cosmic-feed',{headers:{Accept:'application/json'},
+          cache:'no-store',signal:controller.signal});
+        if(!response.ok)throw new Error(`Cosmic feed returned ${response.status}`);
+        return await response.json();
+      }finally{clearTimeout(timer)}
+    }
     async function researchEarthTopic(topic,source='manual'){
       const clean=String(topic||'').trim().slice(0,80);
       if(!clean)return;
+      const currentBrain=blipBrain;
       thoughtBubble.textContent=`Scanning Earth's public archive for ${clean}...`;thoughtBubble.style.display='block';
+      if(fileSaveSupported&&(source==='auto-comfy'||source==='gemini-agent')&&ownsBlipBrain()){
+        let feed=null;
+        try{
+          feed=await readCosmicFeed();
+        }catch(error){console.warn('Cosmic feed unavailable; trying Earth archive:',error)}
+        if(currentBrain!==blipBrain||!ownsBlipBrain())return;
+        let entry=null;
+        if(feed){
+          try{
+            const seen=[...cosmicFeedReadIds,...earthResearch.map(item=>item.feedId).filter(Boolean)];
+            entry=selectCosmicFeedResearch(feed,seen);
+          }catch(error){console.warn('Cosmic feed was invalid; trying Earth archive:',error)}
+        }
+        if(entry){
+          recordEarthResearch(entry);
+          cosmicFeedReadIds=[...new Set([...cosmicFeedReadIds,entry.feedId])].slice(-512);
+          if(cosmicFeedHistoryReadable){
+            try{worldStore.setItem('underpassCosmicFeedReads',JSON.stringify(cosmicFeedReadIds))}
+            catch(error){console.warn('Cosmic feed reading history could not be saved:',error);showToast('COSMIC FEED HISTORY COULD NOT BE SAVED')}
+          }
+          return {...entry,articleFound:true};
+        }
+      }
       try{
         const endpoint=source==='auto-comfy'
           ?'https://en.wikipedia.org/api/rest_v1/page/random/summary'
@@ -11319,26 +11385,16 @@
         if(!response.ok)throw new Error(`Wikipedia returned ${response.status}`);
         const data=await response.json();
         if(!isWikipediaSummary(data))throw new Error('Wikipedia article was not found or has no summary');
+        if(source!=='manual'&&(currentBrain!==blipBrain||!ownsBlipBrain()))return;
         const title=typeof data.title==='string'&&data.title.trim()?data.title.trim().slice(0,80):clean;
         const extract=data.extract||data.description||'A strange Earth subject.';
         const interpretation=alienInterpretation(title,extract);
         const entry={title,interpretation,source,time:new Date().toLocaleString(),at:Date.now()};
-        earthResearch.push(entry);earthResearch=earthResearch.slice(-30);saveEarthResearch();renderEarthResearch();
-        personality.lastResearch={title:personalityText(title,80),fact:personalityText(interpretation,240),inspired:false};
-        observePersonality({id:`research:${title.toLowerCase()}`,category:'research',label:title,
-          opinion:'Learning about this made me imagine how it might work back home.',mood:'inspired',creativity:5});
-        refreshPersonality();savePersonality();
-        increaseFamiliarity(4);changeNeed('wonder',12);changeNeed('joy',6);renderNeeds();saveNeeds();
-        thoughtBubble.textContent=interpretation;thoughtBubble.style.display='block';
-        log(`Earth Research — ${title}: ${interpretation}`);
-        showToast(`EARTH RESEARCH · ${title.toUpperCase()}`);
-        if(earthResearch.length%2===0){
-          if(Math.random()<.5)createBlipBuild(title);else createGraffitiBuild(title);
-        }
-        void postFileSave();
+        recordEarthResearch(entry);
         return {...entry,articleFound:true};
       }catch(error){
         console.warn('Wikipedia research unavailable:',error);
+        if(source!=='manual'&&(currentBrain!==blipBrain||!ownsBlipBrain()))return;
         const fallback={title:clean,interpretation:`I could not reach Earth's archive, but ${clean} sounds like a small mystery worth keeping.`,
           source,time:new Date().toLocaleString(),at:Date.now()};
         earthResearch.push(fallback);earthResearch=earthResearch.slice(-30);saveEarthResearch();renderEarthResearch();

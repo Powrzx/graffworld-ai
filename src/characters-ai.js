@@ -370,7 +370,7 @@ export const BLIP_GEMINI_TOOL_NAMES=Object.freeze([
 const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbox',
   'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
 export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
-  {name:'search_earth_archive',description:'Look up a short public Wikipedia summary about an Earth topic Blip wants to understand.',
+  {name:'search_earth_archive',description:'Look up an Earth topic or read an unread local Earth and space history fact.',
     parameters:{type:'OBJECT',properties:{topic:{type:'STRING',description:'A short topic to search, at most 80 characters.'}},required:['topic']}},
   {name:'spend_pocket_change',description:"Optionally spend Blip's coins on an arcade, launderette wash, vending, or Graff Shop purchase. Laundry and arcade choices start a walk-up and charge only on arrival; Blip can save for paint instead.",
     parameters:{type:'OBJECT',properties:{item:{type:'STRING',enum:['arcade_cabinet','launderette','vending_machine','graff_shop']}},required:['item']}},
@@ -437,6 +437,27 @@ export function isWikipediaSummary(data){
   const summary=typeof data.extract==='string'&&data.extract.trim()||
     typeof data.description==='string'&&data.description.trim();
   return !missingType&&title!==''&&!/^not found$/i.test(title)&&Boolean(summary);
+}
+export function selectCosmicFeedResearch(feed,readIds,at=Date.now()){
+  if(!feed||!Array.isArray(feed.items)||!Array.isArray(readIds)||!Number.isFinite(at)||at<0){
+    throw new TypeError('Invalid cosmic feed research input');
+  }
+  const item=feed.items.find(entry=>entry&&typeof entry.id==='string'&&entry.id.length>0&&entry.id.length<=100&&
+    typeof entry.title==='string'&&entry.title.trim()&&typeof entry.summary==='string'&&entry.summary.trim()&&
+    ['on_this_day','cosmic'].includes(entry.kind)&&!readIds.includes(entry.id));
+  if(!item)return null;
+  const dated=item.kind==='on_this_day'&&typeof feed.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(feed.date)&&
+    Number.isInteger(item.year)&&item.year>=1&&item.year<=9999;
+  if(item.kind==='on_this_day'&&!dated)throw new TypeError('Cosmic feed event date is missing');
+  const title=item.title.replace(/\s+/g,' ').trim().slice(0,80);
+  const rawSummary=item.summary.replace(/\s+/g,' ').trim();
+  const summary=rawSummary.length>90?`${rawSummary.slice(0,90).replace(/\s+\S*$/,'')}…`:rawSummary;
+  const prefix=dated?`On ${feed.date.slice(5)} in ${item.year}, Earth records: `:'A cosmic fact: ';
+  const attribution=dated?' (Wikipedia, CC BY-SA 4.0).':'';
+  const reflection=dated?'I wonder what the sky looked like then.':'The universe keeps surprising me.';
+  const interpretation=`${prefix}${summary}${attribution} ${reflection}`.slice(0,240);
+  return{title,interpretation,source:'cosmic-feed',feedId:item.id,feedKind:item.kind,
+    feedDate:dated?feed.date:'',time:new Date(at).toLocaleString(),at};
 }
 const geminiStatusModes=['LOCAL_ONLY','GEMINI_READY','COOLDOWN'];
 function emptyGeminiStatus(){

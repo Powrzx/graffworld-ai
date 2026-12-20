@@ -279,6 +279,13 @@ export function createInteractionPrompt(root=document.body){
   };
 }
 
+export function formatEarthResearchEntry(entry){
+  const label=entry.source==='cosmic-feed'
+    ?entry.feedKind==='on_this_day'?`HISTORY · ${entry.feedDate}`:'COSMIC FACT'
+    :'';
+  return `${label?`${label} · `:''}${entry.title}: ${entry.interpretation}`;
+}
+
 export function createZineReader({root=document,getIssues,showToast}){
   const dialog=root.querySelector('#zineDialog'),canvas=dialog?.querySelector('canvas');
   const context=canvas?.getContext('2d'),previous=dialog?.querySelector('[data-zine-prev]');

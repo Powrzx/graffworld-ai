@@ -3,16 +3,20 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import html
 import json
 import mimetypes
 import os
 import re
 import threading
 import socket
+import time
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+from urllib.request import Request, urlopen
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -26,7 +30,142 @@ POLAROIDS_DIR = SAVE_DIR / "polaroids"
 BACKUP_DIR = APP_DIR / "backups" / "server"
 LEGACY_BACKUP_DIR = SAVE_DIR / "backups"
 SAVE_FILE = SAVE_DIR / "blip_save.json"
+COSMIC_FEED_FILE = SAVE_DIR / "cosmic_feed.json"
 MAX_REQUEST_BYTES = 100 * 1024 * 1024
+COSMIC_FEED_INTERVAL = 12 * 60 * 60
+COSMIC_FEED_FALLBACK = (
+    ("Moonlight", "The Moon shines by reflecting sunlight."),
+    ("Ocean world", "Earth's oceans cover most of its surface."),
+    ("A long journey", "Sunlight takes about eight minutes to reach Earth."),
+    ("Planetary neighbours", "The planets in our solar system orbit the Sun."),
+    ("A changing sky", "Earth's rotation makes stars appear to move across the night sky."),
+    ("A ringed world", "Saturn's rings are made mostly of pieces of ice."),
+)
+
+
+def fetch_cosmic_feed(now: datetime) -> list[dict]:
+    url = ("https://" + "api.wikimedia.org/feed/v1/wikipedia/en/onthisday/selected/"
+           + f"{now.month:02d}/{now.day:02d}")
+    request = Request(url, headers={"Accept": "application/json",
+                                  "User-Agent": "OrbitStray/1.0 (local educational game)"})
+    with urlopen(request, timeout=8) as response:
+        raw = response.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError("Cosmic feed response is too large")
+    payload = json.loads(raw.decode("utf-8"))
+    if not isinstance(payload, dict) or not isinstance(payload.get("selected"), list):
+        raise ValueError("Cosmic feed response has no selected events")
+    excluded = re.compile(
+        r"\b(?:war|battle|killed|killing|death|dead|died|murder|massacre|execution|"
+        r"assassinat\w*|bomb\w*|attack\w*|terror\w*|genocide|suicide|disaster|"
+        r"earthquake|crash\w*|violence|violent|slavery|slave\w*)\b", re.IGNORECASE)
+    items = []
+    seen = set()
+    for event in payload["selected"]:
+        if not isinstance(event, dict) or not isinstance(event.get("text"), str):
+            continue
+        year = event.get("year")
+        if not isinstance(year, int) or isinstance(year, bool) or not 1 <= year <= 9999:
+            continue
+        text = re.sub(r"<[^>]*>", "", html.unescape(event["text"]))
+        text = " ".join(text.split()).encode("utf-8", errors="replace").decode("utf-8")
+        if len(text) < 20 or excluded.search(text):
+            continue
+        text = text[:280].rsplit(" ", 1)[0] if len(text) > 280 else text
+        slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:80]
+        identifier = f"{now.month:02d}-{now.day:02d}-{year}-{slug}"
+        if not slug or identifier in seen:
+            continue
+        seen.add(identifier)
+        items.append({"id": identifier, "title": f"{year} · {text[:65]}",
+                      "summary": text, "kind": "on_this_day", "year": year})
+        if len(items) == 8:
+            break
+    if len(items) < 5:
+        raise ValueError("Cosmic feed did not contain enough suitable events")
+    return items
+
+
+class CosmicFeedCache:
+    def __init__(self, path: Path, fetcher=fetch_cosmic_feed, clock=time.time):
+        self.path = path
+        self.fetcher = fetcher
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.state = None
+        self.refreshing = False
+
+    def _fallback(self) -> dict:
+        return {"source": "curated", "date": "", "updatedAt": 0, "lastAttempt": None,
+                "items": [{"id": f"cosmic-{index}", "title": title, "summary": summary,
+                           "kind": "cosmic"} for index, (title, summary) in enumerate(COSMIC_FEED_FALLBACK)]}
+
+    def _load(self) -> dict:
+        def valid_timestamp(value):
+            return (isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and 0 <= value < 1e15)
+
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("source") not in ("wikimedia", "curated"):
+                raise ValueError("Invalid feed source")
+            if ("lastAttempt" not in data or not isinstance(data.get("date"), str) or
+                not valid_timestamp(data.get("updatedAt")) or
+                not (data.get("lastAttempt") is None or valid_timestamp(data["lastAttempt"])) or
+                not isinstance(data.get("items"), list) or not 5 <= len(data["items"]) <= 8 or
+                not all(isinstance(item, dict) and
+                        all(isinstance(item.get(key), str) and 0 < len(item[key]) <= limit
+                            for key, limit in (("id", 100), ("title", 100), ("summary", 280))) and
+                        (item.get("kind") == "cosmic" or item.get("kind") == "on_this_day" and
+                         isinstance(item.get("year"), int) and not isinstance(item["year"], bool) and
+                         1 <= item["year"] <= 9999) for item in data["items"])):
+                raise ValueError("Invalid feed cache")
+            return data
+        except FileNotFoundError:
+            return self._fallback()
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+            print(f"Cosmic feed cache unavailable: {error}", flush=True)
+            return self._fallback()
+
+    def _refresh(self, attempted_at: float) -> None:
+        try:
+            try:
+                date = datetime.fromtimestamp(attempted_at, tz=timezone.utc)
+                items = self.fetcher(date)
+                result = {"source": "wikimedia", "date": date.strftime("%Y-%m-%d"),
+                          "updatedAt": attempted_at, "lastAttempt": attempted_at, "items": items}
+            except (OSError, ValueError, HTTPException, OverflowError, RecursionError) as error:
+                print(f"Cosmic feed refresh unavailable: {error}", flush=True)
+                with self.lock:
+                    result = dict(self.state)
+            try:
+                atomic_write(self.path, json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            except OSError as error:
+                print(f"Cosmic feed cache could not be saved: {error}", flush=True)
+            with self.lock:
+                self.state = result
+        finally:
+            with self.lock:
+                self.refreshing = False
+
+    def get(self) -> dict:
+        with self.lock:
+            if self.state is None:
+                self.state = self._load()
+            now = self.clock()
+            if not self.refreshing and (self.state["lastAttempt"] is None or
+                                        now - self.state["lastAttempt"] >= COSMIC_FEED_INTERVAL):
+                self.refreshing = True
+                self.state = {**self.state, "lastAttempt": now}
+                try:
+                    threading.Thread(target=self._refresh, args=(now,), daemon=True).start()
+                except RuntimeError as error:
+                    self.refreshing = False
+                    print(f"Cosmic feed refresh could not start: {error}", flush=True)
+            return dict(self.state)
+
+
+cosmic_feed_cache = CosmicFeedCache(COSMIC_FEED_FILE)
 
 
 def ensure_save_folders() -> None:
@@ -250,6 +389,9 @@ class GraffworldHandler(SimpleHTTPRequestHandler):
             return
         if path == "/api/network-info":
             self._json(200, network_urls(self.server.server_port))
+            return
+        if path == "/api/cosmic-feed":
+            self._json(200, cosmic_feed_cache.get())
             return
         if path == "/api/tracks":
             try:
