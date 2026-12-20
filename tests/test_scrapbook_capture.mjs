@@ -5,14 +5,14 @@ import test from 'node:test';
 const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
 const {createScrapbook}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
-function setup({saved=[],renderFails=false,storageFails=false}={}){
+function setup({saved=[],renderFails=false,storageFails=false,getZoneCaption=()=>null,getTimeOfDay=()=>null}={}){
   const previous={document:globalThis.document,Image:globalThis.Image};
   const nodes=new Map(),canvases=[],anchors=[],toasts=[],calls=[],values=new Map(),photoModeTransitions=[];
   if(saved.length)values.set('underpassScrapbook',JSON.stringify(saved));
   function element(tag='div'){
-    const listeners={},classes=new Set();
-    return {tag,listeners,children:[],style:{},classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)},
-      addEventListener:(name,fn)=>{listeners[name]=fn},setAttribute(){},
+    const listeners={},classes=new Set(),attributes={};
+    return {tag,listeners,attributes,children:[],style:{},classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)},
+      addEventListener:(name,fn)=>{listeners[name]=fn},setAttribute:(name,value)=>{attributes[name]=String(value)},
       append(...children){this.children.push(...children)},replaceChildren(){this.children=[]},remove(){},
       click(){if(tag==='a')anchors.push(this);else return listeners.click?.({})}};
   }
@@ -21,12 +21,13 @@ function setup({saved=[],renderFails=false,storageFails=false}={}){
     addEventListener(){},
     createElement(tag){
       if(tag!=='canvas')return element(tag);
-      const canvas=element('canvas'),context={draws:[],texts:[],fillRect(){},
+      const canvas=element('canvas'),context={draws:[],texts:[],fills:[],
+        fillRect(...args){this.fills.push({color:this.fillStyle,args})},
         drawImage(...args){this.draws.push(args)},fillText(...args){this.texts.push(args)}};
       canvas.getContext=()=>context;
       canvas.toDataURL=type=>{assert.equal(type,'image/png');return 'data:image/png;base64,cG5n'};
       canvas.context=context;canvases.push(canvas);return canvas;
-    }};
+    },createElementNS(_namespace,tag){return element(tag)}};
   globalThis.document=document;
   globalThis.Image=class{constructor(){this.naturalWidth=1280;this.naturalHeight=960}async decode(){}};
   class Vector2{constructor(){this.x=0;this.y=0}}
@@ -49,7 +50,7 @@ function setup({saved=[],renderFails=false,storageFails=false}={}){
   }};
   const scrapbook=createScrapbook({THREE:{Vector2,MathUtils:{clamp:(v,a,b)=>Math.max(a,Math.min(b,v))}},
     renderer,scene,camera,worldStore,postFileSave:()=>{fileSaves++},showToast:value=>toasts.push(value),getAlienName:()=> 'Blip',
-    onPhotoModeChange:active=>photoModeTransitions.push(active)});
+    getZoneCaption,getTimeOfDay,onPhotoModeChange:active=>photoModeTransitions.push(active)});
   return {scrapbook,nodes,canvases,anchors,toasts,calls,values,renderer,scene,camera,
     photoModeTransitions,fileSaves:()=>fileSaves,cleanup(){globalThis.document=previous.document;globalThis.Image=previous.Image}};
 }
@@ -102,6 +103,47 @@ test('portrait photos retain the full frame at high resolution',()=>{
   }finally{s.cleanup()}
 });
 
+test("capture stamps Blip's live discovered zone name and current scene phase",()=>{
+  let knownName='Spinning-Window Box',phase='DUSK';
+  const s=setup({getZoneCaption:()=>knownName,getTimeOfDay:()=>phase});
+  try{
+    s.nodes.get('#photoSnap').click();s.scrapbook.capturePending();
+    let photo=JSON.parse(s.values.get('underpassScrapbook'))[0];
+    assert.match(photo.caption,/Spinning-Window Box · Dusk$/);
+    knownName='24-Hour Launderette';phase='NIGHT';
+    s.nodes.get('#photoSnap').click();s.scrapbook.capturePending();
+    photo=JSON.parse(s.values.get('underpassScrapbook'))[1];
+    assert.match(photo.caption,/24-Hour Launderette · Night$/);
+  }finally{s.cleanup()}
+});
+
+test('scrapbook sticker toggles persist and are composited into saved PNGs',async()=>{
+  const s=setup({saved:[{dataUrl:'data:image/png;base64,cG5n',caption:'A cozy moment',timestamp:42,cardComposited:true}]});
+  try{
+    s.nodes.get('#scrapbookButton').click();
+    let card=s.nodes.get('#scrapbookGrid').children[0],controls=card.children[1];
+    assert.equal(controls.children.length,5);
+    assert.deepEqual(controls.children.map(button=>button.attributes['aria-label']),
+      ['UFO Badge','Spray Can','Cat Paw','Snowflake','Cassette Tape']);
+    for(const toggle of controls.children){
+      assert.equal(toggle.children[0].attributes.viewBox,'0 0 8 8');
+      assert.ok(toggle.children[0].children.length>0);
+    }
+    const paw=controls.children[2];
+    assert.equal(paw.attributes['aria-label'],'Cat Paw');
+    assert.equal(paw.attributes['aria-pressed'],'false');
+    paw.click();
+    assert.deepEqual(JSON.parse(s.values.get('underpassScrapbook'))[0].stickers,['cat-paw']);
+    card=s.nodes.get('#scrapbookGrid').children[0];controls=card.children[1];
+    assert.equal(controls.children[2].attributes['aria-pressed'],'true');
+    assert.equal(card.children[0].children[1].children.length,1);
+    await card.children[2].click();
+    assert.equal(s.anchors[0].href,'data:image/png;base64,cG5n');
+    assert.ok(s.canvases[0].context.fills.length>0);
+    assert.ok(s.canvases[0].context.fills.every(fill=>fill.color));
+  }finally{s.cleanup()}
+});
+
 test('renderer state is restored and failure is reported when high-resolution rendering fails',()=>{
   const s=setup({renderFails:true}),originalError=console.error;
   try{
@@ -121,7 +163,7 @@ test('existing JPEG photos retain their caption and can still be downloaded as P
     s.nodes.get('#scrapbookButton').click();
     const card=s.nodes.get('#scrapbookGrid').children[0];
     assert.equal(card.children[1].textContent,'Old photo');assert.equal(card.children[2].textContent,'Yesterday');
-    await card.children[3].click();
+    await card.children.at(-1).click();
     assert.equal(s.anchors[0].href,'data:image/png;base64,cG5n');
   }finally{s.cleanup()}
 });

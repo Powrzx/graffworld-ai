@@ -5,6 +5,7 @@ import test from 'node:test';
 const source=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
 const {createBlipBrain,validBlipBrain,scoreBlipActions,planBlipGoal,advanceBlipGoal,blipGoalDescription,
   recordBlipZoneVisit,recordBlipCoinFind,chooseLuckyCoinZone,recordBlipMusicExposure,recordBlipEpisode,
+  blipKnownZoneName,
   recordBlipSprayUse,summarizeBlipLearning,BLIP_MEMORY_ZONES,chooseGraffitiConcept,recordBlipArtCompletion,
   resetBlipMind,recordBlipHobbySession,blipHobbyLevel,blipStandingTier,queueBlipOffering,
   resolveBlipOffering,validPendingOffering,updateBlipBrainTelemetry,updateBlipCoreBeliefs,
@@ -273,6 +274,16 @@ test('building memory initializes as uncharted, learns real names after sighting
     assert.equal(reset.spatialMemory[id].knownName,names.nickname);
     assert.equal(reset.spatialMemory[id].nameLearned,false);
   }
+});
+
+test("zone captions follow Blip's current learned name with familiar-zone fallback",()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  assert.equal(blipKnownZoneName(brain,'launderette'),'Spinning-Window Box');
+  brain.spatialMemory.launderette.knownName='24-Hour Launderette';
+  assert.equal(blipKnownZoneName(brain,'launderette'),'24-Hour Launderette');
+  assert.equal(blipKnownZoneName(brain,'underpass'),'Underpass');
+  assert.equal(blipKnownZoneName(brain,'missing-zone'),null);
+  assert.equal(blipKnownZoneName(brain,null),null);
 });
 
 test('new registered landmarks get stable names, persist, learn Earth names and reset uncharted',()=>{

@@ -179,7 +179,9 @@ Press **P** to enter Photo Mode and use the shutter to save a high-resolution
 PNG card to the Scrapbook. **SAVE PNG** downloads the card, including its
 caption and date. Capture resolution may be reduced by the device's graphics
 limits; the capture renders the scene without the gameplay post-processing
-filter. Scrapbook persistence follows the file-save rules above.
+filter. Captions include Blip's current discovered area name and time-of-day
+phase. Toggle the 2-bit pixel stickers on each card to add them to the preview
+and exported PNG. Scrapbook persistence follows the file-save rules above.
 
 In Walk Around, face a ladder and move forward near its base or top to climb.
 Keep moving forward to climb in the entered direction, move backward to

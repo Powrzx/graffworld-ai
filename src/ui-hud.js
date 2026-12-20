@@ -457,9 +457,61 @@ export function createControlsGuide({canvas,onOpenPhone=()=>{}}){
   return{showWelcome};
 }
 
+const polaroidStickerSpecs=[
+  {id:'ufo-badge',label:'UFO Badge',shortLabel:'UFO',palette:[null,'#345d8b','#69d9d3','#ffe080'],
+    pixels:['00011000','00122100','01222210','11222211','00133100','01100110','11000011','00000000']},
+  {id:'spray-can',label:'Spray Can',shortLabel:'CAN',palette:[null,'#324653','#ed89ca','#ffe080'],
+    pixels:['00001100','00001110','00001100','00111110','01122210','01123210','01122210','00111100']},
+  {id:'cat-paw',label:'Cat Paw',shortLabel:'PAW',palette:[null,'#60433b','#efa6bd','#f5d9a1'],
+    pixels:['00101000','01010100','01000100','00111000','01122110','01222210','01222210','00111100']},
+  {id:'snowflake',label:'Snowflake',shortLabel:'SNOW',palette:[null,'#426d96','#9be1f1','#f5ffff'],
+    pixels:['00011000','01011010','00122100','11222211','00122100','01011010','00011000','00000000']},
+  {id:'cassette-tape',label:'Cassette Tape',shortLabel:'TAPE',palette:[null,'#384a58','#f0c46d','#9be0ca'],
+    pixels:['01111110','01222210','01222210','01222210','01222210','01111110','00133100','01100110']}
+];
+
+function photoStickerIds(photo){
+  const selected=new Set(Array.isArray(photo.stickers)?photo.stickers:[]);
+  return polaroidStickerSpecs.filter(sticker=>selected.has(sticker.id)).map(sticker=>sticker.id);
+}
+
+function createStickerGraphic(id){
+  const sticker=polaroidStickerSpecs.find(entry=>entry.id===id);
+  if(!sticker)throw new RangeError(`Unknown Polaroid sticker: ${id}`);
+  const graphic=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  graphic.setAttribute('viewBox','0 0 8 8');graphic.setAttribute('aria-hidden','true');
+  graphic.setAttribute('shape-rendering','crispEdges');
+  for(let y=0;y<sticker.pixels.length;y++){
+    for(let x=0;x<sticker.pixels[y].length;x++){
+      const color=sticker.palette[Number(sticker.pixels[y][x])];
+      if(!color)continue;
+      const pixel=document.createElementNS('http://www.w3.org/2000/svg','rect');
+      pixel.setAttribute('x',String(x));pixel.setAttribute('y',String(y));
+      pixel.setAttribute('width','1');pixel.setAttribute('height','1');pixel.setAttribute('fill',color);
+      graphic.append(pixel);
+    }
+  }
+  return graphic;
+}
+
+function drawPixelSticker(context,id,x,y,size){
+  const sticker=polaroidStickerSpecs.find(entry=>entry.id===id);
+  if(!sticker)throw new RangeError(`Unknown Polaroid sticker: ${id}`);
+  const pixelSize=size/8;
+  for(let row=0;row<sticker.pixels.length;row++){
+    for(let column=0;column<sticker.pixels[row].length;column++){
+      const color=sticker.palette[Number(sticker.pixels[row][column])];
+      if(!color)continue;
+      context.fillStyle=color;
+      context.fillRect(x+column*pixelSize,y+row*pixelSize,pixelSize,pixelSize);
+    }
+  }
+}
+
 export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,getAlienName,
-  onSnap=()=>{},onPhotoModeChange=()=>{}}){
-  if(typeof onSnap!=='function'||typeof onPhotoModeChange!=='function'){
+  getZoneCaption=()=>null,getTimeOfDay=()=>null,onSnap=()=>{},onPhotoModeChange=()=>{}}){
+  if(typeof getZoneCaption!=='function'||typeof getTimeOfDay!=='function'||
+    typeof onSnap!=='function'||typeof onPhotoModeChange!=='function'){
     throw new TypeError('Scrapbook callbacks must be functions');
   }
   let photoModeActive=false,photoZoom=1,photoTilt=0,pendingPhotoCaptures=0;
@@ -476,11 +528,20 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
   async function downloadPhoto(photo){
     try{
       let dataUrl=photo.dataUrl;
-      if(!dataUrl.startsWith('data:image/png;')){
+      const stickers=photoStickerIds(photo);
+      if(!dataUrl.startsWith('data:image/png;')||stickers.length){
         const image=new Image();image.src=dataUrl;await image.decode();
         const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
         const context=canvas.getContext('2d');if(!context)throw new Error('Could not create download canvas');
-        context.drawImage(image,0,0);dataUrl=canvas.toDataURL('image/png');
+        context.drawImage(image,0,0);
+        if(stickers.length){
+          const size=Math.max(8,Math.min(64,Math.floor(Math.min(canvas.width,canvas.height)/128)*8));
+          const gap=Math.floor(size/4),padding=Math.floor(size/2);
+          const rowWidth=stickers.length*size+(stickers.length-1)*gap;
+          const left=canvas.width-padding-rowWidth,top=canvas.height-padding-size;
+          stickers.forEach((id,index)=>drawPixelSticker(context,id,left+index*(size+gap),top,size));
+        }
+        dataUrl=canvas.toDataURL('image/png');
       }
       const anchor=document.createElement('a');
       anchor.href=dataUrl;anchor.download=`graffworld-polaroid-${photo.timestamp||Date.now()}.png`;
@@ -493,15 +554,45 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
       const empty=document.createElement('p');empty.textContent='No Polaroids yet. Enter Photo Mode and snap the crew.';empty.style.color='#a9aaa0';grid.append(empty);return;
     }
     for(const photo of [...scrapbookPhotos].reverse()){
-      const card=document.createElement('article'),image=document.createElement('img'),caption=document.createElement('p'),time=document.createElement('time'),button=document.createElement('button');
-      card.className='polaroid';image.src=photo.dataUrl;image.alt=[photo.caption||'Graffworld Polaroid',photo.time].filter(Boolean).join(' · ');
+      const card=document.createElement('article'),frame=document.createElement('div'),image=document.createElement('img'),
+        caption=document.createElement('p'),time=document.createElement('time'),button=document.createElement('button'),
+        stickers=photoStickerIds(photo),stickerControls=document.createElement('div');
+      card.className='polaroid';frame.className='polaroid-image-frame';image.src=photo.dataUrl;
+      image.alt=[photo.caption||'Orbit Stray Polaroid',photo.time].filter(Boolean).join(' · ');
       caption.className='polaroid-caption';caption.textContent=photo.caption||'A little moment from the estate.';
       time.textContent=photo.time||'';button.type='button';button.textContent='SAVE PNG';
+      stickerControls.className='polaroid-sticker-controls';stickerControls.setAttribute('role','group');
+      stickerControls.setAttribute('aria-label','Polaroid stickers');
+      frame.append(image);
+      if(stickers.length){
+        const stamp=document.createElement('div');stamp.className='polaroid-stamp';
+        stamp.setAttribute('aria-hidden','true');
+        for(const id of stickers)stamp.append(createStickerGraphic(id));
+        frame.append(stamp);
+      }
+      for(const sticker of polaroidStickerSpecs){
+        const toggle=document.createElement('button'),selected=stickers.includes(sticker.id);
+        toggle.type='button';toggle.className='polaroid-sticker-toggle';
+        toggle.title=sticker.label;toggle.setAttribute('aria-label',sticker.label);
+        toggle.setAttribute('aria-pressed',String(selected));
+        if(selected)toggle.classList.add('active');
+        toggle.append(createStickerGraphic(sticker.id));
+        const label=document.createElement('span');label.textContent=sticker.shortLabel;toggle.append(label);
+        toggle.addEventListener('click',()=>togglePhotoSticker(photo,sticker.id));
+        stickerControls.append(toggle);
+      }
       button.addEventListener('click',()=>downloadPhoto(photo));
-      if(photo.cardComposited){card.classList.add('polaroid-composited');card.append(image,button)}
-      else card.append(image,caption,time,button);
+      if(photo.cardComposited){card.classList.add('polaroid-composited');card.append(frame,stickerControls,button)}
+      else card.append(frame,caption,time,stickerControls,button);
       grid.append(card);
     }
+  }
+  function togglePhotoSticker(photo,id){
+    const selected=new Set(photoStickerIds(photo));
+    if(selected.has(id))selected.delete(id);else selected.add(id);
+    const stickers=polaroidStickerSpecs.filter(sticker=>selected.has(sticker.id)).map(sticker=>sticker.id);
+    saveScrapbook(scrapbookPhotos.map(entry=>entry===photo?{...entry,stickers}:entry));
+    renderScrapbook();
   }
   function openScrapbook(){
     renderScrapbook();document.querySelector('#scrapbook').classList.add('open');
@@ -555,7 +646,12 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
     }finally{
       renderer.setPixelRatio(pixelRatio);renderer.setSize(size.x,size.y,false);renderer.setRenderTarget(target);
     }
-    const now=new Date(),caption=`Blip, Binx & Chip · ${getAlienName()||'Blip'} at ORBIT STRAY`;
+    const now=new Date(),zoneCaption=getZoneCaption(),phase=getTimeOfDay();
+    const phaseCaption=typeof phase==='string'&&phase.trim()
+      ?phase.trim().toLowerCase().replace(/\b[a-z]/g,letter=>letter.toUpperCase()):'';
+    const captionParts=[`Blip, Binx & Chip · ${getAlienName()||'Blip'} at ORBIT STRAY`,
+      typeof zoneCaption==='string'?zoneCaption.trim():'',phaseCaption].filter(Boolean);
+    const caption=captionParts.join(' · ');
     const time=now.toLocaleString();
     context.fillStyle='#252927';context.font='44px ui-monospace, monospace';
     context.fillText(caption,78,photoHeight+171,1764);

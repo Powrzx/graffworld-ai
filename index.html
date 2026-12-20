@@ -354,11 +354,19 @@
     .scrapbook-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px;max-width:980px;margin:0 auto}
     .polaroid{padding:10px 10px 13px;background:#eee9dc;color:#252927;box-shadow:0 8px 22px #0008;transform:rotate(-.35deg)}
     .polaroid:nth-child(even){transform:rotate(.45deg)}
+    .polaroid-image-frame{position:relative}
     .polaroid img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#162127}
     .polaroid-composited img{aspect-ratio:auto}
+    .polaroid-stamp{position:absolute;right:4%;bottom:4%;display:flex;gap:3px;pointer-events:none}
+    .polaroid-stamp svg{width:24px;height:24px;image-rendering:pixelated;filter:drop-shadow(0 1px 1px #0008)}
     .polaroid-caption{margin:8px 2px 5px;font:9px ui-monospace,monospace;line-height:1.4}
     .polaroid time{display:block;color:#6f716d;font:7px ui-monospace,monospace}
-    .polaroid button{margin-top:8px;width:100%;background:#252927;color:#f3efe2}
+    .polaroid-sticker-controls{display:flex;justify-content:center;gap:3px;margin-top:8px}
+    .polaroid-sticker-toggle{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;gap:2px;
+      margin:0;padding:4px 1px;border:1px solid #828078;background:#ded8c8;color:#252927;font:6px ui-monospace,monospace}
+    .polaroid-sticker-toggle svg{width:16px;height:16px;image-rendering:pixelated}
+    .polaroid-sticker-toggle.active{border-color:#315c59;background:#c4ddd0}
+    .polaroid > button{margin-top:8px;width:100%;background:#252927;color:#f3efe2}
     .visor-setting{display:none;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff18}
     .visor-setting.unlocked{display:block}
     .visor-setting button{width:100%;padding:8px;background:#102d2d;color:#77fff2;border-color:#77fff288}
@@ -942,7 +950,7 @@
       registerWorldDressingInteractions,findNearbyPaintCoin,createBlipBrain,scoreBlipActions,
       planBlipGoal,advanceBlipGoal,blipGoalDescription,recordBlipZoneVisit,recordBlipCoinFind,
       BLIP_MEMORY_ZONES,detectNewWorldStructures,observeBlipBuilding,simulateBlipOfflineTime,
-      boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,
+      boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,blipKnownZoneName,
       blipMusicMemoryKey,recordBlipEpisode,recordBlipWeatherExperience,recordBlipSprayUse,summarizeBlipLearning,
       chooseGraffitiConcept,recordBlipArtCompletion,resetBlipMind,recordBlipHobbySession,
       queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,
@@ -1351,6 +1359,10 @@
     const controlsGuide=createControlsGuide({canvas:renderer.domElement,onOpenPhone:openPhoneModal});
     const scrapbook=createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,
       getAlienName:()=>alienIdentity?.displayName,onSnap:()=>recordVisitorRitual('snapper'),
+      getZoneCaption:()=>{
+        const zoneId=resolveBlipMemoryZoneId(worldZones,camera.position);
+        return blipKnownZoneName(blipBrain,zoneId);
+      },getTimeOfDay:()=>lastTimePhaseUI,
       onPhotoModeChange:active=>{photoModeActive=active}});
 
     let visualPreference=50;
@@ -3257,7 +3269,7 @@
           companion.actor.position.z-position.z)<=20)companion.nextUtilityAt=time;
       }
     }
-    function updateCompanionBrain(companion,dt,time,binx,chip){
+    function updateCompanionBrain(companion,dt,time,binx,chip,visitorWalking){
       const actor=companion.actor,stimuli=[];
       const addStimulus=(label,position,kind='sight',duration=3)=>{
         if(!position)return;
@@ -3282,7 +3294,7 @@
       for(let index=catSoundEvents.length-1;index>=0;index--){
         if(catSoundEvents[index].until<=time)catSoundEvents.splice(index,1);
       }
-      const visitorNear=cameraMode==='walk'&&!isWalking&&Math.hypot(actor.position.x-camera.position.x,
+      const visitorNear=cameraMode==='walk'&&!visitorWalking&&Math.hypot(actor.position.x-camera.position.x,
         actor.position.z-camera.position.z)<3.2;
       const other=companion===binx?chip:binx;
       const companionResting=!!other?.loaded&&['box-nap','ledge-watch','chippy-watch','cat-cuddle','cuddle'].includes(other.mode);
@@ -3842,12 +3854,12 @@
       normalizeCharacter(actor,companion.model,catTargetHeight,actor.position.y,0);
     }
     let companionRaycastFrame=0;
-    function updateCompanions(dt,time){
+    function updateCompanions(dt,time,visitorWalking){
       companionRaycastFrame++;
       const binx=getCompanion('Binx'),chip=getCompanion('Chip');
       for(const companion of companions){
         if(!companion.loaded)continue;
-        updateCompanionBrain(companion,dt,time,binx,chip);
+        updateCompanionBrain(companion,dt,time,binx,chip,visitorWalking);
         const actor=companion.actor;
         if(companion.ledgeVisit&&!gravityLeak){updateBinxLedgeVisit(companion,dt,time);continue}
         const raycastNow=companionRaycastFrame%2===0;
@@ -12567,7 +12579,7 @@
       }else{
         sleepParticleSprites.forEach(particle=>{particle.visible=false});
       }
-      updateCompanions(dt,time);
+      updateCompanions(dt,time,isWalking);
       updateZoneNovelty(time,isWalking);
       }else sleepParticleSprites.forEach(particle=>{particle.visible=false});
       if(clampPlayablePosition(character.position,.36)){

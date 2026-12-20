@@ -332,6 +332,11 @@ export const BLIP_MEMORY_ZONES={
   'substation-yard':'Substation Yard','control-yard':'Control Yard',launderette:'Launderette',
   garages:'Lock-up Garages',arcade:'Retro Arcade'
 };
+export function blipKnownZoneName(brain,zoneId){
+  if(typeof zoneId!=='string')return null;
+  const knownName=brain?.spatialMemory?.[zoneId]?.knownName;
+  return typeof knownName==='string'&&knownName.trim()?knownName:BLIP_MEMORY_ZONES[zoneId]||null;
+}
 export const BLIP_BUILDING_NAMES={
   launderette:{nickname:'Spinning-Window Box',realName:'24-Hour Launderette'},
   'substation-yard':{nickname:'Humming Brick Box',realName:'Brick Substation'},

@@ -231,7 +231,7 @@ test('Chip settles facing the hatch and meows periodically after arrival',()=>{
 });
 
 test('Chip arrival and follow decisions are integrated with companion movement',()=>{
-  const movement=section('    function updateCompanions(dt,time){','    let chipChippyVisitActive=');
+  const movement=section('    function updateCompanions(dt,time,visitorWalking){','    let chipChippyVisitActive=');
   assert.match(movement,/if\(distance<=\.34\)\{[\s\S]*?mode==='chippy-approach'/);
   assert.match(movement,/'chippy-approach','chippy-watch'\]\.includes\(companion\.mode\)/);
 });
