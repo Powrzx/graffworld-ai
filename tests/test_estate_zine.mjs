@@ -4,7 +4,7 @@ import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
-const {createBlipBrain,createEstateZineState,validEstateZineState,publishEstateZine,collectEstateZine}=
+const {createBlipBrain,createEstateZineState,validEstateZineState,publishEstateZine,collectEstateZine,learnBlipLexicon}=
   await import(`data:text/javascript;base64,${source.toString('base64')}`);
 const hudSource=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
 const {createZineReader}=await import(`data:text/javascript;base64,${hudSource.toString('base64')}`);
@@ -37,6 +37,14 @@ test('zines capture current memories, enforce cooldown and retain the last twelv
   assert.equal(validEstateZineState(state),true);
   assert.equal(validEstateZineState({...state,latestArt:'not an image'}),false);
   assert.deepEqual(createEstateZineState().archive,[]);
+});
+
+test('new issues snapshot a learned word and its alien definition',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  learnBlipLexicon(brain,'galaxy',100);
+  const issue=publishEstateZine(createEstateZineState(),{brain,now:1000}).pending;
+  assert.match(issue.lexicon,/^galaxy — Blip imagines/);
+  assert.equal(validEstateZineState({...createEstateZineState(),nextIssue:2,pending:issue}),true);
 });
 
 test('mailbox interaction uses a strict 1.6-unit distance and chooses the nearest object',()=>{
@@ -79,9 +87,11 @@ test('reader opens the newest issue, navigates and downloads its displayed page'
   const dialog={open:false,querySelector:selector=>elements[selector],showModal(){this.open=true},close(){this.open=false}};
   let downloaded='';
   const root={querySelector:()=>dialog,createElement:()=>({set download(value){downloaded=value},set href(value){},click(){}})};
-  const issue=number=>({number,at:1000,belief:'Friends',research:'Moon',track:'Music',lexicon:'',thumbnail:''});
+  const issue=number=>({number,at:1000,belief:'Friends',research:'Moon',track:'Music',
+    lexicon:number===2?'galaxy — A sky mystery.':'',thumbnail:''});
   const reader=createZineReader({root,getIssues:()=>[issue(1),issue(2)],showToast:()=>{}});
   reader.open();assert.equal(dialog.open,true);assert.match(status.textContent,/2 OF 2/);
+  assert.ok(text.includes('EARTH WORD · GALAXY'));
   handlers.prev();assert.match(status.textContent,/1 OF 2/);
   handlers.save();assert.equal(downloaded,'orbit-stray-zine-1.png');
   handlers.next();assert.match(status.textContent,/2 OF 2/);

@@ -31,13 +31,14 @@ test('video learning records public context and topic research without claiming 
   const start=html.indexOf('    async function learnFromSharedVideo(preview){');
   const end=html.indexOf('    async function researchSharedVideoId',start);
   assert.ok(start>=0&&end>start);
-  const calls={hobbies:[],diary:[],topics:[]};
+  const calls={hobbies:[],diary:[],topics:[],words:[]};
   const noop=()=>{};
   const context={blipBrain:{},extractVideoTopic,videoTopicHobbies,ownsBlipBrain:()=>true,
     readLocalVideoSummary:async()=>({source:'description',summary:'Its public description discusses cat behavior.',
       excerpt:'This video discusses cat behavior.'}),
     researchEarthTopic:async(topic,source)=>{calls.topics.push([topic,source]);return{articleFound:true,interpretation:'Cats communicate with their ears.'}},
-    recordBrainHobbySession:id=>calls.hobbies.push(id),personalityText:(value,max)=>value.slice(0,max),
+    recordBrainHobbySession:id=>calls.hobbies.push(id),submitBlipVocabulary:text=>calls.words.push(text),
+    personalityText:(value,max)=>value.slice(0,max),
     observePersonality:noop,refreshPersonality:noop,savePersonality:noop,earthResearch:[],
     saveEarthResearch:noop,renderEarthResearch:noop,log:entry=>calls.diary.push(entry),
     increaseFamiliarity:noop,changeNeed:noop,renderNeeds:noop,saveNeeds:noop,
@@ -48,6 +49,7 @@ test('video learning records public context and topic research without claiming 
   vm.runInContext(html.slice(start,end),context);
   const result=await context.learnFromSharedVideo({title:'Cat behavior',videoId:'abcdefghijk'});
   assert.deepEqual(calls.topics,[['Cat behavior','shared-video']]);
+  assert.deepEqual(calls.words,['Cat behavior']);
   assert.deepEqual(calls.hobbies,['catWhispering']);
   assert.match(context.earthResearch[0].interpretation,/public description.*cat behavior/i);
   assert.ok(context.earthResearch[0].interpretation.length<=240);

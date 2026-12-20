@@ -115,6 +115,10 @@ description or available captions directly from YouTube; no key is required.
 The video ID is sent to YouTube, and failures fall back to title and topic
 research. When Gemini is enabled, the public title and summary are sent to
 Gemini for a reaction; the API key remains in browser memory.
+Blip also collects individual words from chat, video titles and research into
+his saved, shared dictionary. In a live world a guest sends extracted words,
+not the full chat message, to the host. If Gemini is enabled, those words may
+be sent to Gemini for imagined definitions; local definitions work offline.
 
 Public HTTP hosting connects to the `last-stop-somewhere` Supabase Realtime
 channel and loads `world_state` row `main` (`id text`, `data jsonb`,

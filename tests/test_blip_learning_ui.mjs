@@ -53,17 +53,19 @@ test('co-op garage mural diary entries use the shared diary and a stable milesto
 test('familiarity learning renderer presents opinions, art identity and timestamped episodes as text',async()=>{
   const {createBlipLearningRenderer}=await import(url);
   const createList=()=>({items:[],replaceChildren(){this.items=[]},append(item){this.items.push(item)}});
-  const opinionsElement=createList(),memoriesElement=createList(),artElement=createList(),hobbiesElement=createList();
+  const opinionsElement=createList(),memoriesElement=createList(),artElement=createList(),hobbiesElement=createList(),
+    lexiconElement=createList();
   const standingLabel={textContent:''},standingFill={style:{},setAttribute(name,value){this[name]=value}};
   const previousDocument=globalThis.document;
   globalThis.document={createElement:()=>({style:{},attributes:{},append(...items){this.children=items},
     setAttribute(name,value){this.attributes[name]=value}})};
   try{
-    const renderer=createBlipLearningRenderer({opinionsElement,memoriesElement,artElement,hobbiesElement,
+    const renderer=createBlipLearningRenderer({opinionsElement,memoriesElement,artElement,hobbiesElement,lexiconElement,
       standingLabel,standingFill});
     renderer.render({opinions:['Signature style: Wildstyle'],art:['Favorite motif: Binx & Chip'],
       memories:[{time:'9:30 PM',text:'Found a £2 coin.'}],
-      hobbies:[{label:'Street Art',level:'Hobbyist',xp:35}],standing:{tier:'Familiar Face',value:24}});
+      hobbies:[{label:'Street Art',level:'Hobbyist',xp:35}],standing:{tier:'Familiar Face',value:24},
+      lexicon:[{word:'galaxy',definition:'A sky-sized invitation to wonder.'}]});
   }finally{globalThis.document=previousDocument}
   assert.equal(opinionsElement.items[0].textContent,'Signature style: Wildstyle');
   assert.equal(artElement.items[0].textContent,'Favorite motif: Binx & Chip');
@@ -71,6 +73,7 @@ test('familiarity learning renderer presents opinions, art identity and timestam
   assert.equal(memoriesElement.items[0].children[1].textContent,'Found a £2 coin.');
   assert.equal(hobbiesElement.items[0].children[0].children[1].textContent,'Hobbyist · 35%');
   assert.equal(hobbiesElement.items[0].children[1].children[0].style.width,'35%');
+  assert.equal(lexiconElement.items[0].textContent,'galaxy · A sky-sized invitation to wonder.');
   assert.equal(standingLabel.textContent,'Familiar Face · 24/100');
   assert.equal(standingFill.style.width,'24%');
 });

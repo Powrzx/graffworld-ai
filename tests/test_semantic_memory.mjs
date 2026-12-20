@@ -127,8 +127,9 @@ test('experience and daydream recall use current mood and weather without writin
   alienDecisionTarget:null,activeAlienGraffiti:null,skateRide:null,isSleeping:false,nightBlend:0,
   weatherSnowIntensity:0,weatherRainIntensity:0,weatherDrizzleIntensity:0,nextDaydreamAt:0,
   THREE:{MathUtils:{randFloat:()=>90000}},personality:{mood:'curious'},weatherMode:'rain',
-  triggerDaydream:(brain,options)=>{calls.push(options);return{text:'A remembered dream.'}},
-  thoughtBubble:bubble,log:()=>{},saveBlipBrain:()=>calls.push('saved'),console,Math};
+  triggerDaydream:(brain,options)=>{calls.push(options);return{text:'A remembered galaxy dream.'}},
+  thoughtBubble:bubble,log:text=>calls.push({diary:text}),saveBlipBrain:()=>calls.push('saved'),console,
+  Math:Object.assign(Object.create(Math),{random:()=>0})};
   runInNewContext(html.slice(start,end),context);
   context.noteBlipRecall('Visiting the garden');resolve(matches);await Promise.resolve();
   assert.equal(calls[0].cue,'Visiting the garden');
@@ -136,7 +137,8 @@ test('experience and daydream recall use current mood and weather without writin
   assert.match(calls[1].cue,/Visiting the garden.*curious.*rain/);
   resolve(matches);await Promise.resolve();
   assert.equal(calls[2].recalledMemories,matches);
-  assert.match(bubble.textContent,/remembered dream/);
+  assert.match(bubble.textContent,/remembered galaxy dream/);
+  assert.ok(calls.some(item=>item.diary==='[DREAM] A remembered galaxy dream.'));
   context.nextDaydreamAt=0;host=false;
   assert.equal(context.maybeTriggerDaydream(1,2000),true);
   resolve(matches);await Promise.resolve();

@@ -246,11 +246,11 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   const migratedFive=createBlipBrain(versionFive);
   const migratedSix=createBlipBrain(versionSix);
   const migratedSeven=createBlipBrain(versionSeven);
-  assert.equal(versionOne.version,10);
-  assert.equal(migrated.version,10);
-  assert.equal(migratedFive.version,10);
-  assert.equal(migratedSix.version,10);
-  assert.equal(migratedSeven.version,10);
+  assert.equal(versionOne.version,11);
+  assert.equal(migrated.version,11);
+  assert.equal(migratedFive.version,11);
+  assert.equal(migratedSix.version,11);
+  assert.equal(migratedSeven.version,11);
   assert.equal(migratedSeven.spatialMemory.arcade.discovered,true);
   assert.equal(migratedSeven.spatialMemory.arcade.isNewStructure,false);
   assert.equal(migratedSeven.spatialMemory.arcade.nameLearned,false);

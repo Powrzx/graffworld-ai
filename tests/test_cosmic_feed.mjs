@@ -28,13 +28,13 @@ test('feed selection skips read entries and labels historical and curated facts 
 
 function researchHarness(fetchImpl){
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  const start=html.indexOf('    function recordEarthResearch(entry){');
+  const start=html.indexOf('    function recordEarthResearch(entry,vocabularyText=entry.interpretation){');
   const end=html.indexOf('    renderEarthResearch();\n    if(!personality.lastResearch)',start);
   assert.ok(start>=0&&end>start);
   const saved=new Map(),notes=[],brain={};
   const context={earthResearch:[],cosmicFeedReadIds:[],cosmicFeedHistoryReadable:true,fileSaveSupported:true,blipBrain:brain,
     ownsBlipBrain:()=>true,worldStore:{setItem:(key,value)=>saved.set(key,value)},
-    saveEarthResearch:()=>{},renderEarthResearch:()=>{},personality:{},
+    saveEarthResearch:()=>{},renderEarthResearch:()=>{},submitBlipVocabulary:text=>notes.push(`WORD SOURCE: ${text}`),personality:{},
     personalityText:(value,length)=>value.slice(0,length),observePersonality:()=>{},
     refreshPersonality:()=>{},savePersonality:()=>{},increaseFamiliarity:()=>{},
     changeNeed:()=>{},renderNeeds:()=>{},saveNeeds:()=>{},thoughtBubble:{textContent:'',style:{}},
@@ -59,11 +59,13 @@ test('local autonomous search records an unread feed item and falls back to topi
   assert.equal(context.earthResearch[0].feedId,'event-one');
   assert.deepEqual(JSON.parse(saved.get('underpassCosmicFeedReads')),['event-one']);
   assert.match(context.thoughtBubble.textContent,/05-03 in 1962/);
-  assert.match(notes[0],/Earth Research/);
+  assert.ok(notes.some(note=>/Earth Research/.test(note)));
+  assert.ok(notes.some(note=>/WORD SOURCE:.*map of the sky/.test(note)));
   const second=await context.research('Earth','auto-comfy');
   assert.equal(second.feedId,'event-two');
   const third=await context.research('Earth','gemini-agent');
   assert.equal(third.title,'Earth');
+  assert.ok(notes.some(note=>/WORD SOURCE: Earth Earth is a planet/.test(note)));
   assert.equal(urls.filter(url=>url==='./api/cosmic-feed').length,3);
   assert.match(urls.at(-1),/en\.wikipedia\.org/);
   await context.research('Moon','manual');

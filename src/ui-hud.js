@@ -344,7 +344,10 @@ export function createZineReader({root=document,getIssues,showToast}){
         y+=9;
       }
       section('CORE BELIEF',issue.belief);section('EARTH RESEARCH',issue.research);
-      if(issue.lexicon)section('LEARNED WORD',issue.lexicon);
+      if(issue.lexicon){
+        const [word]=issue.lexicon.split(' — ');
+        section(issue.lexicon.includes(' — ')?`EARTH WORD · ${word.toUpperCase()}`:'LEARNED WORD',issue.lexicon);
+      }
       section('FAVOURITE TRACK',issue.track);
       context.fillText('LATEST MURAL',24,340);
       save.disabled=Boolean(issue.thumbnail);
@@ -532,13 +535,14 @@ export function createResetConfirmation(button,onConfirm,{timeout=5000,onError=e
 }
 
 export function createBlipLearningRenderer({opinionsElement,memoriesElement,artElement=null,
-  hobbiesElement=null,standingLabel=null,standingFill=null}){
+  hobbiesElement=null,lexiconElement=null,standingLabel=null,standingFill=null}){
   if(!opinionsElement||!memoriesElement)throw new TypeError('Blip learning sections are unavailable');
-  function render({opinions=[],memories=[],art=[],hobbies=[],standing=null}={}){
+  function render({opinions=[],memories=[],art=[],hobbies=[],lexicon=[],standing=null}={}){
     opinionsElement.replaceChildren();
     memoriesElement.replaceChildren();
     artElement?.replaceChildren();
     hobbiesElement?.replaceChildren();
+    lexiconElement?.replaceChildren();
     const addEmpty=(list,text)=>{
       const item=document.createElement('li');item.className='memory-empty';item.textContent=text;list.append(item);
     };
@@ -554,6 +558,14 @@ export function createBlipLearningRenderer({opinionsElement,memoriesElement,artE
         item.append(time,text);memoriesElement.append(item);
       }
     }else addEmpty(memoriesElement,'No standout moments remembered yet.');
+    if(lexiconElement){
+      if(lexicon.length){
+        for(const entry of lexicon){
+          const item=document.createElement('li');
+          item.textContent=`${entry.word} · ${entry.definition}`;lexiconElement.append(item);
+        }
+      }else addEmpty(lexiconElement,'Blip has not collected any Earth words yet.');
+    }
     if(artElement){
       if(art.length){
         for(const text of art){

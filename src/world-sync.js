@@ -1,6 +1,6 @@
 import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
-import { validBlipBrain,validCatBrains,validEstateZineState } from './characters-ai.js';
+import { validBlipBrain,validCatBrains,validEstateZineState,validBlipLexiconWords } from './characters-ai.js';
 import { validBoomboxPlaybackState,validBoomboxBeatsState,validLaunderetteState,validCosmicGardenState,
   validSculptures } from './poi-interactions.js';
 import { validGarageCoOpState,GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
@@ -40,7 +40,7 @@ export function isOnlineWorld(location,fileSaveSupported=false){
 
 export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onError,onShopAction=()=>({ok:false,message:'Shop unavailable'}),
   onOfferingRequest=()=>false,onVisitorRitualRequest=()=>false,onGarageCoopRequest=()=>false,
-  onVideoResearchRequest=()=>{},onHostReady=()=>{},now=()=>Date.now(),
+  onVideoResearchRequest=()=>{},onLexiconRequest=()=>{},onHostReady=()=>{},now=()=>Date.now(),
   makeId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
   const id=makeId();
@@ -306,6 +306,10 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(!isHost()||typeof payload.videoId!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(payload.videoId))return;
       try{Promise.resolve(onVideoResearchRequest(payload.videoId)).catch(report)}
       catch(error){report(error)}
+    }else if(event==='lexicon-request'){
+      if(!isHost()||!validBlipLexiconWords(payload.words))return;
+      try{Promise.resolve(onLexiconRequest(payload.words)).catch(report)}
+      catch(error){report(error)}
     }else if(event==='garage-coop-request'){
       if(!isHost())return;
       if(typeof payload.sender!=='string'||!payload.sender||payload.sender.length>128||
@@ -399,7 +403,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:true}}});
     for(const event of ['value','guestbook-add','offering-request','visitor-ritual-request','garage-coop-request',
-      'video-research-request','wall','pose','sync-request','shop-action','shop-result']){
+      'video-research-request','lexicon-request','wall','pose','sync-request','shop-action','shop-result']){
       channel.on('broadcast',{event},({payload})=>receive(event,payload));
     }
     channel.on('presence',{event:'sync'},elect);
@@ -506,6 +510,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     publish('video-research-request',{sender:id,target:hostId,videoId});
     return true;
   }
+  function requestLexicon(words){
+    if(!isGuest()||!validBlipLexiconWords(words))return false;
+    publish('lexicon-request',{sender:id,target:hostId,words});
+    return true;
+  }
   function requestShopAction(action,request=makeId()){
     if(!isGuest())return Promise.reject(new Error('Shared shop host is unavailable'));
     if(typeof request!=='string'||!request||request.length>128||shopRequests.has(request)){
@@ -540,6 +549,6 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     }).catch(report);
     return activityQueue;
   }
-  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,requestOffering,requestVideoResearch,
+  return{start,activate,isHost,isGuest,setValue,setWall,sendPose,setActive,requestShopAction,requestOffering,requestVideoResearch,requestLexicon,
     requestVisitorRitual,requestGarageCoop,createEntryId:makeId};
 }

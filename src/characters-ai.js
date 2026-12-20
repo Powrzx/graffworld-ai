@@ -420,9 +420,10 @@ export function publishEstateZine(state,{brain,research=[],lexicon='',now=Date.n
   if(state.pending||state.lastPublishedAt&&now-state.lastPublishedAt<20*60*1000)return null;
   const clean=value=>String(value||'').replace(/\s+/g,' ').trim().slice(0,240);
   const belief=[...(brain.coreBeliefs||[])].sort((a,b)=>Math.abs(b.score||0)-Math.abs(a.score||0))[0];
-  const latest=research.at(-1),track=favoriteBlipMusicTrack(brain);
+  const latest=research.at(-1),track=favoriteBlipMusicTrack(brain),word=brain.lexicon?.at(-1);
   const issue={number:state.nextIssue,at:now,belief:clean(belief?.text),
-    research:clean(latest?`${latest.title}: ${latest.interpretation}`:''),lexicon:clean(lexicon),
+    research:clean(latest?`${latest.title}: ${latest.interpretation}`:''),
+    lexicon:clean(word?`${word.word} — ${word.definition}`:lexicon),
     track:clean(track?.label),thumbnail:state.latestArt};
   return{...state,nextIssue:state.nextIssue+1,lastPublishedAt:now,pending:issue};
 }
@@ -853,8 +854,99 @@ export function createOrbitalTelemetryMonitor({getBrain,hasAuthority,onUpdate,on
   return {update,invalidate};
 }
 
+const lexiconStopWords=new Set(('all and any are but can did for get has her him his how its may not now '+
+  'off one our out see she the too was who why will you your about after again also another around because before being between could does '+
+  'from have having here humans into just like little might more most much other our really should some '+
+  'something still such than that their them there these they this those through very want were what when '+
+  'where which while with would your video official watch please know think hello blip earth').split(' '));
+const validLexiconWord=word=>typeof word==='string'&&/^\p{L}{3,24}$/u.test(word)&&
+  word===word.toLowerCase()&&!lexiconStopWords.has(word);
+export function validBlipLexiconWords(words){
+  return Array.isArray(words)&&words.length>0&&words.length<=2&&words.every(validLexiconWord)&&
+    new Set(words).size===words.length;
+}
+function validBlipLexicon(entries){
+  return Array.isArray(entries)&&entries.length<=24&&entries.every(entry=>
+    entry&&typeof entry==='object'&&!Array.isArray(entry)&&Object.keys(entry).length===3&&
+    validLexiconWord(entry.word)&&typeof entry.definition==='string'&&entry.definition.trim()===entry.definition&&
+    entry.definition.length>0&&entry.definition.length<=160&&!/[\x00-\x1f\x7f]/.test(entry.definition)&&
+    Number.isFinite(entry.at)&&entry.at>=0)&&new Set(entries.map(entry=>entry.word)).size===entries.length;
+}
+export function extractBlipLexiconWords(text,existing=[]){
+  if(typeof text!=='string'||!Array.isArray(existing))throw new TypeError('Invalid lexicon input');
+  const seen=new Set(existing.map(entry=>typeof entry==='string'?entry:entry.word));
+  const cleaned=text.replace(/https?:\/\/\S+|\b\S+@\S+\b/gi,' ');
+  const words=[];
+  for(const token of cleaned.match(/\p{L}+/gu)||[]){
+    const word=token.toLowerCase();
+    if(validLexiconWord(word)&&!seen.has(word)){
+      words.push(word);seen.add(word);
+      if(words.length===2)break;
+    }
+  }
+  return words;
+}
+export function learnBlipLexicon(brain,text,at=Date.now()){
+  if(!validBlipLexicon(brain?.lexicon)||!Number.isFinite(at)||at<0)throw new TypeError('Invalid lexicon state');
+  const words=extractBlipLexiconWords(text,brain.lexicon);
+  const descriptors=['a pocket-sized mystery','a curious Earth invention','a tiny constellation of meaning',
+    'a puzzle with excellent antennae','a secret humans carry in their pockets'];
+  const added=words.map(word=>{
+    const hash=Array.from(word).reduce((sum,letter)=>sum+letter.codePointAt(0),0);
+    const themed=/star|orbit|lunar|galax|planet|astronom/.test(word)?'a sky-sized invitation to wonder':
+      /cat|kitten|feline|purr/.test(word)?'a soft guardian with a built-in rumble':
+      /graff|mural|paint/.test(word)?'a wall learning to dream in colour':
+      /skate|skating/.test(word)?'gravity with wheels and a mischievous streak':
+      /music|radio|rhythm|melod/.test(word)?'a sound wearing invisible dancing shoes':
+      descriptors[hash%descriptors.length];
+    return {word,definition:`Blip imagines ${themed}.`,at};
+  });
+  brain.lexicon=[...brain.lexicon,...added].slice(-24);
+  return added;
+}
+export function updateBlipLexiconDefinition(brain,word,definition){
+  if(!validBlipLexicon(brain?.lexicon)||!validLexiconWord(word)||typeof definition!=='string')
+    throw new TypeError('Invalid lexicon definition');
+  const clean=definition.replace(/[\x00-\x1f\x7f]+/g,' ').replace(/\s+/g,' ').trim();
+  if(!clean||clean.length>160)throw new TypeError('Invalid lexicon definition');
+  const entry=brain.lexicon.find(item=>item.word===word);
+  if(!entry)return false;
+  entry.definition=clean;return true;
+}
+export function createBlipLexiconLearner({getBrain,ownsBrain,onChanged,define}){
+  if([getBrain,ownsBrain,onChanged,define].some(fn=>typeof fn!=='function'))
+    throw new TypeError('Invalid lexicon learner callbacks');
+  let queue=Promise.resolve(),pending=0;
+  function learn(text){
+    if(!ownsBrain())return [];
+    const brain=getBrain(),entries=learnBlipLexicon(brain,text);
+    if(!entries.length)return entries;
+    onChanged();
+    if(pending>=16){console.warn('Lexicon definition queue is full; keeping local definitions.');return entries}
+    pending++;
+    queue=queue.then(async()=>{
+      if(!ownsBrain()||getBrain()!==brain)return;
+      const current=entries.filter(entry=>brain.lexicon.includes(entry));
+      if(!current.length)return;
+      const definitions=await define(current.map(entry=>entry.word));
+      if(!definitions||!ownsBrain()||getBrain()!==brain)return;
+      let changed=false;
+      for(const entry of current){
+        if(!brain.lexicon.includes(entry)||!Object.hasOwn(definitions,entry.word))continue;
+        try{changed=updateBlipLexiconDefinition(brain,entry.word,definitions[entry.word])||changed}
+        catch(error){console.warn('Invalid generated lexicon definition:',error)}
+      }
+      if(changed)onChanged();
+    }).catch(error=>console.warn('Lexicon definitions unavailable; keeping local definitions:',error))
+      .finally(()=>{pending--});
+    return entries;
+  }
+  return {learn,settled:()=>queue};
+}
+
 export function validBlipBrain(value){
-  if(!value||![1,2,3,4,5,6,7,8,9,10].includes(value.version)||!value.traits||!value.drives)return false;
+  if(!value||![1,2,3,4,5,6,7,8,9,10,11].includes(value.version)||!value.traits||!value.drives)return false;
+  if(value.version>=11&&!validBlipLexicon(value.lexicon))return false;
   if(value.orbitalTelemetry!==undefined&&!validOrbitalTelemetry(value.orbitalTelemetry))return false;
   const validUnit=(record,key)=>Number.isFinite(record[key])&&record[key]>=0&&record[key]<=1;
   if(!brainTraitNames.every(key=>validUnit(value.traits,key))||!brainDriveNames.every(key=>validUnit(value.drives,key)))return false;
@@ -974,6 +1066,7 @@ export function createBlipBrain(saved=null,random=Math.random){
     if(restored.version===9){
       restored.version=10;restored.geminiStatus=emptyGeminiStatus();restored.graffitiDirective=null;
     }
+    if(restored.version===10){restored.version=11;restored.lexicon=[]}
     if(!Object.hasOwn(restored,'orbitalTelemetry'))restored.orbitalTelemetry=null;
     if(!Object.hasOwn(restored.artMemory.motifCounts,'deep_orbit'))restored.artMemory.motifCounts.deep_orbit=0;
     return restored;
@@ -984,7 +1077,7 @@ export function createBlipBrain(saved=null,random=Math.random){
     if(!Number.isFinite(value)||value<0||value>=1)throw new TypeError('Invalid brain random value');
     traits[key]=Math.round((.42+value*.16)*1000)/1000;
   }
-  return {version:10,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null,
+  return {version:11,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null,lexicon:[],
     spatialMemory:emptySpatialMemory(),musicMemory:{},episodicMemories:[],episodeCooldowns:{},sprayMemory:emptySprayMemory(),
     artMemory:emptyArtMemory(),activeArtConcept:null,hobbies:emptyHobbies(),blipStanding:0,
     treasuredMemories:[],pendingOffering:null,attentionFocus:emptyAttentionFocus(),visitorRitual:emptyVisitorRitual(),
@@ -1449,7 +1542,10 @@ export function triggerDaydream(brain,{random=Math.random,at=Date.now(),recalled
   if(/\b(radio|music|track|beat|boombox)\b/.test(text))motifs.push('boombox');
   if(!motifs.length)motifs.push('cosmic');
   if(motifs.length===1&&motifs[0]==='cats')motifs.push('cosmic');
-  const dream=`${first.text.slice(0,85)} drifted into ${second.text.slice(0,85)}; in the dream, they shared one quiet little sky.`;
+  const word=brain.lexicon?.at(-1)?.word;
+  const dream=word
+    ?`${first.text.slice(0,65)} drifted into ${second.text.slice(0,65)}; perhaps ${word} is a word for their shared sky.`
+    :`${first.text.slice(0,85)} drifted into ${second.text.slice(0,85)}; in the dream, they shared one quiet little sky.`;
   const entry={text:dream.slice(0,240),at,motifs:motifs.slice(0,3)};
   brain.daydreamHistory.push(entry);brain.daydreamHistory=brain.daydreamHistory.slice(-8);
   brain.daydreamInspiration={motifs:entry.motifs.slice(),until:at+30*60*1000,text:entry.text};
@@ -1852,6 +1948,7 @@ export function summarizeBlipLearning(brain,{sprayTier='matte'}={}){
     ],
     standing:{value:brain.blipStanding,tier:blipStandingTier(brain.blipStanding)},
     hobbies,
+    lexicon:brain.lexicon||[],
     memories:brain.episodicMemories.slice().reverse().map(entry=>({
       text:entry.text,time:new Date(entry.at).toLocaleString()
     }))

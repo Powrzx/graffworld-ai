@@ -360,14 +360,14 @@ function fakeRoom(initial={walls:{},values:{}}){
   return{createClient,channels,messages,writes,disconnect,setTimer,clearTimer,runSaves};
 }
 
-function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest){
+function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest,onLexiconRequest){
   const values=[],walls=[],poses=[],statuses=[],errors=[];let sequence=0;
   const sync=createWorldSync({createClient:room.createClient,now:()=>typeof joinedAt==='function'?joinedAt():joinedAt,
     makeId:()=>`${id}-${++sequence}`,
     setTimer:room.setTimer,clearTimer:room.clearTimer,
     onValue:(...args)=>values.push(args),onWall:(...args)=>walls.push(args),onPose:pose=>poses.push(pose),
     onStatus:status=>statuses.push(status),onError:error=>errors.push(error),onShopAction,onOfferingRequest,
-    onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest});
+    onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest,onLexiconRequest});
   return{sync,values,walls,poses,statuses,errors};
 }
 async function settle(){for(let i=0;i<100;i++)await Promise.resolve()}
@@ -382,6 +382,27 @@ test('guest video research requests reach only the elected host and reject inval
   assert.equal(guest.sync.requestVideoResearch('abcdefghijk'),true);
   await settle();
   assert.deepEqual(requests,['abcdefghijk']);
+});
+
+test('guest vocabulary requests deliver only valid words to the host and sync its brain',async()=>{
+  const room=fakeRoom(),brain=createBlipBrain(null,()=>.5),requests=[];
+  let host;
+  host=peer(room,'host',100,undefined,undefined,undefined,undefined,undefined,undefined,words=>{
+    requests.push(words);
+    brain.lexicon.push({word:words[0],definition:'A sky-sized invitation to wonder.',at:100});
+    host.sync.setValue('underpassBlipBrain',JSON.stringify(brain));
+  });
+  const guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  assert.equal(host.sync.requestLexicon(['galaxy']),false);
+  assert.equal(guest.sync.requestLexicon(['not a word']),false);
+  assert.equal(guest.sync.requestLexicon(['galaxy','galaxy']),false);
+  assert.equal(guest.sync.requestLexicon(['galaxy']),true);
+  await settle();
+  assert.deepEqual(requests,[['galaxy']]);
+  const received=guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)?.[1];
+  assert.equal(JSON.parse(received).lexicon[0].word,'galaxy');
+  assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
 });
 
 test('brain state is host authoritative, validated, and survives host handoff',async()=>{
