@@ -13,6 +13,10 @@ const {isRetiredMusicKey,migrateRetiredMusicValue}=
 const graffitiSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
 const {BLIP_GRAFFITI_SURFACE_IDS,GARAGE_GRAFFITI_PANEL_IDS}=
   await import(`data:text/javascript;base64,${graffitiSource.toString('base64')}`);
+const poiSource=readFileSync(new URL('../src/poi-interactions.js',import.meta.url));
+const {createCosmicGardenState,validCosmicGardenState,validLaunderetteState}=
+  await import(`data:text/javascript;base64,${poiSource.toString('base64')}`);
+const {validGarageCoOpState}=await import(`data:text/javascript;base64,${graffitiSource.toString('base64')}`);
 
 function harness(hostname,loadData){
   const context={hostname,loadData,requests:[],isRetiredMusicKey,migrateRetiredMusicValue,
@@ -49,8 +53,9 @@ test('startup does not access browser storage',()=>{
   const last=source.indexOf('\n    let fileSaveAvailable=',first);
   assert.ok(first>=0&&last>first);
   const window={get localStorage(){throw new Error('Startup accessed localStorage')}};
-  runInNewContext(source.slice(first,last),{window,sharedWorld:null,createWorldStore:()=>({}),
-    BLIP_GRAFFITI_SURFACE_IDS});
+  runInNewContext(source.slice(first,last),{window,sharedWorld:null,createWorldStore:()=>({getItem:()=>null}),
+    BLIP_GRAFFITI_SURFACE_IDS,createCosmicGardenState,validCosmicGardenState,
+    validLaunderetteState,validGarageCoOpState});
 });
 
 test('GitHub Pages skips file API and does not read old browser graffiti',async()=>{
@@ -108,6 +113,19 @@ test('garage co-op completion milestones persist in the server save snapshot',as
   await api.postFileSave();
   const sent=JSON.parse(requests.find(request=>request.url.endsWith('save')).body);
   assert.equal(sent.localStorage.underpassGarageCoop,state);
+});
+
+test('cosmic garden growth state survives the server save snapshot',async()=>{
+  const state=JSON.stringify(createCosmicGardenState(5000));
+  const {api,requests}=harness('localhost',{localStorage:{underpassCosmicGarden:state}});
+  await api.initializeFileSave();
+  assert.equal(api.worldStore.getItem('underpassCosmicGarden'),state);
+  await api.postFileSave();
+  const sent=JSON.parse(requests.find(request=>request.url.endsWith('save')).body);
+  assert.equal(sent.localStorage.underpassCosmicGarden,state);
+  const restored=harness('localhost',sent);
+  await restored.api.initializeFileSave();
+  assert.equal(restored.api.worldStore.getItem('underpassCosmicGarden'),state);
 });
 
 test('local legacy music state is removed while other saved data survives',async()=>{

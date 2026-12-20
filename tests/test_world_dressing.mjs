@@ -19,8 +19,9 @@ const {createWorldDressing,createGarageGraffitiPanels}=await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {createCharacterCollision,registerWorldDressingInteractions}=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
-const {createWorldZoneRegistry}=await import(
+const poiModule=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/poi-interactions.js',import.meta.url)).toString('base64')}`);
+const {createWorldZoneRegistry,createCosmicGardenState,plantCosmicSeed,advanceCosmicGarden}=poiModule;
 
 const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vector3(146.6,.05,119.9));
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
@@ -658,6 +659,29 @@ test('launderette drum glows during a wash and building sound sources cover the 
     ['substation','substation2','launderette','arcade','shedplot']);
   assert.ok(dressing.buildingSoundSources.every(source=>
     [source.position.x,source.position.y,source.position.z].every(Number.isFinite)));
+});
+
+test('community garden dressing creates four close planting beds and stage-aware cosmic sprouts',()=>{
+  const root=new THREE.Group();root.position.set(32,0,-10);
+  const shell=new THREE.Mesh(new THREE.BoxGeometry(6,5,4),new THREE.MeshStandardMaterial());
+  shell.position.y=2.5;root.add(shell);root.updateMatrixWorld(true);
+  const site={root,bounds:new THREE.Box3().setFromObject(root)};
+  const dressing=createWorldDressing(new THREE.Scene(),{bounds,
+    neighborhoodBuildings:{'community-garden':[site]}});
+  const garden=dressing.cosmicGarden;
+  assert.ok(garden);
+  assert.equal(garden.targets.length,4);
+  assert.ok(garden.group.getObjectByName('Community garden rainwater butt'));
+  assert.equal(dressing.colliders.filter(collider=>/Cosmic garden planter collider/.test(collider.name)).length,4);
+  let state=createCosmicGardenState(0);
+  dressing.update(.1,2,{nightBlend:1},{cosmicGardenState:state});
+  assert.equal(garden.group.getObjectByName('Cosmic sprout 1').getObjectByName('Cosmic sprout seedling').visible,false);
+  state=plantCosmicSeed(state,0,0).state;
+  state=advanceCosmicGarden(state,120000,'rain').state;
+  dressing.update(.1,4,{nightBlend:1},{cosmicGardenState:state});
+  const bloom=garden.group.getObjectByName('Cosmic sprout 1').getObjectByName('Blooming cosmic flora');
+  assert.equal(bloom.visible,true);
+  assert.ok(bloom.getObjectByName('Cosmic sprout bloom glow').intensity>0);
 });
 
 test('launderette lantern and arcade lights fade at night with flush facade placement',()=>{

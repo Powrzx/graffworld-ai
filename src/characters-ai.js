@@ -359,7 +359,7 @@ const legacyBlipMemoryZoneIds=['graff-shop','flats','underpass','cut-through','s
   'bus-stop','central-oval'];
 const musicMoods=['curious','cozy','inspired','playful','overwhelmed','nostalgic'];
 const episodeTypes=['rare-coin','cosmic-can','graffiti-rank','comfy-company','ship-beacon','graffiti-piece',
-  'radio-session','cosmic-fizz','arcade-play','seasonal-weather','building-discovery'];
+  'radio-session','cosmic-fizz','arcade-play','seasonal-weather','building-discovery','cosmic-sprout'];
 const artStyles=['bubble','blockbuster','wildstyle'];
 const artMotifs=['ufo','cats','boombox','skate','cosmic','deep_orbit'];
 const artWords=['ORBIT','STRAY','BLIP','VOID','NEBULA','MEOW','COSMIC','DRIFT'];

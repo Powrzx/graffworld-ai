@@ -27,7 +27,8 @@ const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlip
   queueBlipOffering,createCatBrains}=await import(actorUrl);
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
-  createArcadeCabinetController,validLaunderetteState}=await import(poiUrl);
+  createArcadeCabinetController,validLaunderetteState,createCosmicGardenState,
+  validCosmicGardenState,plantCosmicSeed}=await import(poiUrl);
 const {captureSharedGraffiti,validGarageCoOpState}=await import(artUrl);
 
 test('boombox state accepts the six catalog tracks and safely migrates older selections',()=>{
@@ -101,6 +102,24 @@ test('launderette cycle and hoodie-buff expiry are validated and host-managed',a
   assert.equal(host.values.filter(([name])=>name==='underpassLaunderetteState').length,count);
   host.sync.setValue('underpassLaunderetteState',JSON.stringify({...JSON.parse(state),buffUntil:-1}));
   assert.match(host.errors.at(-1).message,/Invalid shared value/);
+});
+
+test('cosmic garden growth is validated, host-managed, and synchronized',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  let garden=createCosmicGardenState(1000);
+  garden=plantCosmicSeed(garden,1,1000).state;
+  const state=JSON.stringify(garden);
+  assert.equal(validCosmicGardenState(state),true);
+  host.sync.setValue('underpassCosmicGarden',state);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassCosmicGarden').at(-1)[1],state);
+  const count=host.values.filter(([name])=>name==='underpassCosmicGarden').length;
+  guest.sync.setValue('underpassCosmicGarden',state);
+  assert.equal(host.values.filter(([name])=>name==='underpassCosmicGarden').length,count);
+  host.sync.setValue('underpassCosmicGarden',JSON.stringify({...garden,scoops:5}));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+  room.runSaves();await settle();
+  assert.equal(room.writes.at(-1).values.underpassCosmicGarden,state);
 });
 
 test('seasonal weather state is validated, host-managed, and synchronized',async()=>{

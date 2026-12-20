@@ -37,6 +37,98 @@ export function validLaunderetteState(value){
     Number.isSafeInteger(state.buffUntil)&&state.buffUntil>=0);
 }
 
+const cosmicGardenSlotCount=4;
+const cosmicGardenGrowthPerStageMs=60000;
+const cosmicGardenMaximumGrowthMs=cosmicGardenGrowthPerStageMs*2;
+
+export function createCosmicGardenState(now=Date.now()){
+  if(!Number.isFinite(now)||now<0)throw new RangeError('Cosmic garden time is invalid');
+  return{version:1,scoops:0,slots:Array.from({length:cosmicGardenSlotCount},()=>({
+    stage:0,growthMs:0,lastAt:now,wateredUntil:0,observed:false
+  }))};
+}
+
+export function validCosmicGardenState(value){
+  let state=value;
+  if(typeof value==='string'){
+    try{state=JSON.parse(value)}
+    catch{return false}
+  }
+  return Boolean(state&&typeof state==='object'&&!Array.isArray(state)&&state.version===1&&
+    Number.isSafeInteger(state.scoops)&&state.scoops>=0&&state.scoops<=4&&
+    Array.isArray(state.slots)&&state.slots.length===cosmicGardenSlotCount&&state.slots.every(slot=>
+      slot&&typeof slot==='object'&&!Array.isArray(slot)&&
+      Number.isSafeInteger(slot.stage)&&slot.stage>=0&&slot.stage<=3&&
+      Number.isFinite(slot.growthMs)&&slot.growthMs>=0&&slot.growthMs<=cosmicGardenMaximumGrowthMs&&
+      Number.isFinite(slot.lastAt)&&slot.lastAt>=0&&
+      Number.isFinite(slot.wateredUntil)&&slot.wateredUntil>=0&&typeof slot.observed==='boolean'&&
+      (!slot.observed||slot.stage===3)&&
+      (slot.stage===0?slot.growthMs===0:slot.stage===Math.min(3,1+Math.floor(slot.growthMs/cosmicGardenGrowthPerStageMs))) ));
+}
+
+function assertCosmicGardenState(state,now){
+  if(!validCosmicGardenState(state))throw new TypeError('Cosmic garden state is invalid');
+  if(!Number.isFinite(now)||now<0)throw new RangeError('Cosmic garden time is invalid');
+}
+
+function copyCosmicGardenState(state){
+  return{version:1,scoops:state.scoops,slots:state.slots.map(slot=>({...slot}))};
+}
+
+export function scoopCosmicGardenWater(state){
+  if(!validCosmicGardenState(state))throw new TypeError('Cosmic garden state is invalid');
+  if(state.scoops>=4)return{state:copyCosmicGardenState(state),ok:false};
+  const next=copyCosmicGardenState(state);next.scoops++;
+  return{state:next,ok:true};
+}
+
+export function plantCosmicSeed(state,index,now=Date.now()){
+  assertCosmicGardenState(state,now);
+  if(!Number.isSafeInteger(index)||index<0||index>=cosmicGardenSlotCount)throw new RangeError('Cosmic garden slot is invalid');
+  const next=copyCosmicGardenState(state),slot=next.slots[index];
+  if(slot.stage!==0&&slot.stage!==3)return{state:next,ok:false};
+  next.slots[index]={stage:1,growthMs:0,lastAt:now,wateredUntil:0,observed:false};
+  return{state:next,ok:true};
+}
+
+export function waterCosmicSprout(state,index,now=Date.now()){
+  assertCosmicGardenState(state,now);
+  if(!Number.isSafeInteger(index)||index<0||index>=cosmicGardenSlotCount)throw new RangeError('Cosmic garden slot is invalid');
+  const next=copyCosmicGardenState(state),slot=next.slots[index];
+  if(next.scoops===0||slot.stage<1||slot.stage>=3)return{state:next,ok:false};
+  next.scoops--;
+  slot.wateredUntil=Math.max(slot.lastAt,now)+120000;
+  slot.lastAt=Math.max(slot.lastAt,now);
+  return{state:next,ok:true};
+}
+
+export function advanceCosmicGarden(state,now=Date.now(),weather='clear'){
+  assertCosmicGardenState(state,now);
+  if(typeof weather!=='string')throw new TypeError('Cosmic garden weather is invalid');
+  const next=copyCosmicGardenState(state),bloomed=[];
+  const rainBoost=/drizzle|rain/i.test(weather)?1.35:1;
+  for(let index=0;index<next.slots.length;index++){
+    const slot=next.slots[index],delta=Math.min(86400000,Math.max(0,now-slot.lastAt));
+    slot.lastAt=Math.max(slot.lastAt,now);
+    if(slot.stage===0||slot.stage===3||delta===0)continue;
+    const previousStage=slot.stage;
+    slot.growthMs=Math.min(cosmicGardenMaximumGrowthMs,slot.growthMs+
+      delta*rainBoost*(now<slot.wateredUntil?2:1));
+    slot.stage=Math.min(3,1+Math.floor(slot.growthMs/cosmicGardenGrowthPerStageMs));
+    if(previousStage<3&&slot.stage===3)bloomed.push(index);
+  }
+  return{state:next,bloomed};
+}
+
+export function markCosmicSproutObserved(state,index){
+  if(!validCosmicGardenState(state))throw new TypeError('Cosmic garden state is invalid');
+  if(!Number.isSafeInteger(index)||index<0||index>=cosmicGardenSlotCount)throw new RangeError('Cosmic garden slot is invalid');
+  const next=copyCosmicGardenState(state),slot=next.slots[index];
+  if(slot.stage!==3||slot.observed)return{state:next,ok:false};
+  slot.observed=true;
+  return{state:next,ok:true};
+}
+
 const buildingSoundProfiles={
   substation:{toneHz:50,toneGain:.014,noiseGain:.0008,lowpass:180,radius:20},
   launderette:{toneHz:68,toneGain:.008,noiseGain:.009,lowpass:520,radius:19,pulse:1.15},

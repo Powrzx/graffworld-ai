@@ -21,6 +21,10 @@ playable bounds keep the player and all three characters safely inside it.
 The 24-hour launderette offers a close-up 50p wash cycle that refreshes Blip's
 hoodie for ten minutes, unless he paints again first. Procedural soundscapes
 around the laundry, substations, arcade and garden soften with distance.
+The community garden has a close-up rainwater butt and four raised beds where
+cosmic sprouts grow over real time, with watering and rainy weather speeding
+their growth. At night, blooming flowers can draw Blip over to sketch and Binx
+over to sniff.
 
 ## Static deployment
 

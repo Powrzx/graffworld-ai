@@ -1251,6 +1251,129 @@ function getBuildingSoundSources(buildings){
   return sources;
 }
 
+function buildCosmicGarden(parent,site,getGroundHeight,colliders){
+  if(!site?.bounds||!site.root)return null;
+  const bounds=site.bounds,size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+  if(size.x<=.5||size.y<=1||size.z<=.5)return null;
+  const front=new THREE.Vector3(-center.x,0,-center.z);
+  if(front.lengthSq()<.01)front.set(0,0,1);
+  front.normalize();
+  const right=new THREE.Vector3(front.z,0,-front.x);
+  const halfWidth=Math.abs(right.x)*size.x/2+Math.abs(right.z)*size.z/2;
+  const halfDepth=Math.abs(front.x)*size.x/2+Math.abs(front.z)*size.z/2;
+  const yaw=Math.atan2(front.x,front.z),bedWidth=Math.min(1.16,halfWidth*.29);
+  const spacing=Math.min(1.38,(halfWidth-bedWidth*.5)/1.5);
+  const bedLine=center.clone().addScaledVector(front,halfDepth+1.55);
+  const bedMaterial=new THREE.MeshStandardMaterial({color:'#73503a',roughness:.94,flatShading:true});
+  const soilMaterial=new THREE.MeshStandardMaterial({color:'#332c28',roughness:1});
+  const leafMaterial=new THREE.MeshStandardMaterial({
+    color:'#79dfb5',emissive:'#28634f',emissiveIntensity:.16,roughness:.68,flatShading:true
+  });
+  const budMaterial=new THREE.MeshStandardMaterial({
+    color:'#b6a1ff',emissive:'#7664bd',emissiveIntensity:.24,roughness:.5,flatShading:true
+  });
+  const bloomMaterial=new THREE.MeshStandardMaterial({
+    color:'#b9ffe8',emissive:'#71ffd2',emissiveIntensity:.7,roughness:.38,flatShading:true
+  });
+  const group=new THREE.Group();group.name='Cosmic sprouts and rainwater butt';
+  const colliderMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false});
+  const slotPoints=[],slotRoots=[],stageRoots=[];
+  function groundAt(x,z){
+    const height=getGroundHeight?.(x,z,center.y);
+    if(height!==undefined&&height!==null){
+      if(!Number.isFinite(height))throw new TypeError('Cosmic garden ground height must be finite or null');
+      return height;
+    }
+    return bounds.min.y;
+  }
+  for(let index=0;index<4;index++){
+    const offset=(index-1.5)*spacing,x=bedLine.x+right.x*offset,z=bedLine.z+right.z*offset,
+      groundY=groundAt(x,z),bed=new THREE.Group();
+    bed.name=`Cosmic garden raised planter ${index+1}`;bed.rotation.y=yaw;bed.position.set(x,groundY,z);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(bedWidth,.42,.82),bedMaterial);
+    body.position.y=.23;body.castShadow=true;body.receiveShadow=true;bed.add(body);
+    const soil=new THREE.Mesh(new THREE.BoxGeometry(bedWidth-.12,.07,.68),soilMaterial);
+    soil.position.y=.46;soil.receiveShadow=true;bed.add(soil);
+    const sprout=new THREE.Group();sprout.name=`Cosmic sprout ${index+1}`;
+    sprout.position.set(0,.5,0);bed.add(sprout);
+    const stageOne=new THREE.Group();stageOne.name='Cosmic sprout seedling';
+    const stem=new THREE.Mesh(new THREE.CylinderGeometry(.025,.045,.18,5),leafMaterial);
+    stem.position.y=.09;stageOne.add(stem);
+    for(const side of [-1,1]){
+      const leaf=new THREE.Mesh(new THREE.IcosahedronGeometry(.075,0),leafMaterial);
+      leaf.scale.set(1,.55,.72);leaf.position.set(side*.065,.12,0);leaf.rotation.z=side*.45;stageOne.add(leaf);
+    }
+    sprout.add(stageOne);
+    const stageTwo=new THREE.Group();stageTwo.name='Glowing cosmic bud';
+    const budStem=new THREE.Mesh(new THREE.CylinderGeometry(.028,.045,.25,5),leafMaterial);
+    budStem.position.y=.125;stageTwo.add(budStem);
+    const bud=new THREE.Mesh(new THREE.IcosahedronGeometry(.13,1),budMaterial);
+    bud.position.y=.3;stageTwo.add(bud);sprout.add(stageTwo);
+    const stageThree=new THREE.Group();stageThree.name='Blooming cosmic flora';
+    const bloomStem=new THREE.Mesh(new THREE.CylinderGeometry(.03,.05,.32,5),leafMaterial);
+    bloomStem.position.y=.16;stageThree.add(bloomStem);
+    const flower=new THREE.Group();flower.position.y=.4;stageThree.add(flower);
+    for(let petal=0;petal<6;petal++){
+      const angle=petal*Math.PI/3,petalMesh=new THREE.Mesh(new THREE.IcosahedronGeometry(.105,1),bloomMaterial);
+      petalMesh.position.set(Math.cos(angle)*.1,Math.sin(angle)*.025,Math.sin(angle)*.1);
+      petalMesh.scale.set(.72,1,.72);flower.add(petalMesh);
+    }
+    const centerBud=new THREE.Mesh(new THREE.IcosahedronGeometry(.07,1),budMaterial);
+    flower.add(centerBud);
+    const glow=new THREE.PointLight('#87ffd8',0,2.4,2);glow.name='Cosmic sprout bloom glow';
+    glow.position.y=.48;stageThree.add(glow);sprout.add(stageThree);
+    stageOne.visible=false;stageTwo.visible=false;stageThree.visible=false;
+    const collider=new THREE.Mesh(new THREE.BoxGeometry(bedWidth,.55,.88),colliderMaterial);
+    collider.position.set(x,groundY+.27,z);collider.rotation.y=yaw;
+    collider.name=`Cosmic garden planter collider ${index+1}`;group.add(collider);colliders.push(collider);
+    group.add(bed);
+    const target=new THREE.Vector3(x+front.x*.95,groundY,z+front.z*.95);
+    slotPoints.push(target);slotRoots.push({bed,sprout,flower,glow});
+    stageRoots.push([stageOne,stageTwo,stageThree]);
+  }
+  const buttPosition=center.clone().addScaledVector(front,halfDepth+.62)
+    .addScaledVector(right,halfWidth+1.05);
+  const buttGround=groundAt(buttPosition.x,buttPosition.z);
+  buttPosition.y=buttGround;
+  const butt=new THREE.Group();butt.name='Community garden rainwater butt';
+  butt.position.copy(buttPosition);butt.rotation.y=yaw;group.add(butt);
+  const barrelMaterial=new THREE.MeshStandardMaterial({
+    color:'#426d63',roughness:.72,metalness:.08,flatShading:true
+  });
+  const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.38,.42,1.08,10),barrelMaterial);
+  barrel.position.y=.54;barrel.castShadow=true;barrel.receiveShadow=true;butt.add(barrel);
+  const lid=new THREE.Mesh(new THREE.CylinderGeometry(.4,.4,.08,10),
+    new THREE.MeshStandardMaterial({color:'#293e39',roughness:.62,flatShading:true}));
+  lid.position.y=1.1;butt.add(lid);
+  const tap=new THREE.Mesh(new THREE.BoxGeometry(.2,.08,.2),
+    new THREE.MeshStandardMaterial({color:'#a9b5a6',metalness:.6,roughness:.4}));
+  tap.position.set(0,.67,.4);butt.add(tap);
+  const buttCollider=new THREE.Mesh(new THREE.BoxGeometry(.9,1.3,.9),colliderMaterial);
+  buttCollider.position.set(buttPosition.x,buttGround+.65,buttPosition.z);
+  buttCollider.name='Community garden rainwater butt collider';group.add(buttCollider);colliders.push(buttCollider);
+  const waterTarget=new THREE.Vector3(buttPosition.x+front.x*.9,buttGround,buttPosition.z+front.z*.9);
+  parent.add(group);
+  function update(time,nightBlend,state){
+    if(!Number.isFinite(time)||!Number.isFinite(nightBlend)||!state?.slots||state.slots.length!==slotRoots.length){
+      throw new TypeError('Cosmic garden visual state is invalid');
+    }
+    budMaterial.emissiveIntensity=.08+nightBlend*.22;
+    bloomMaterial.emissiveIntensity=.08+nightBlend*.62;
+    for(let index=0;index<slotRoots.length;index++){
+      const stage=state.slots[index].stage,roots=stageRoots[index],slot=slotRoots[index];
+      roots.forEach((root,rootIndex)=>{root.visible=stage===rootIndex+1});
+      if(stage===2)slot.sprout.position.y=.5+Math.sin(time*2.5+index)*.025;
+      if(stage===3){
+        const pulse=.82+.18*Math.sin(time*2.1+index);
+        slot.glow.intensity=nightBlend*.38*pulse;
+        slot.flower.rotation.y=time*.22+index;
+        slot.flower.scale.setScalar(pulse);
+      }else slot.glow.intensity=0;
+    }
+  }
+  return{group,targets:slotPoints,waterTarget,position:buttPosition,update};
+}
+
 export function createWorldDressing(scene,options={}){
   if(!scene?.isObject3D)throw new TypeError('scene must be a Three.js Object3D');
   const bounds=options.bounds??new THREE.Box3(new THREE.Vector3(-147,0,-121),new THREE.Vector3(147,0,121));
@@ -1266,6 +1389,8 @@ export function createWorldDressing(scene,options={}){
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
   const updateNeighborhoodLighting=createNeighborhoodLighting(group,options.neighborhoodBuildings);
   const launderetteWash=buildLaunderetteWashWindow(group,options.neighborhoodBuildings?.launderette?.[0]);
+  const cosmicGarden=buildCosmicGarden(group,options.neighborhoodBuildings?.['community-garden']?.[0],
+    options.getGroundHeight,colliders);
   const buildingSoundSources=getBuildingSoundSources(options.neighborhoodBuildings);
   let phone=null,vending=null,arcadeCabinet=null,decorativeArcadeCabinet=null,alarmCar=null,ambient=null;
   if(roadNetwork){
@@ -1318,6 +1443,7 @@ export function createWorldDressing(scene,options={}){
     materials.beaconMaterial.emissiveIntensity=.04+glow*(.35+.85*(.5+.5*Math.sin(elapsed*1.8)));
     updateNeighborhoodLighting(buildingGlow);
     launderetteWash?.update(elapsed,actors?.launderetteWashActive===true);
+    if(cosmicGarden&&actors?.cosmicGardenState)cosmicGarden.update(elapsed,glow,actors.cosmicGardenState);
     if(phone&&vending){
       const flicker=1-.18*Math.pow(Math.max(0,Math.sin(elapsed*1.17)),32)*
         (.5+.5*Math.sin(elapsed*27));
@@ -1347,7 +1473,7 @@ export function createWorldDressing(scene,options={}){
     conePool.update(dt,elapsed,actors);
   }
   return {group,colliders,comfySpots,curiosityTargets,roadNetwork,arcadeCabinet,decorativeArcadeCabinet,
-    launderetteWash,buildingSoundSources,
+    launderetteWash,cosmicGarden,buildingSoundSources,
     phoneBox:phone?.booth||null,
     phoneLight:phone?.light||null,vendingMachine:vending?.group||null,vendingCan:vending?.can||null,
     vendingApproach:vending?.approach||null,alarmCar,update,

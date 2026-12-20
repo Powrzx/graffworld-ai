@@ -962,7 +962,9 @@
       geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary } from './src/characters-ai.js';
     import { discoverNeighborhoodBuildings,createArcadeCabinetController,createLaunderetteController,
       createArcadeCabinetAudio,createProceduralFootstepAudio,createBuildingMicroSoundscapes,
-      validLaunderetteState,createBlipTools } from './src/poi-interactions.js';
+      validLaunderetteState,createCosmicGardenState,validCosmicGardenState,
+      scoopCosmicGardenWater,plantCosmicSeed,waterCosmicSprout,advanceCosmicGarden,
+      markCosmicSproutObserved,createBlipTools } from './src/poi-interactions.js';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       classifyWalkSurface,dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
@@ -1043,6 +1045,11 @@
       const savedLaunderette=JSON.parse(worldStore.getItem('underpassLaunderetteState')||'null');
       if(validLaunderetteState(savedLaunderette))launderetteState=savedLaunderette;
     }catch(error){console.warn('Launderette state could not be read:',error)}
+    let cosmicGardenState=createCosmicGardenState(),cosmicGardenLastSavedAt=0;
+    try{
+      const savedGarden=JSON.parse(worldStore.getItem('underpassCosmicGarden')||'null');
+      if(validCosmicGardenState(savedGarden))cosmicGardenState=savedGarden;
+    }catch(error){console.warn('Cosmic garden state could not be read:',error)}
     let garageCoopState={version:1,completedDoors:[]};
     try{
       const savedGarageCoop=JSON.parse(worldStore.getItem('underpassGarageCoop')||'null');
@@ -1320,6 +1327,10 @@
           if(name==='underpassLaunderetteState'){
             const restored=JSON.parse(value);
             if(validLaunderetteState(restored))launderetteState=restored;
+          }
+          if(name==='underpassCosmicGarden'){
+            const restored=JSON.parse(value);
+            if(validCosmicGardenState(restored))cosmicGardenState=restored;
           }
           if(name==='underpassGarageCoop'){
             const restored=JSON.parse(value);
@@ -3380,6 +3391,14 @@
       for(const sound of catSoundEvents){
         if(sound.until>time)addStimulus(sound.label,{x:sound.x,z:sound.z},'sound',sound.until-time);
       }
+      if(companion.name==='Binx'&&(skyState?.nightBlend||0)>=.35){
+        const garden=worldDressing?.cosmicGarden;
+        for(let index=0;index<(garden?.targets.length||0);index++){
+          if(cosmicGardenState.slots[index]?.stage===3){
+            addStimulus('cosmic sprout bloom',garden.targets[index],'scent',5);
+          }
+        }
+      }
       for(let index=catSoundEvents.length-1;index>=0;index--){
         if(catSoundEvents[index].until<=time)catSoundEvents.splice(index,1);
       }
@@ -3395,6 +3414,7 @@
       const activeTell=companion.mode==='zoomies'?'zoomies':
         companion.mode==='groom'?'groom':companion.mode==='warm-rest'?'warmth':
           companion.mode==='cat-cuddle'?'social':
+            companion.mode==='garden-sniff'?'explore':
             companion.name==='Chip'&&['shop-watch','chippy-watch'].includes(companion.mode)&&
               companion.brain.drives.hunger>45?'beg':null;
       if(activeTell){
@@ -3405,7 +3425,9 @@
           phase:lastTimePhaseUI||'DUSK',weather:weatherMode,visitorNear,companionResting,
           hasPlayTarget:companion.name==='Binx',hasFoodTarget:companion.name==='Chip',
           hasWarmTarget:companion.name==='Chip',
-          hasSoundTarget:companion.brain.attention.kind==='sound'&&companion.brain.attention.until>time
+          hasSoundTarget:(companion.brain.attention.kind==='sound'||
+            companion.name==='Binx'&&companion.brain.attention.label==='cosmic sprout bloom')&&
+            companion.brain.attention.until>time
         });
         companion.nextUtilityAt=time+THREE.MathUtils.randFloat(4,8);
       }
@@ -3414,6 +3436,17 @@
       if(!collisionMeshes.length)return null;
       companion.roamMode='wander';
       const utilityAction=companion.brain.action;
+      if(companion.name==='Binx'&&utilityAction==='investigate'&&
+        companion.brain.attention.label==='cosmic sprout bloom'&&
+        companion.brain.attention.until>time&&time>=(companion.nextGardenSniffAt||0)&&
+        Number.isFinite(companion.brain.attention.x)&&Number.isFinite(companion.brain.attention.z)){
+        const target=companionGroundTarget(companion,companion.brain.attention.x,
+          companion.brain.attention.z,companion.actor.position.y,false);
+        if(target){
+          companion.nextGardenSniffAt=time+THREE.MathUtils.randFloat(90,150);
+          companion.roamMode='garden-sniff';return target;
+        }
+      }
       if(utilityAction==='investigate'&&companion.brain.attention.kind==='sound'&&
         companion.brain.attention.until>time&&Number.isFinite(companion.brain.attention.x)&&
         Number.isFinite(companion.brain.attention.z)){
@@ -4118,6 +4151,9 @@
           !companion.target&&time>=companion.specialUntil){
           setCompanionTarget(companion,null,'wander');
         }
+        if(companion.mode==='garden-sniff'&&!companion.target&&time>=companion.specialUntil){
+          setCompanionTarget(companion,null,'wander');
+        }
         if(companion.mode==='cat-cuddle'&&time>=companion.specialUntil)setCompanionTarget(companion,null,'wander');
         if(companion.mode==='warm-rest'&&time>=companion.specialUntil)setCompanionTarget(companion,null,'wander');
         if(companion.escortUfo){
@@ -4241,7 +4277,7 @@
           }
         }else if(!companion.escortUfo&&companion.name==='Binx'&&
           !['startled','peek','cuddle','shy-rest','shy-cuddle','graffiti-watch','pounce','zoomies','tail-bat',
-            'football-chase','football-bat','box-hop','box-nap','weather-shelter','ledge-approach','ramp-approach','crate-approach','ledge-watch',
+            'football-chase','football-bat','box-hop','box-nap','weather-shelter','garden-sniff','ledge-approach','ramp-approach','crate-approach','ledge-watch',
             'pigeon-stalk','pigeon-watch','billboard-watch','zone-gather'].includes(companion.mode)&&
           time>=companion.nextBondDecisionAt){
           companion.nextBondDecisionAt=time+THREE.MathUtils.randFloat(34,58);
@@ -4304,6 +4340,12 @@
               companion.mode='sound-watch';companion.specialUntil=time+2.6;
               companion.brain.action='explore';companion.nextUtilityAt=time+2;
               setCompanionBubble(companion,'❓',time,2.4);
+            }
+            if(companion.mode==='garden-sniff'){
+              companion.specialUntil=time+3.4;companion.brain.action='explore';
+              companion.brain.drives.curiosity=Math.min(100,companion.brain.drives.curiosity+3);
+              companion.nextUtilityAt=time+3.4;setCompanionBubble(companion,'🐾',time,2.8);
+              playCompanionVocal(companion,'chirp');
             }
             if(companion.mode==='roof-approach'&&companion.pendingPerch){
               companion.ledgeVisit={phase:'up',started:time,start:actor.position.clone(),
@@ -5742,6 +5784,17 @@
         showToast('LAUNDERETTE STATE COULD NOT BE SAVED');return false;
       }
     }
+    function saveCosmicGardenState(){
+      if(worldSync&&!worldSync.isHost())return false;
+      if(!validCosmicGardenState(cosmicGardenState))throw new TypeError('Cosmic garden state is invalid');
+      try{
+        worldStore.setItem('underpassCosmicGarden',JSON.stringify(cosmicGardenState));
+        cosmicGardenLastSavedAt=Date.now();void postFileSave();return true;
+      }catch(error){
+        console.error('Cosmic garden state could not be saved:',error);
+        showToast('COSMIC GARDEN STATE COULD NOT BE SAVED');return false;
+      }
+    }
     if(shopStateNeedsMigration)saveShopState();
     function formatPence(pence){
       return pence>=100?`£${(pence/100).toFixed(2)}`:`${pence}p`;
@@ -7165,6 +7218,61 @@
       thoughtBubble.style.display='block';
       nextAlienDecisionAt=Date.now()<launderetteState.cycleUntil?Infinity:clock.elapsedTime+3;
       return true;
+    }
+    function recordCosmicSproutObservation(index,time){
+      if(!ownsBlipBrain()||cosmicGardenState.slots[index]?.stage!==3)return false;
+      const previous=cosmicGardenState,result=markCosmicSproutObserved(cosmicGardenState,index);
+      if(!result.ok)return false;
+      cosmicGardenState=result.state;
+      if(!saveCosmicGardenState()){cosmicGardenState=previous;return false}
+      const text='Paused to sketch the mint-violet cosmic flower glowing beside the potting shed.';
+      changeNeed('wonder',10);changeNeed('calm',8);saveNeeds();renderNeeds();
+      recordBrainEpisode('cosmic-sprout',text,0);
+      thoughtBubble.textContent='That little flower is glowing like a quiet star. I should remember its shape.';
+      thoughtBubble.style.display='block';log(text);
+      playAlienAnimation('look');nextAlienDecisionAt=time+5;
+      return true;
+    }
+    function sendBlipToCosmicSprout(index,time){
+      if(!ownsBlipBrain()||!navigationReady||isSleeping||isThinking||activeNeedsGoal||
+        activeAlienGraffiti||skateRide||gravityLeak||blipBrain.activeGoalPlan||
+        alienDecisionTarget&&!alienDecisionTarget.reached)return false;
+      const garden=worldDressing?.cosmicGarden,target=garden?.targets[index];
+      if(!target||cosmicGardenState.slots[index]?.stage!==3||cosmicGardenState.slots[index].observed)return false;
+      const distance=Math.hypot(character.position.x-target.x,character.position.z-target.z);
+      if(distance>24)return false;
+      if(distance<=1.55)return recordCosmicSproutObservation(index,time);
+      const destination=target.clone();
+      const route=underpassAccessWaypoints(destination).concat([
+        {position:destination,objectName:'Cosmic sprout by the potting shed'}
+      ]);
+      const first=route.shift();
+      alienDecisionTarget={action:'garden_observation',gardenSlot:index,
+        position:(first?.position||destination).clone(),
+        objectName:first?.objectName||'Cosmic sprout by the potting shed',
+        waypoints:route,lookAt:destination.clone(),reached:false,pace:.95};
+      atWaypoint=false;waypointPause=0;playAlienAnimation('walk');
+      thoughtBubble.textContent='A tiny light is blinking near the garden beds. I want a closer look.';
+      thoughtBubble.style.display='block';
+      nextAlienDecisionAt=Infinity;
+      return true;
+    }
+    function updateCosmicGarden(time,nightBlend){
+      if(!worldDressing?.cosmicGarden||worldSync&&!worldSync.isHost())return;
+      const now=Date.now(),previousStages=cosmicGardenState.slots.map(slot=>slot.stage);
+      const advanced=advanceCosmicGarden(cosmicGardenState,now,weatherMode);
+      cosmicGardenState=advanced.state;
+      const stageChanged=cosmicGardenState.slots.some((slot,index)=>slot.stage!==previousStages[index]);
+      if(stageChanged||cosmicGardenState.slots.some(slot=>slot.stage>0)&&now-cosmicGardenLastSavedAt>=30000){
+        if(!saveCosmicGardenState())return;
+      }
+      if(nightBlend<.4||!ownsBlipBrain())return;
+      const candidate=cosmicGardenState.slots
+        .map((slot,index)=>({slot,index,target:worldDressing.cosmicGarden.targets[index]}))
+        .filter(entry=>entry.slot.stage===3&&!entry.slot.observed)
+        .sort((a,b)=>Math.hypot(character.position.x-a.target.x,character.position.z-a.target.z)-
+          Math.hypot(character.position.x-b.target.x,character.position.z-b.target.z))[0];
+      if(candidate)sendBlipToCosmicSprout(candidate.index,time);
     }
     function startLaunderetteCycle(autonomous=false,fromHost=false){
       const now=Date.now();
@@ -10460,9 +10568,14 @@
         const target=estate==='phone'?worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()):
           estate==='arcade'?worldDressing?.arcadeCabinet?.approach:
             estate==='launderette'?targetAnchors.launderetteDoor.position:worldDressing?.vendingApproach;
+        const garden=worldDressing?.cosmicGarden;
+        const gardenTarget=estate==='garden-water'?garden?.waterTarget:
+          estate?.startsWith('garden-slot-')?garden?.targets[Number(estate.slice('garden-slot-'.length))]:null;
+        const interactionTarget=gardenTarget||target;
         const range=estate==='arcade'?arcadeInteractionRadius:
-          estate==='launderette'?launderetteInteractionRadius:3.2;
-        if(target)consider(target,range,
+          estate==='launderette'?launderetteInteractionRadius:
+            estate==='garden-water'||estate?.startsWith('garden-slot-')?1.6:3.2;
+        if(interactionTarget)consider(interactionTarget,range,
           ()=>useEstateInteraction(estate));
       }
       if(interact)interact();else showToast('NO NEARBY INTERACTION');
@@ -10479,6 +10592,19 @@
       const arcadeDistance=arcade?Math.hypot(point.x-arcade.x,point.z-arcade.z):Infinity;
       const laundryDistance=worldDressing.launderetteWash
         ?Math.hypot(point.x-laundry.x,point.z-laundry.z):Infinity;
+      let gardenKind=null,gardenDistance=Infinity;
+      const garden=worldDressing.cosmicGarden;
+      if(garden){
+        const waterDistance=Math.hypot(point.x-garden.waterTarget.x,point.z-garden.waterTarget.z);
+        if(waterDistance<gardenDistance){gardenDistance=waterDistance;gardenKind='garden-water'}
+        for(let index=0;index<garden.targets.length;index++){
+          const target=garden.targets[index],distance=Math.hypot(point.x-target.x,point.z-target.z);
+          if(distance<gardenDistance){gardenDistance=distance;gardenKind=`garden-slot-${index}`}
+        }
+      }
+      if(gardenDistance<=1.6&&gardenDistance<=Math.min(phoneDistance,vendingDistance,arcadeDistance,laundryDistance)){
+        return gardenKind;
+      }
       if(laundryDistance<=launderetteInteractionRadius&&laundryDistance<=phoneDistance&&
         laundryDistance<=vendingDistance&&laundryDistance<=arcadeDistance)return'launderette';
       if(arcadeDistance<=arcadeInteractionRadius&&arcadeDistance<=phoneDistance&&arcadeDistance<=vendingDistance)return'arcade';
@@ -10502,7 +10628,53 @@
         playArcadeCabinet();
       }else if(kind==='launderette'){
         startLaunderetteCycle();
+      }else if(kind==='garden-water'||kind?.startsWith('garden-slot-')){
+        useCosmicGardenInteraction(kind);
       }
+    }
+    function playGardenWaterSplash(){
+      if(!soundOn||!audioContext||audioContext.state!=='running'||!audioNodes?.masterAmbientGain)return false;
+      const now=audioContext.currentTime,length=Math.max(1,Math.floor(audioContext.sampleRate*.18)),
+        buffer=audioContext.createBuffer(1,length,audioContext.sampleRate),samples=buffer.getChannelData(0);
+      for(let index=0;index<samples.length;index++)samples[index]=(Math.random()*2-1)*(1-index/samples.length);
+      const source=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),gain=audioContext.createGain();
+      source.buffer=buffer;filter.type='bandpass';filter.frequency.value=1180;filter.Q.value=.55;
+      gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.032,now+.012);
+      gain.gain.exponentialRampToValueAtTime(.0001,now+.18);
+      source.connect(filter).connect(gain).connect(audioNodes.masterAmbientGain);
+      source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};
+      source.start(now);source.stop(now+.19);return true;
+    }
+    function useCosmicGardenInteraction(kind){
+      if(worldSync&&!worldSync.isHost()){showToast('WAIT FOR THE LIVE HOST');return false}
+      if(!worldDressing?.cosmicGarden){showToast('COMMUNITY GARDEN IS NOT READY');return false}
+      const previous=cosmicGardenState,now=Date.now();
+      let result;
+      if(kind==='garden-water'){
+        result=scoopCosmicGardenWater(cosmicGardenState);
+        if(!result.ok){showToast('WATERING SCOOP IS FULL');return false}
+        cosmicGardenState=result.state;
+        if(!saveCosmicGardenState()){cosmicGardenState=previous;return false}
+        playGardenWaterSplash();showToast(`RAINWATER SCOOPED · ${cosmicGardenState.scoops}/4`);
+        return true;
+      }
+      const index=Number(kind.slice('garden-slot-'.length)),slot=cosmicGardenState.slots[index];
+      if(!slot)return false;
+      result=slot.stage===0||slot.stage===3
+        ?plantCosmicSeed(cosmicGardenState,index,now)
+        :waterCosmicSprout(cosmicGardenState,index,now);
+      if(!result.ok){
+        showToast(slot.stage<3&&cosmicGardenState.scoops===0?'SCOOP RAINWATER FROM THE BUTT FIRST':'SPROUT IS NOT READY');
+        return false;
+      }
+      cosmicGardenState=result.state;
+      if(!saveCosmicGardenState()){cosmicGardenState=previous;return false}
+      if(slot.stage===0||slot.stage===3){
+        showToast('COSMIC SEED PLANTED');
+      }else{
+        playGardenWaterSplash();showToast('SPROUT WATERED · GROWTH BOOSTED');
+      }
+      return true;
     }
     function updateEstatePrompt(){
       const interaction=nearestEstateInteraction();
@@ -10516,6 +10688,12 @@
         estateUsePrompt.show('PLAY ARCADE · 50p · E / F',()=>useEstateInteraction('arcade'));
       }else if(interaction==='launderette'){
         estateUsePrompt.show('USE LAUNDERETTE · 50p · E / F',()=>useEstateInteraction('launderette'));
+      }else if(interaction==='garden-water'){
+        estateUsePrompt.show('WATERING SCOOP · E / F',()=>useEstateInteraction(interaction));
+      }else if(interaction?.startsWith('garden-slot-')){
+        const index=Number(interaction.slice('garden-slot-'.length)),stage=cosmicGardenState.slots[index]?.stage||0;
+        estateUsePrompt.show(stage===1||stage===2?'WATER SPROUT · E / F':'PLANT COSMIC SEED · E / F',
+          ()=>useEstateInteraction(interaction));
       }else estateUsePrompt.hide();
     }
     function endMobileSpray(){
@@ -12491,6 +12669,13 @@
               thoughtBubble.textContent='The warm drum is turning. I can watch the little lights go round.';
               thoughtBubble.style.display='block';playAlienAnimation('idle');nextAlienDecisionAt=Infinity;
             }
+          }else if(alienDecisionTarget.action==='garden_observation'){
+            if(recordCosmicSproutObservation(alienDecisionTarget.gardenSlot,time)){
+              alienDecisionTarget.action='garden_observed';
+              const target=worldDressing.cosmicGarden.targets[alienDecisionTarget.gardenSlot];
+              character.rotation.y=Math.atan2(target.x-character.position.x,target.z-character.position.z);
+              nextAlienDecisionAt=time+5;
+            }else nextAlienDecisionAt=time+5;
           }else if(alienDecisionTarget.action==='launderette_watch'){
             playAlienAnimation('idle');nextAlienDecisionAt=Infinity;
           }else if(alienDecisionTarget.action==='brain_explore'){
@@ -12749,7 +12934,9 @@
         deepSignalFlash:Date.now()<estateInteractionState.deepSignalUntil&&Math.sin(time*16)>0,
         vendingCanActive:Date.now()<estateInteractionState.vendingCanUntil,
         launderetteWashActive:Date.now()<launderetteState.cycleUntil,
+        cosmicGardenState,
         alarming:Date.now()<estateInteractionState.alarmUntil});
+      updateCosmicGarden(time,skyState.nightBlend);
       if(worldDressing?.arcadeCabinet){
         const approach=worldDressing.arcadeCabinet.approach;
         arcadeAudio.update(Math.hypot(camera.position.x-approach.x,camera.position.z-approach.z),time);
@@ -12861,6 +13048,10 @@
             const incoming=JSON.parse(value);
             if(!validLaunderetteState(incoming))throw new TypeError('Invalid launderette state');
             launderetteState=incoming;
+          }else if(name==='underpassCosmicGarden'){
+            const incoming=JSON.parse(value);
+            if(!validCosmicGardenState(incoming))throw new TypeError('Invalid cosmic garden state');
+            cosmicGardenState=incoming;
           }else if(name==='underpassGarageCoop'){
             const incoming=JSON.parse(value);
             if(!validGarageCoOpState(incoming))throw new TypeError('Invalid garage co-op state');
@@ -12950,6 +13141,7 @@
         worldSync.setValue('underpassShopState',worldStore.getItem('underpassShopState'));
       }
       if(worldSync.isHost())worldSync.setValue('underpassLaunderetteState',JSON.stringify(launderetteState));
+      if(worldSync.isHost())worldSync.setValue('underpassCosmicGarden',JSON.stringify(cosmicGardenState));
       if(worldSync.isHost())saveGarageCoopState();
       if(worldSync.isHost())saveEstateInteractions();
       if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
@@ -13019,6 +13211,8 @@
       graffitiStudioState.motifs=[];graffitiStudioState.lastWall=null;
       graffitiStudioState.placements={east:[],west:[]};billboardState.graffitiSessions=0;
       garageCoopState={version:1,completedDoors:[]};
+      cosmicGardenState=createCosmicGardenState(Date.now());
+      saveCosmicGardenState();
       for(const side of GARAGE_GRAFFITI_PANEL_IDS){
         const surface=graffitiSurfaces[side];
         surface.context.clearRect(0,0,surface.canvas.width,surface.canvas.height);

@@ -182,6 +182,20 @@ test('launderette interaction only activates within 1.6 units of its storefront'
   assert.equal(context.nearest(),null);
 });
 
+test('cosmic garden planter prompts require close-up proximity',()=>{
+  const first=source.indexOf('    function nearestEstateInteraction(){');
+  const last=source.indexOf('    function useEstateInteraction(kind){',first);
+  const context={worldDressing:{launderetteWash:null,phoneBox:null,vendingApproach:null,arcadeCabinet:null,
+      cosmicGarden:{waterTarget:new THREE.Vector3(20,0,20),targets:[new THREE.Vector3(1.6,0,0)]}},
+    targetAnchors:{launderetteDoor:{position:new THREE.Vector3(30,0,30)}},
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,
+    camera:{position:new THREE.Vector3(0,1.1,0)},isSleeping:false,cameraMode:'walk'};
+  runInNewContext(`${source.slice(first,last)} globalThis.nearest=nearestEstateInteraction;`,context);
+  assert.equal(context.nearest(),'garden-slot-0');
+  context.worldDressing.cosmicGarden.targets[0].x=1.6001;
+  assert.equal(context.nearest(),null);
+});
+
 test('analog walking uses the existing collision and ground checks',()=>{
   const first=source.indexOf('    function updateWalkCamera(dt){');
   const last=source.indexOf('    const {rain,rainSplashes',first);
