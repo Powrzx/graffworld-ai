@@ -29,7 +29,7 @@ const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhone
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
   rollCosmicTelescopeUfoSighting,
   createArcadeCabinetController,validLaunderetteState,createCosmicGardenState,
-  validCosmicGardenState,plantCosmicSeed}=await import(poiUrl);
+  validCosmicGardenState,plantCosmicSeed,createBoomboxBeatsState,composeBoomboxBeat}=await import(poiUrl);
 const {captureSharedGraffiti,validGarageCoOpState}=await import(artUrl);
 
 test('boombox state accepts the six catalog tracks and safely migrates older selections',()=>{
@@ -60,6 +60,21 @@ test('boombox track, playlist index and play state synchronize as one validated 
   assert.match(host.errors.at(-1).message,/Invalid shared value/);
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).values.underpassBoomboxTrack,state);
+});
+
+test('composed beats are validated, persisted, and managed only by the host',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const state=composeBoomboxBeat(createBoomboxBeatsState(),{now:1,random:()=>.5});
+  host.sync.setValue('underpassBoomboxBeats',JSON.stringify(state));await settle();
+  assert.deepEqual(JSON.parse(guest.values.filter(([name])=>name==='underpassBoomboxBeats').at(-1)[1]),state);
+  guest.sync.setValue('underpassBoomboxBeats',JSON.stringify(createBoomboxBeatsState()));
+  host.sync.setValue('underpassBoomboxBeats',JSON.stringify({...state,tracks:[{...state.tracks[0],drums:[255]}]}));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+  room.runSaves();await settle();
+  assert.deepEqual(JSON.parse(room.writes.at(-1).values.underpassBoomboxBeats),state);
+  host.sync.setValue('underpassBoomboxBeats',JSON.stringify(createBoomboxBeatsState()));await settle();
+  assert.equal(JSON.parse(guest.values.filter(([name])=>name==='underpassBoomboxBeats').at(-1)[1]).tracks.length,0);
 });
 
 test('Flats phone windows, randomized cooldowns, rare outcomes, and car alarm triggers are bounded',()=>{

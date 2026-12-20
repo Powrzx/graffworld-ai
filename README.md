@@ -83,6 +83,10 @@ players; other MP3s remain ignored by Git. The boombox uses a bundled six-track
 catalog and loads each MP3 only when playback is requested. Play All loops the
 crate, and the track menu can cycle forwards or backwards. Older saves and
 world links still load after the retired collectible is removed.
+Blip can also compose up to three eight-bar procedural beats for the same
+crate. Their patterns are saved with the world, reset with Blip's mind, and
+play through the boombox's spatial audio and volume controls; enabling audio
+still requires the visitor's interaction.
 `python server.py --export-tracks`
 lists every local MP3, including ignored files: do not commit its output unless
 the corresponding audio is actually included and you have distribution rights.

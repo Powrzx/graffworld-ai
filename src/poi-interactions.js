@@ -337,7 +337,7 @@ export function createProceduralFootstepAudio({getAudioState}){
 
 const blipToolHandlers=[
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
-  'direct_graffiti_piece','social_chirp','publish_estate_zine'
+  'direct_graffiti_piece','social_chirp','publish_estate_zine','compose_boombox_beat'
 ];
 const blipToolWallIds=['east','west','billboard','skate','halfpipe','funbox',
   'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
@@ -347,7 +347,8 @@ function toolArgsMatch(args,required,optional=[]){
     Object.keys(args).every(key=>required.includes(key)||optional.includes(key));
 }
 export function validateBlipToolArguments(name,args){
-  if(name==='publish_estate_zine'&&(args===undefined||toolArgsMatch(args,[])))return {};
+  if(['publish_estate_zine','compose_boombox_beat'].includes(name)&&
+    (args===undefined||toolArgsMatch(args,[])))return {};
   if(name==='search_earth_archive'&&toolArgsMatch(args,['topic'])&&
     typeof args.topic==='string'&&args.topic.trim().length>0&&args.topic.trim().length<=80){
     return {topic:args.topic.trim()};
@@ -456,6 +457,97 @@ export const BOOMBOX_TRACKS=[
     url:'./assets/audio/soulful-boom-bap.mp3'}
 ];
 const boomboxTrackIds=new Set(BOOMBOX_TRACKS.map(track=>track.id));
+const isCustomBeatId=id=>typeof id==='string'&&/^blip-beat-[1-9]\d{0,5}$/.test(id);
+export function createBoomboxBeatsState(){
+  return {version:1,nextId:1,lastComposedAt:0,tracks:[]};
+}
+export function validBoomboxBeatsState(state){
+  return Boolean(state&&state.version===1&&Number.isSafeInteger(state.nextId)&&state.nextId>=1&&
+    state.nextId<=1000000&&Number.isFinite(state.lastComposedAt)&&state.lastComposedAt>=0&&
+    Array.isArray(state.tracks)&&state.tracks.length<=3&&
+    new Set(state.tracks.map(track=>track?.id)).size===state.tracks.length&&state.tracks.every(track=>
+      track&&isCustomBeatId(track.id)&&Number(track.id.slice(10))<state.nextId&&
+      typeof track.title==='string'&&track.title.length>0&&track.title.length<=100&&
+      ['Synth Garage','Cosmic Boom-Bap'].includes(track.genre)&&
+      Number.isInteger(track.bpm)&&track.bpm>=80&&track.bpm<=140&&
+      Array.isArray(track.drums)&&track.drums.length===128&&
+      track.drums.every(value=>Number.isInteger(value)&&value>=0&&value<=7)&&
+      Array.isArray(track.bass)&&track.bass.length===128&&
+      track.bass.every(value=>Number.isInteger(value)&&value>=-1&&value<=72)));
+}
+export function composeBoomboxBeat(state,{vibe='',favorite='',now=Date.now(),random=Math.random}={}){
+  if(!validBoomboxBeatsState(state)||typeof vibe!=='string'||typeof favorite!=='string'||
+    !Number.isFinite(now)||now<0||typeof random!=='function')throw new TypeError('Invalid beat composition');
+  if(state.tracks.length>=3||state.nextId>=1000000||
+    state.lastComposedAt&&now-state.lastComposedAt<15*60*1000)return null;
+  const garage=!/boom.?bap|cozy|calm|rest/i.test(`${vibe} ${favorite}`);
+  const genre=garage?'Synth Garage':'Cosmic Boom-Bap',number=state.nextId;
+  const drums=[],bass=[],scale=garage?[36,39,43,46]:[33,36,40,43];
+  for(let step=0;step<128;step++){
+    const position=step%16,roll=Number(random());
+    if(!Number.isFinite(roll)||roll<0||roll>=1)throw new RangeError('Beat RNG must be in [0, 1)');
+    const kick=position===0||position===8||(garage&&position===6&&roll<.65);
+    const snare=position===4||position===12;
+    const hat=position%2===0||(garage&&position%4===3&&roll<.3);
+    drums.push((kick?1:0)|(snare?2:0)|(hat?4:0));
+    bass.push((kick||position===10&&roll<.45)?scale[(Math.floor(step/16)+Math.floor(roll*4))%scale.length]:-1);
+  }
+  const track={id:`blip-beat-${number}`,title:`Blip's Orbit Beat #${number}`,genre,
+    bpm:garage?128:92,drums,bass};
+  return {...state,nextId:number+1,lastComposedAt:now,tracks:[...state.tracks,track]};
+}
+
+export function createBoomboxBeatPlayer({context,output,setTimer=setInterval,clearTimer=clearInterval}){
+  if(!context||!output)throw new TypeError('Beat player needs an audio context and output');
+  let timer=null,bus=null;
+  function stop(){
+    if(timer!==null){clearTimer(timer);timer=null}
+    if(bus){bus.disconnect();bus=null}
+  }
+  function start(track,{loop=false,onEnded=()=>{}}={}){
+    if(!validBoomboxBeatsState({version:1,nextId:Number(track?.id?.slice(10))+1,
+      lastComposedAt:0,tracks:[track]}))throw new TypeError('Invalid beat track');
+    stop();bus=context.createGain();bus.gain.value=.65;bus.connect(output);
+    const activeBus=bus,stepDuration=60/track.bpm/4,startAt=context.currentTime+.04;
+    let step=0;
+    const noise=context.createBuffer(1,Math.ceil(context.sampleRate*.12),context.sampleRate);
+    const samples=noise.getChannelData(0);
+    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+    function tone(at,frequency,duration,gain,type,endFrequency=frequency){
+      const oscillator=context.createOscillator(),envelope=context.createGain();
+      oscillator.type=type;oscillator.frequency.setValueAtTime(frequency,at);
+      oscillator.frequency.exponentialRampToValueAtTime(endFrequency,at+duration);
+      envelope.gain.setValueAtTime(gain,at);envelope.gain.exponentialRampToValueAtTime(.0001,at+duration);
+      oscillator.connect(envelope).connect(activeBus);
+      oscillator.onended=()=>{oscillator.disconnect();envelope.disconnect()};
+      oscillator.start(at);oscillator.stop(at+duration);
+    }
+    function percussion(at,frequency,duration,gain){
+      const source=context.createBufferSource(),filter=context.createBiquadFilter(),envelope=context.createGain();
+      source.buffer=noise;filter.type='highpass';filter.frequency.value=frequency;
+      envelope.gain.setValueAtTime(gain,at);envelope.gain.exponentialRampToValueAtTime(.0001,at+duration);
+      source.connect(filter).connect(envelope).connect(activeBus);
+      source.onended=()=>{source.disconnect();filter.disconnect();envelope.disconnect()};
+      source.start(at);source.stop(at+duration);
+    }
+    function tick(){
+      if(bus!==activeBus)return;
+      const now=context.currentTime;
+      if(!loop&&now>=startAt+128*stepDuration){stop();onEnded();return}
+      step=Math.max(step,Math.floor((now-startAt)/stepDuration));
+      while(startAt+step*stepDuration<now+.12&&(loop||step<128)){
+        const index=step%128,at=Math.max(now,startAt+step*stepDuration),bits=track.drums[index];
+        if(bits&1)tone(at,140,.13,.5,'sine',45);
+        if(bits&2)percussion(at,1200,.1,.18);
+        if(bits&4)percussion(at,6500,.035,.09);
+        if(track.bass[index]>=0)tone(at,440*2**((track.bass[index]-69)/12),.18,.16,'triangle');
+        step++;
+      }
+    }
+    tick();timer=setTimer(tick,25);
+  }
+  return {start,stop};
+}
 export function readBoomboxPlaybackState(value){
   if(typeof value!=='string')return null;
   let state;
@@ -464,7 +556,7 @@ export function readBoomboxPlaybackState(value){
     if(state==='artifacts'||state==='file:Wrong Side of da Tracks.mp3'){
       return {version:1,trackId:'playlist',playlistIndex:0,playing:true};
     }
-    if(state==='playlist'||state==='mute'||boomboxTrackIds.has(state)){
+    if(state==='playlist'||state==='mute'||boomboxTrackIds.has(state)||isCustomBeatId(state)){
       return {version:1,trackId:state,playlistIndex:0,playing:state!=='mute'};
     }
     if(state.startsWith('file:')){
@@ -477,8 +569,9 @@ export function readBoomboxPlaybackState(value){
     return null;
   }
   if(!state||typeof state!=='object'||Array.isArray(state)||state.version!==1||
-    !(state.trackId==='playlist'||state.trackId==='mute'||boomboxTrackIds.has(state.trackId))||
-    !Number.isInteger(state.playlistIndex)||state.playlistIndex<0||state.playlistIndex>=BOOMBOX_TRACKS.length||
+    !(state.trackId==='playlist'||state.trackId==='mute'||boomboxTrackIds.has(state.trackId)||isCustomBeatId(state.trackId))||
+    !Number.isInteger(state.playlistIndex)||state.playlistIndex<0||
+    state.playlistIndex>=(boomboxTrackIds.has(state.trackId)?BOOMBOX_TRACKS.length:BOOMBOX_TRACKS.length+3)||
     typeof state.playing!=='boolean'||state.trackId==='mute'&&state.playing)return null;
   return {version:1,trackId:state.trackId,playlistIndex:state.playlistIndex,playing:state.playing};
 }

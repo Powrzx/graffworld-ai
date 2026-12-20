@@ -365,7 +365,7 @@ const artMotifs=['ufo','cats','boombox','skate','cosmic','deep_orbit'];
 const artWords=['ORBIT','STRAY','BLIP','VOID','NEBULA','MEOW','COSMIC','DRIFT'];
 export const BLIP_GEMINI_TOOL_NAMES=Object.freeze([
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
-  'direct_graffiti_piece','social_chirp','publish_estate_zine'
+  'direct_graffiti_piece','social_chirp','publish_estate_zine','compose_boombox_beat'
 ]);
 const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbox',
   'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
@@ -388,6 +388,8 @@ export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
   {name:'social_chirp',description:'Invite Binx and Chip on a stroll or scatter a few crumbs for nearby pigeons.',
     parameters:{type:'OBJECT',properties:{action:{type:'STRING',enum:['group_stroll','feed_pigeons']}},required:['action']}},
   {name:'publish_estate_zine',description:'Compile a new issue of Blip’s estate zine for the visitor mailbox.',
+    parameters:{type:'OBJECT',properties:{}}},
+  {name:'compose_boombox_beat',description:'Compose an eight-bar beat for the boombox when there is room in the crate.',
     parameters:{type:'OBJECT',properties:{}}}
 ]);
 export function createEstateZineState(){

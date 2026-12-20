@@ -985,7 +985,7 @@
       registerWorldDressingInteractions,findNearbyPaintCoin,createBlipBrain,scoreBlipActions,
       planBlipGoal,advanceBlipGoal,blipGoalDescription,recordBlipZoneVisit,recordBlipCoinFind,
       BLIP_MEMORY_ZONES,detectNewWorldStructures,observeBlipBuilding,simulateBlipOfflineTime,
-      boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,blipKnownZoneName,
+      boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,favoriteBlipMusicTrack,blipKnownZoneName,
       blipMusicMemoryKey,recordBlipEpisode,recordBlipWeatherExperience,recordBlipSprayUse,summarizeBlipLearning,
       chooseGraffitiConcept,recordBlipArtCompletion,recordBlipCoOpGarageMural,resetBlipMind,recordBlipHobbySession,
       queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,createOrbitalTelemetryMonitor,
@@ -1001,7 +1001,8 @@
       createArcadeCabinetAudio,createProceduralFootstepAudio,createBuildingMicroSoundscapes,
       validLaunderetteState,createCosmicGardenState,validCosmicGardenState,rollCosmicTelescopeUfoSighting,
       scoopCosmicGardenWater,plantCosmicSeed,waterCosmicSprout,advanceCosmicGarden,controlYardRoofDecks,
-      markCosmicSproutObserved,createBlipTools } from './src/poi-interactions.js';
+      markCosmicSproutObserved,createBlipTools,createBoomboxBeatsState,validBoomboxBeatsState,
+      composeBoomboxBeat,createBoomboxBeatPlayer } from './src/poi-interactions.js';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       classifyWalkSurface,dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
@@ -10069,6 +10070,11 @@
         (!zineState.lastPublishedAt||now-zineState.lastPublishedAt>=20*60*1000)&&Math.random()<.025){
         void blipTools.execute('publish_estate_zine',{}).catch(error=>console.error('Blip could not publish a zine:',error));
       }
+      if(blipBrain.drives.creativeUrge>=.8&&!isSleeping&&!activeAlienGraffiti&&
+        !beatReadFailed&&boomboxBeats.tracks.length<3&&
+        (!boomboxBeats.lastComposedAt||now-boomboxBeats.lastComposedAt>=15*60*1000)&&Math.random()<.025){
+        void blipTools.execute('compose_boombox_beat',{}).catch(error=>console.error('Blip could not compose a beat:',error));
+      }
       if(blipBrain.pendingOffering){
         const noticed=blipBrain.attentionFocus.kind==='eyeing'&&
           blipBrain.attentionFocus.label===blipBrain.pendingOffering.label;
@@ -10198,6 +10204,26 @@
     }
 
     const blipTools=createBlipTools({
+      compose_boombox_beat:()=>{
+        if(!ownsBlipBrain())return{ok:false,message:'Only the live host can compose a beat'};
+        if(beatReadFailed)return{ok:false,message:'The saved beat crate could not be read'};
+        const favorite=favoriteBlipMusicTrack(blipBrain);
+        const next=composeBoomboxBeat(boomboxBeats,{vibe:novelty.vibe.label,favorite:favorite?.label||''});
+        if(!next)return{ok:false,message:'The beat crate is full or Blip needs more time to compose'};
+        if(!saveBoomboxBeats(next))return{ok:false,message:'The beat could not be saved'};
+        const track=next.tracks.at(-1);
+        loadAudioCrate();
+        if(soundOn&&audioContext)setBoomboxTrack(track.id);
+        else{
+          boomboxTrack=track.id;playlistIndex=crateTracks.length-1;boomboxPlaying=false;
+          pauseAllTrackAudio();updateBoomboxIndicator();updateTrackSwitcher();saveBoomboxTrack();
+        }
+        blipBrain.drives.creativeUrge=Math.max(0,blipBrain.drives.creativeUrge-.2);
+        saveBlipBrain();log(`Composed ${track.title} · ${track.genre}.`);
+        thoughtBubble.textContent='A tiny orbit of drums and bass, made right here.';
+        thoughtBubble.style.display='block';
+        return{ok:true,message:`Composed ${track.title} · ${track.genre}`};
+      },
       publish_estate_zine:()=>{
         if(!ownsBlipBrain())return{ok:false,message:'Only the live host can publish a zine'};
         if(!zineMailbox)return{ok:false,message:'The zine mailbox is unavailable'};
@@ -11266,6 +11292,19 @@
     }
     let boomboxTrack='playlist',playlistIndex=0,boomboxPlaybackRequest=0,boomboxAutoplayBlocked=false,
       boomboxAudioUnlocked=false;
+    let boomboxBeats=createBoomboxBeatsState(),beatReadFailed=false,beatPlayer=null;
+    try{
+      const saved=JSON.parse(worldStore.getItem('underpassBoomboxBeats')||'null');
+      if(saved!==null){
+        if(!validBoomboxBeatsState(saved))throw new TypeError('Invalid beat crate');
+        boomboxBeats=saved;
+      }
+    }catch(error){beatReadFailed=true;console.warn('Beat crate could not be read:',error);showToast('BEAT CRATE COULD NOT BE READ')}
+    function saveBoomboxBeats(next){
+      if(!ownsBlipBrain()||!validBoomboxBeatsState(next))return false;
+      try{worldStore.setItem('underpassBoomboxBeats',JSON.stringify(next));boomboxBeats=next;return true}
+      catch(error){console.error('Beat crate could not be saved:',error);showToast('BEAT CRATE COULD NOT BE SAVED');return false}
+    }
     const builtInTracks=BOOMBOX_TRACKS.map(track=>({...track,label:`${track.title} · ${track.genre}`}));
     let crateTracks=builtInTracks.slice(),crateScanPending=false;
     const trackAudio=new Map(),trackMediaSources=new Map(),failedTrackIds=new Set();
@@ -11519,7 +11558,8 @@
       addItem('mute','Mute Boombox');
     }
     function loadAudioCrate(){
-      crateTracks=builtInTracks.slice();
+      crateTracks=[...builtInTracks,...boomboxBeats.tracks.map(track=>({...track,
+        label:`${track.title} · ${track.genre}`,short:`BLIP BEAT #${track.id.slice(10)}`}))];
       playlistIndex=Math.max(0,Math.min(crateTracks.length-1,playlistIndex));
       crateScanPending=false;
       updateTrackSwitcher();
@@ -11573,6 +11613,7 @@
     function pauseAllTrackAudio(invalidate=true){
       if(invalidate)boomboxPlaybackRequest++;
       for(const audio of trackAudio.values())audio.pause();
+      beatPlayer?.stop();
     }
     function activePlaylistTrack(){
       const tracks=playableCrateTracks();
@@ -11600,7 +11641,7 @@
     function handleTrackLoadError(track){
       if(failedTrackIds.has(track.id))return;
       failedTrackIds.add(track.id);
-      console.warn(`Boombox track unavailable: ${track.filename}`);
+      console.warn(`Boombox track unavailable: ${track.filename||track.title}`);
       if((boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack)!==track.id||!boomboxPlaying)return;
       const failedIndex=crateTracks.findIndex(item=>item.id===track.id);
       let nextIndex=-1;
@@ -11624,12 +11665,25 @@
       const selected=boomboxTrack==='playlist'?activePlaylistTrack():boomboxTrack;
       const track=playableCrateTracks().find(item=>item.id===selected);
       if(!track){
+        if(/^blip-beat-/.test(selected||''))return;
         if(crateScanPending){
           showToast('LOADING MP3 CRATE');
           return;
         }
         boomboxPlaying=false;updateBoomboxIndicator();updateTrackSwitcher();
         showToast('NO PLAYABLE MP3 TRACKS IN THE CRATE');
+        return;
+      }
+      if(track.drums){
+        try{
+          beatPlayer=beatPlayer||createBoomboxBeatPlayer({context:audioContext,output:audioNodes.boomboxGain});
+          beatPlayer.start(track,{loop:boomboxTrack!=='playlist',onEnded:()=>handleTrackEnded(track.id)});
+          observePersonalityAudio(true);
+          updateTrackSwitcher();
+        }catch(error){
+          console.warn(`Boombox beat playback failed: ${track.title}`,error);
+          handleTrackLoadError(track);
+        }
         return;
       }
       const audio=getTrackAudio(track);
@@ -13535,6 +13589,11 @@
             if(!boomboxPlaying)pauseAllTrackAudio();
             else if(soundOn&&audioContext?.state==='running'&&boomboxAudioUnlocked)void playSelectedBoomboxTrack();
             updateBoomboxIndicator();updateTrackSwitcher();
+          }else if(name==='underpassBoomboxBeats'){
+            const incoming=JSON.parse(value);
+            if(!validBoomboxBeatsState(incoming))throw new TypeError('Invalid synchronized beat crate');
+            boomboxBeats=incoming;beatReadFailed=false;loadAudioCrate();
+            if(boomboxPlaying&&soundOn&&audioContext?.state==='running'&&boomboxAudioUnlocked)void playSelectedBoomboxTrack();
           }
           setWorldValue(name,value);
         }catch(error){console.error('Shared world update could not be applied:',error);showToast('LIVE WORLD UPDATE FAILED')}
@@ -13548,6 +13607,7 @@
       if(worldSync.isHost())worldSync.setValue('underpassLaunderetteState',JSON.stringify(launderetteState));
       if(worldSync.isHost())worldSync.setValue('underpassCosmicGarden',JSON.stringify(cosmicGardenState));
       if(worldSync.isHost()&&!zineReadFailed)worldSync.setValue('underpassEstateZines',JSON.stringify(zineState));
+      if(worldSync.isHost()&&!beatReadFailed)worldSync.setValue('underpassBoomboxBeats',JSON.stringify(boomboxBeats));
       if(worldSync.isHost())saveGarageCoopState();
       if(worldSync.isHost())saveEstateInteractions();
       if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
@@ -13655,6 +13715,12 @@
       cosmicGardenState=createCosmicGardenState(Date.now());
       saveCosmicGardenState();
       zineReadFailed=false;saveEstateZines(createEstateZineState());
+      beatReadFailed=false;saveBoomboxBeats(createBoomboxBeatsState());
+      if(boomboxTrack.startsWith('blip-beat-'))boomboxTrack='playlist';
+      loadAudioCrate();
+      if(boomboxPlaying&&soundOn&&audioContext)void playSelectedBoomboxTrack();
+      else pauseAllTrackAudio();
+      updateBoomboxIndicator();updateTrackSwitcher();saveBoomboxTrack();
       for(const side of GARAGE_GRAFFITI_PANEL_IDS){
         const surface=graffitiSurfaces[side];
         surface.context.clearRect(0,0,surface.canvas.width,surface.canvas.height);

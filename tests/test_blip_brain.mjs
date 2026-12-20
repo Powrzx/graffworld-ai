@@ -302,7 +302,8 @@ test('Gemini brain snapshot is compact, validates its tool set, and persists coo
   assert.equal(snapshot.arcadeChoice.pricePence,50);
   assert.equal(snapshot.arcadeChoice.sprayCanPricesPence[1],450);
   assert.deepEqual(snapshot.drives,{creativeUrge:50,socialBattery:50});
-  assert.equal(BLIP_GEMINI_TOOL_DECLARATIONS.length,7);
+  assert.equal(BLIP_GEMINI_TOOL_DECLARATIONS.length,8);
+  assert.ok(BLIP_GEMINI_TOOL_DECLARATIONS.some(tool=>tool.name==='compose_boombox_beat'));
   assert.match(BLIP_GEMINI_TOOL_DECLARATIONS.find(tool=>tool.name==='spend_pocket_change').description,/only on arrival/);
   assert.equal(geminiCooldownMs(()=>0),45000);
   assert.equal(geminiCooldownMs(()=>.99999),90000);
