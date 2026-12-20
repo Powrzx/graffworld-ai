@@ -4,9 +4,14 @@ import { readFile } from 'node:fs/promises';
 
 // Import as an ES module even when the host project has no package.json.
 const source = await readFile(new URL('../src/blip-graffiti-studio.js', import.meta.url), 'utf8');
-const { generateAlienPiece, drawBlipStroke } = await import(
+const { generateAlienPiece, drawBlipStroke, BLIP_GRAFFITI_SURFACE_IDS } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 );
+
+test('garage wall is a supported graffiti canvas',()=>{
+  assert.ok(BLIP_GRAFFITI_SURFACE_IDS.includes('garage'));
+  assert.equal(new Set(BLIP_GRAFFITI_SURFACE_IDS).size,BLIP_GRAFFITI_SURFACE_IDS.length);
+});
 
 function randomSeed(seed) {
   return () => {

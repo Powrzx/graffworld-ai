@@ -3,6 +3,12 @@ const WEATHER_MODE_SET=new Set(WEATHER_MODES);
 const WEATHER_MINUTES=60*1000;
 const WEATHER_BLEND_KEYS=['clear','drizzle','rain','snow'];
 
+export function dayNightLightingBlend(nightBlend){
+  if(!Number.isFinite(nightBlend))throw new TypeError('Night lighting blend must be finite');
+  const progress=Math.max(0,Math.min(1,nightBlend/.42));
+  return progress*progress*(3-2*progress);
+}
+
 export function seasonalWeatherWeights(month=new Date().getMonth()){
   if(!Number.isInteger(month)||month<0||month>11)throw new RangeError('Calendar month must be in [0, 11]');
   return month===11||month===0
@@ -123,7 +129,7 @@ export function createDynamicWeatherController({now=()=>Date.now(),random=Math.r
 }
 
 export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBounds,findSceneObject,
-  getWeatherMode,getRainIntensity,getSnowIntensity=()=>getWeatherMode()==='snow'?1:0}){
+  getWeatherMode,getRainIntensity,getSnowIntensity=()=>getWeatherMode()==='snow'?1:0,additionalShelters=[]}){
   const rainCount=3600,rainFieldSize=110,rainPositions=new Float32Array(rainCount*3);
   const rainLandingHeights=new Float32Array(rainCount),rainMoundHits=new Uint8Array(rainCount);
   const rainLandingChecks=new Float32Array(rainCount*2);
@@ -151,6 +157,10 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
   let rainSplashCount=0,activeRainCount=0;
   const snowColor=new THREE.Color('#f0f8ff'),baseRainColor=new THREE.Color(rainColor);
   let environmentReady=false;
+  function additionalShelterAt(x,z){
+    return additionalShelters.find(shelter=>shelter?.bounds&&shelter.roofY>=0&&
+      x>=shelter.bounds.min.x&&x<=shelter.bounds.max.x&&z>=shelter.bounds.min.z&&z<=shelter.bounds.max.z)||null;
+  }
   function configureRainShelter(model){
     rainMoundBounds.makeEmpty();rainMoundMeshes.length=0;
     for(const name of ['Grass cap | flat over tunnel roof','Grass bank | left slope','Grass bank | right slope']){
@@ -163,8 +173,10 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
     if(!rainMoundMeshes.length)console.warn('Rain mound meshes not found in the underpass model.');
   }
   function isUnderSnowShelter(position){
-    return !shelterRoofBounds.isEmpty()&&position.x>=shelterRoofBounds.min.x&&position.x<=shelterRoofBounds.max.x&&
+    const underTunnel=!shelterRoofBounds.isEmpty()&&position.x>=shelterRoofBounds.min.x&&position.x<=shelterRoofBounds.max.x&&
       position.z>=shelterRoofBounds.min.z&&position.z<=shelterRoofBounds.max.z&&position.y<shelterRoofBounds.min.y;
+    const shelter=additionalShelterAt(position.x,position.z);
+    return underTunnel||Boolean(shelter&&position.y<shelter.roofY);
   }
   function updateRainLanding(index){
     const j=index*3,x=rainPositions[j],z=rainPositions[j+2];
@@ -180,6 +192,8 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
       z>=shelterRoofBounds.min.z&&z<=shelterRoofBounds.max.z){
       height=Math.max(height,shelterRoofBounds.max.y+.02);mound=true;
     }
+    const shelter=additionalShelterAt(x,z);
+    if(shelter){height=Math.max(height,shelter.roofY+.02);mound=true}
     rainLandingHeights[index]=height;rainMoundHits[index]=mound?1:0;
     rainLandingChecks[index*2]=x;rainLandingChecks[index*2+1]=z;
   }
@@ -257,12 +271,14 @@ export function createPrecipitation({THREE,world,camera,rainColor,shelterRoofBou
       const px=rainPositions[j],pz=rainPositions[j+2];
       if(snowIntensity>.05&&rainPositions[j+1]<rainMoundBounds.max.y+1&&
         (rainMoundHits[i]||(!rainMoundBounds.isEmpty()&&px>=rainMoundBounds.min.x&&px<=rainMoundBounds.max.x&&
-          pz>=rainMoundBounds.min.z&&pz<=rainMoundBounds.max.z))&&
+          pz>=rainMoundBounds.min.z&&pz<=rainMoundBounds.max.z)||additionalShelterAt(px,pz))&&
         Math.hypot(px-rainLandingChecks[i*2],pz-rainLandingChecks[i*2+1])>.12)updateRainLanding(i);
       let landing=rainLandingHeights[i];
-      const overRoof=!shelterRoofBounds.isEmpty()&&px>=shelterRoofBounds.min.x&&px<=shelterRoofBounds.max.x&&
+      let overRoof=!shelterRoofBounds.isEmpty()&&px>=shelterRoofBounds.min.x&&px<=shelterRoofBounds.max.x&&
         pz>=shelterRoofBounds.min.z&&pz<=shelterRoofBounds.max.z;
       if(snowIntensity>.05&&overRoof)landing=Math.max(landing,shelterRoofBounds.max.y+.02);
+      const additionalShelter=additionalShelterAt(px,pz);
+      if(additionalShelter){landing=Math.max(landing,additionalShelter.roofY+.02);overRoof=true}
       rainPositions[j+1]-=THREE.MathUtils.lerp(4+rainIntensity*6,1.15,snowIntensity)*dt;
       if(rainPositions[j+1]<=landing){
         if(rainMoundHits[i]||overRoof){

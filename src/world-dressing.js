@@ -765,6 +765,147 @@ function createConePool(group,bounds,groundAt,unregisterCollision,unregisterGrou
   return {kickableCones,registerCone,registerConesIn,unregisterCone,update};
 }
 
+function createNeighborhoodLighting(group,buildings){
+  const lights=[],glowingMaterials=[];
+  function addPointLight(parent,name,color,dayIntensity,nightIntensity,distance,position){
+    const light=new THREE.PointLight(color,dayIntensity,distance,2);
+    light.name=name;light.position.copy(position);light.castShadow=false;parent.add(light);
+    lights.push({light,dayIntensity,nightIntensity});
+  }
+  function addEmissiveBox(parent,name,width,height,depth,position,color,nightIntensity){
+    const material=new THREE.MeshStandardMaterial({
+      color,emissive:color,emissiveIntensity:.025,roughness:.45,metalness:.08
+    });
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),material);
+    mesh.name=name;mesh.position.copy(position);mesh.castShadow=false;mesh.receiveShadow=false;parent.add(mesh);
+    glowingMaterials.push({material,dayIntensity:.025,nightIntensity,
+      dayColor:new THREE.Color(color),nightColor:new THREE.Color(color)});
+    return mesh;
+  }
+  const raycaster=new THREE.Raycaster(),origin=new THREE.Vector3(),direction=new THREE.Vector3();
+  const tangent=new THREE.Vector3(),front=new THREE.Vector3(),center=new THREE.Vector3();
+  const surfaceNormal=new THREE.Vector3(),normalMatrix=new THREE.Matrix3(),hits=[];
+  function findFacadeSurface(site,centerPosition,frontDirection,halfDepth,width,height,minY,heightRatio){
+    tangent.set(frontDirection.z,0,-frontDirection.x).normalize();
+    direction.copy(frontDirection).negate();
+    let best=null,bestScore=Infinity;
+    for(const offsetRatio of [0,-.12,.12,-.24,.24]){
+      for(const ratio of [heightRatio,heightRatio-.08,heightRatio+.08]){
+        origin.copy(centerPosition).addScaledVector(frontDirection,halfDepth+2)
+          .addScaledVector(tangent,width*offsetRatio);
+        origin.y=minY+height*ratio;
+        raycaster.set(origin,direction);raycaster.near=0;raycaster.far=halfDepth*2+5;
+        hits.length=0;raycaster.intersectObject(site.root,true,hits);
+        for(const hit of hits){
+          if(!hit.face)continue;
+          normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+          surfaceNormal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
+          if(Math.abs(surfaceNormal.y)>.55||surfaceNormal.dot(frontDirection)<.45)continue;
+          const score=Math.abs(ratio-heightRatio)+Math.abs(offsetRatio)*.15+hit.distance*.0001;
+          if(score<bestScore){
+            bestScore=score;
+            best={point:hit.point.clone(),normal:surfaceNormal.clone()};
+          }
+          break;
+        }
+      }
+    }
+    return best;
+  }
+  function findAwningUnderside(site,centerPosition,frontDirection,halfDepth,width,height,minY){
+    const up=new THREE.Vector3(0,1,0);
+    let best=null,bestScore=Infinity;
+    for(const depthOffset of [-.35,-.2,-.05,.1]){
+      for(const offsetRatio of [0,-.2,.2]){
+        origin.copy(centerPosition).addScaledVector(frontDirection,halfDepth+depthOffset)
+          .addScaledVector(tangent.set(frontDirection.z,0,-frontDirection.x).normalize(),width*offsetRatio);
+        origin.y=minY+.08;
+        raycaster.set(origin,up);raycaster.near=0;raycaster.far=height;
+        hits.length=0;raycaster.intersectObject(site.root,true,hits);
+        for(const hit of hits){
+          const ratio=(hit.point.y-minY)/height;
+          if(ratio<.48||ratio>.82)continue;
+          const score=Math.abs(ratio-.68)+Math.abs(depthOffset)*.04+Math.abs(offsetRatio)*.02;
+          if(score<bestScore){bestScore=score;best=hit.point.clone()}
+        }
+      }
+    }
+    return best;
+  }
+  function buildArcade(site){
+    if(!site?.bounds||!site.root)return;
+    const bounds=site.bounds,size=bounds.getSize(new THREE.Vector3());
+    if(size.x<=.5||size.y<=1||size.z<=.5)return;
+    bounds.getCenter(center);
+    front.set(-center.x,0,-center.z);
+    if(front.lengthSq()<.01)front.set(0,0,1);
+    front.normalize();
+    const yaw=Math.atan2(front.x,front.z);
+    const halfDepth=Math.abs(front.x)*size.x/2+Math.abs(front.z)*size.z/2;
+    const projectedWidth=Math.abs(front.z)*size.x+Math.abs(front.x)*size.z;
+    site.root.updateWorldMatrix(true,true);
+    const rig=new THREE.Group();rig.name='Arcade night lighting';
+    rig.position.set(center.x,bounds.min.y,center.z);rig.rotation.y=yaw;group.add(rig);
+    rig.updateWorldMatrix(true,true);
+    const interiorPosition=new THREE.Vector3(0,size.y*.57,-halfDepth*.12);
+    addPointLight(rig,'Arcade interior neon light','#9b5cff',.08,.9,9,interiorPosition);
+    const signSurface=findFacadeSurface(site,center,front,halfDepth,projectedWidth,size.y,
+      bounds.min.y,.75);
+    if(signSurface){
+      const localPoint=rig.worldToLocal(signSurface.point.clone().addScaledVector(signSurface.normal,.025));
+      const normalYaw=Math.atan2(signSurface.normal.x,signSurface.normal.z)-yaw;
+      const signRig=new THREE.Group();signRig.name='Arcade roof neon sign lighting';
+      signRig.position.copy(localPoint);signRig.rotation.y=normalYaw;rig.add(signRig);
+      const signWidth=Math.min(projectedWidth*.3,3.8),signHeight=Math.min(size.y*.12,.58);
+      const bar=Math.max(.025,Math.min(.045,signHeight*.09)),halfWidth=signWidth/2,halfHeight=signHeight/2;
+      addEmissiveBox(signRig,'Arcade roof neon sign cyan rail',signWidth,bar,bar,
+        new THREE.Vector3(0,halfHeight,0),'#3bf0ff',.85);
+      addEmissiveBox(signRig,'Arcade roof neon sign magenta rail',signWidth,bar,bar,
+        new THREE.Vector3(0,-halfHeight,0),'#ff3bd4',.85);
+      for(const side of [-1,1]){
+        addEmissiveBox(signRig,'Arcade roof neon sign side rail',bar,signHeight,bar,
+          new THREE.Vector3(side*halfWidth,0,0),side<0?'#ff3bd4':'#3bf0ff',.95);
+      }
+    }
+    const awningHit=findAwningUnderside(site,center,front,halfDepth,projectedWidth,size.y,bounds.min.y);
+    if(awningHit){
+      const awningRig=new THREE.Group();awningRig.name='Arcade awning underside lighting';
+      awningRig.position.copy(awningHit).add(new THREE.Vector3(0,-.018,0));
+      awningRig.rotation.y=yaw;group.add(awningRig);
+      const stripWidth=Math.min(projectedWidth*.58,5.5);
+      addEmissiveBox(awningRig,'Arcade awning underside LED bar',stripWidth,.024,.045,
+        new THREE.Vector3(),'#ff3bd4',.7);
+    }else{
+      const awningSurface=findFacadeSurface(site,center,front,halfDepth,projectedWidth,size.y,
+        bounds.min.y,.66);
+      if(awningSurface){
+        const awningRig=new THREE.Group();awningRig.name='Arcade awning underside lighting';
+        awningRig.position.copy(awningSurface.point).addScaledVector(awningSurface.normal,.025);
+        awningRig.rotation.y=yaw;group.add(awningRig);
+        addEmissiveBox(awningRig,'Arcade awning underside LED bar',Math.min(projectedWidth*.58,5.5),.024,.045,
+          new THREE.Vector3(),'#ff3bd4',.7);
+      }
+    }
+    const pavementWorld=center.clone().addScaledVector(front,halfDepth+.35);
+    pavementWorld.y=bounds.min.y+.3;
+    const pavementPosition=rig.worldToLocal(pavementWorld);
+    addPointLight(rig,'Arcade awning pavement spill light','#38e8ff',0,1.15,8,pavementPosition);
+  }
+  buildArcade(buildings?.arcade?.[0]);
+  return blend=>{
+    for(const state of lights){
+      state.light.intensity=THREE.MathUtils.lerp(state.dayIntensity,state.nightIntensity,blend);
+    }
+    for(const state of glowingMaterials){
+      state.material.emissive.copy(state.dayColor).lerp(state.nightColor,blend);
+      state.material.emissiveIntensity=THREE.MathUtils.lerp(state.dayIntensity,state.nightIntensity,blend);
+      if(state.dayOpacity!==undefined){
+        state.material.opacity=THREE.MathUtils.lerp(state.dayOpacity,state.nightOpacity,blend);
+      }
+    }
+  };
+}
+
 export function createWorldDressing(scene,options={}){
   if(!scene?.isObject3D)throw new TypeError('scene must be a Three.js Object3D');
   const bounds=options.bounds??new THREE.Box3(new THREE.Vector3(-147,0,-121),new THREE.Vector3(147,0,121));
@@ -778,6 +919,7 @@ export function createWorldDressing(scene,options={}){
   buildPerimeterBoundary(group,bounds,bounds.max.y,colliders);
   const materials=buildHorizonSkyline(group,bounds,bounds.max.y);
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
+  const updateNeighborhoodLighting=createNeighborhoodLighting(group,options.neighborhoodBuildings);
   let phone=null,vending=null,alarmCar=null,ambient=null;
   if(roadNetwork){
     const boxGeometry=new THREE.BoxGeometry(1,1,1);
@@ -802,16 +944,20 @@ export function createWorldDressing(scene,options={}){
   const conePool=createConePool(group,bounds,groundAt,options.unregisterCollisionModel??(()=>{}),
     options.unregisterGroundModel??(()=>{}),options.solidCollision);
   if(ambient)for(const cone of ambient.newCones)conePool.registerCone(cone);
-  let glow=0;
+  let glow=0,buildingGlow=0;
   function update(dt,elapsed,timeState,actors){
     if(!Number.isFinite(dt)||dt<0||!Number.isFinite(elapsed)||!Number.isFinite(timeState?.nightBlend)){
       throw new TypeError('update requires non-negative dt, elapsed time, and nightBlend');
     }
     glow=THREE.MathUtils.damp(glow,THREE.MathUtils.clamp(timeState.nightBlend,0,1),3,dt);
+    const buildingLightBlend=timeState.buildingLightBlend??timeState.nightBlend;
+    if(!Number.isFinite(buildingLightBlend))throw new TypeError('Building light blend must be finite');
+    buildingGlow=THREE.MathUtils.damp(buildingGlow,THREE.MathUtils.clamp(buildingLightBlend,0,1),3,dt);
     materials.warmMaterial.emissiveIntensity=.08+glow*1.35;
     materials.coolMaterial.emissiveIntensity=.07+glow*1.15;
     materials.streetMaterial.emissiveIntensity=.06+glow*1.6;
     materials.beaconMaterial.emissiveIntensity=.04+glow*(.35+.85*(.5+.5*Math.sin(elapsed*1.8)));
+    updateNeighborhoodLighting(buildingGlow);
     if(phone&&vending){
       const flicker=1-.18*Math.pow(Math.max(0,Math.sin(elapsed*1.17)),32)*
         (.5+.5*Math.sin(elapsed*27));

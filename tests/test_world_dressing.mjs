@@ -476,6 +476,50 @@ test('distant lights smoothly brighten at night and fade in daylight',()=>{
   assert.throws(()=>dressing.update(.1,0,{}),TypeError);
 });
 
+test('arcade uses two shadowless lights and anchors emissive surfaces to its facade',()=>{
+  function building(name,x,z){
+    const root=new THREE.Group();root.name=name;root.position.set(x,0,z);
+    const shell=new THREE.Mesh(new THREE.BoxGeometry(6,5,4),new THREE.MeshStandardMaterial());
+    shell.position.y=2.5;root.add(shell);root.updateMatrixWorld(true);
+    return {name,root,bounds:new THREE.Box3().setFromObject(root)};
+  }
+  const neighborhoodBuildings={
+    launderette:[building('launderette',22,4)],
+    arcade:[building('arcade',0,24)]
+  };
+  const dressing=createWorldDressing(new THREE.Scene(),{bounds,neighborhoodBuildings});
+  const lights=[];
+  const rig=dressing.group.getObjectByName('Arcade night lighting');
+  assert.ok(rig);
+  rig.traverse(object=>{if(object.isPointLight)lights.push(object)});
+  assert.equal(lights.length,2);
+  assert.ok(lights.every(light=>!light.castShadow));
+  assert.equal(dressing.group.getObjectByName('launderette night lighting'),null);
+  assert.equal(dressing.group.getObjectByName('Launderette flush ceiling fluorescent strip'),null);
+  dressing.update(10,0,{nightBlend:0,buildingLightBlend:0});
+  const day=lights.map(light=>light.intensity);
+  const sign=dressing.group.getObjectByName('Arcade roof neon sign cyan rail');
+  assert.ok(sign);
+  const dayEmissive=sign.material.emissiveIntensity;
+  dressing.update(.05,0,{nightBlend:.42,buildingLightBlend:.5});
+  const transition=lights.map(light=>light.intensity);
+  assert.ok(sign.material.emissiveIntensity>dayEmissive);
+  dressing.update(10,0,{nightBlend:1,buildingLightBlend:1});
+  const night=lights.map(light=>light.intensity);
+  for(let i=0;i<lights.length;i++)assert.ok(day[i]<transition[i]&&transition[i]<night[i]);
+  const awning=dressing.group.getObjectByName('Arcade awning underside LED bar');
+  assert.ok(awning);
+  const wallRay=new THREE.Raycaster(),front=new THREE.Vector3(0,0,-1);
+  for(const surface of [sign,awning]){
+    const position=surface.getWorldPosition(new THREE.Vector3());
+    wallRay.set(position.clone().addScaledVector(front,-1),front);
+    const hit=wallRay.intersectObject(neighborhoodBuildings.arcade[0].root,true)[0];
+    assert.ok(hit,`${surface.name} is not against the arcade facade`);
+    assert.ok(hit.point.distanceTo(position)<.04,`${surface.name} is not flush`);
+    assert.ok(!surface.geometry.type.includes('Sphere'));
+  }
+});
+
 test('sky and camera provide room for the horizon from the playable boundary',()=>{
   const environment=readFileSync(new URL('../src/world-environment.js',import.meta.url),'utf8');
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');

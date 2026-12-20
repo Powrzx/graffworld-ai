@@ -47,6 +47,11 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
     rows.set(`[data-hobby="${id}"]`,{setAttribute(){},
       querySelector(selector){return selector==='[data-value]'?{textContent:''}:{style:{}}}});
   }
+  const buildingRows=new Map();
+  for(const id of ['community-garden','substation-yard','control-yard','launderette','garages','arcade']){
+    const row={textContent:'',classList:{toggle(name,value){this[name]=value}}};
+    buildingRows.set(id,row);rows.set(`[data-building="${id}"]`,row);
+  }
   let queries=0;
   const root={hidden:true,querySelector(selector){queries++;return elements.get(selector)||rows.get(selector)}};
   const brain={currentBpmLabel:'ALERT · 96 BPM',heartbeatIntervalMs:5000,heartbeatAt:1000,
@@ -54,6 +59,10 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
     lastFiredReason:'Curiosity · 82% → investigating the ship beacon.',
     attentionFocus:{kind:'heard',label:'Distant phone ring by Flats',until:2500},
     driveScores:{creativeUrge:.2,scavenge:.4,social:.3,curiosity:.82,food:.1,rest:.05},
+    spatialMemory:{
+      'community-garden':{discovered:true,knownName:'Crooked Timber Hut',nameLearned:false,observations:1},
+      arcade:{discovered:true,knownName:'Retro Arcade',nameLearned:true,observations:3}
+    },
     dailyBuffer:[{text:'Found a £2 coin.',at:1200}],coreBeliefs:[],treasuredMemories:[],
     musicMemory:{'jazzy-boom-bap':{id:'jazzy-boom-bap',label:'Jazzy Boom-Bap · Boom-Bap',listens:5,affinity:.8}},
     hobbies:{streetArt:{xp:35},radioAstronomy:{xp:0},catWhispering:{xp:0},skateCulture:{xp:0},urbanScavenging:{xp:0}},
@@ -71,6 +80,8 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   assert.equal(elements.get('#brainScanDailyPreview').textContent,'Found a £2 coin.');
   assert.equal(elements.get('#brainScanFavoriteTrack').textContent,'Jazzy Boom-Bap · Boom-Bap · 80% fondness');
   assert.equal(elements.get('#brainScanStanding').textContent,'Familiar Face · 24/100');
+  assert.equal(buildingRows.get('community-garden').textContent,'Crooked Timber Hut · MAPPING 1/3');
+  assert.equal(buildingRows.get('arcade').textContent,'Retro Arcade · LEARNED');
 });
 
 test('Blip reset requires a second click and reveals every beacon again',async()=>{

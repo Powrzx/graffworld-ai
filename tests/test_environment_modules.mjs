@@ -6,10 +6,19 @@ const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.u
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
 const environmentSource=readFileSync(new URL('../src/world-environment.js',import.meta.url));
 const {createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
+  dayNightLightingBlend,
   seasonalWeatherWeights,chooseNaturalWeather,weatherFrontDurationMs,manualWeatherHoldMs,
   weatherTransitionDurationMs,validWeatherState}=await import(`data:text/javascript;base64,${environmentSource.toString('base64')}`);
 const hudSource=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
 const {updateWeatherSelect}=await import(`data:text/javascript;base64,${hudSource.toString('base64')}`);
+
+test('building lights ease from daylight through dusk and stay full at night',()=>{
+  assert.equal(dayNightLightingBlend(0),0);
+  assert.equal(dayNightLightingBlend(.21),.5);
+  assert.equal(dayNightLightingBlend(.42),1);
+  assert.equal(dayNightLightingBlend(1),1);
+  assert.throws(()=>dayNightLightingBlend(NaN),TypeError);
+});
 
 test('sky presets and clock transitions retain their lighting and phase',()=>{
   const scene=new THREE.Scene();
@@ -73,6 +82,22 @@ test('precipitation covers a 110-unit field, stays within 32 units, and blends r
   assert.equal(particles.rain.visible,false);
   assert.equal(particles.rainStreaks.visible,false);
   assert.equal(particles.rainSplashes.visible,false);
+});
+
+test('additional awnings provide dry shelter and stop rain at the roof surface',()=>{
+  const world=new THREE.Group(),camera=new THREE.PerspectiveCamera(),shelters=[];
+  let weather='clear',intensity=0;
+  const particles=createPrecipitation({THREE,world,camera,rainColor:'#bad8e8',
+    shelterRoofBounds:new THREE.Box3(),findSceneObject:()=>null,getWeatherMode:()=>weather,
+    getRainIntensity:()=>intensity,additionalShelters:shelters});
+  shelters.push({bounds:new THREE.Box3(new THREE.Vector3(4,0,4),new THREE.Vector3(6,4,6)),roofY:2});
+  weather='rain';intensity=1;particles.setPrecipitation(weather,intensity,true);
+  assert.equal(particles.isUnderSnowShelter(new THREE.Vector3(5,1,5)),true);
+  assert.equal(particles.isUnderSnowShelter(new THREE.Vector3(5,2.1,5)),false);
+  const position=particles.rain.geometry.attributes.position;
+  position.setXYZ(0,5,1,5);
+  particles.updateRainParticles(.016,1);
+  assert.ok(position.getY(0)>2);
 });
 
 test('weather fronts use seasonal weights, bounded durations, manual holds, and gradual blending',()=>{

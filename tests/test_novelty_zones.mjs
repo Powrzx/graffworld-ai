@@ -6,7 +6,37 @@ import test from 'node:test';
 const load=async path=>import(`data:text/javascript;base64,${readFileSync(new URL(path,import.meta.url)).toString('base64')}`);
 const THREE=await load('../vendor/three.module.js');
 const {createNoveltyEngine,createCharacterCollision}=await load('../src/characters-ai.js');
-const {createWorldZoneRegistry,createGraffShop,resolveBlipMemoryZoneId}=await load('../src/poi-interactions.js');
+const {createWorldZoneRegistry,createGraffShop,resolveBlipMemoryZoneId,discoverNeighborhoodBuildings}=
+  await load('../src/poi-interactions.js');
+const {createLocationSubtitle}=await load('../src/ui-hud.js');
+
+test('all six building families discover walkable roofs',()=>{
+  const model=new THREE.Group();
+  function add(name,x,z,width=4,height=3,depth=4){
+    const root=new THREE.Group();root.name=name;root.position.set(x,0,z);
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),new THREE.MeshBasicMaterial());
+    mesh.name=`${name} shell`;mesh.position.y=height/2;root.add(mesh);
+    model.add(root);return root;
+  }
+  add('shedplot',-30,-80);
+  add('substation',-105,-80);
+  const control=new THREE.Group();control.name='substation2.001';model.add(control);
+  const controlMesh=new THREE.Mesh(new THREE.BoxGeometry(5,5,5),new THREE.MeshBasicMaterial());
+  controlMesh.name='substation2';controlMesh.position.set(110,2.5,-80);control.add(controlMesh);
+  add('launderette.001',88,0);
+  add('garages',-50,92);
+  const arcade=new THREE.Group();arcade.name='arcade.001';model.add(arcade);
+  const arcadeMesh=new THREE.Mesh(new THREE.BoxGeometry(6,4,5),new THREE.MeshBasicMaterial());
+  arcadeMesh.name='arcade';arcadeMesh.position.set(0,2,92);arcade.add(arcadeMesh);
+  model.updateMatrixWorld(true);
+  const buildings=discoverNeighborhoodBuildings(THREE,model);
+  for(const key of ['community-garden','substation-yard','control-yard','launderette','garages','arcade']){
+    const site=buildings[key][0];
+    assert.ok(site,`${key} not found`);
+    assert.ok(site.roofSurfaces.some(surface=>surface.y>site.bounds.min.y+1.8),`${key} has no roof`);
+  }
+  assert.equal(buildings['community-garden'].length,1);
+});
 
 test('each character retains only their latest five actions and four visits',()=>{
   const engine=createNoveltyEngine();
@@ -59,6 +89,24 @@ test('registered and subsequently added metadata zones are discovered at world p
   assert.equal(registry.nearest(new THREE.Vector3(22,8,4)),null);
   assert.deepEqual(registry.all()[1].tags,['shade']);
   assert.throws(()=>registry.register({id:'bad',label:'Bad',tags:[],position:()=>null,radius:0}),/Invalid world zone/);
+});
+
+test('all new neighborhood zones render their requested HUD subtitles',()=>{
+  const expected=[
+    ['community-garden','COMMUNITY GARDEN'],['substation-yard','SUBSTATION YARD'],
+    ['control-yard','CONTROL YARD'],['launderette','LAUNDERETTE'],
+    ['garages','LOCK-UP GARAGES'],['arcade','RETRO ARCADE']
+  ];
+  for(const [index,[id,label]] of expected.entries()){
+    const zones=createWorldZoneRegistry(THREE),position=new THREE.Vector3();
+    zones.register({id,label,tags:[],position:()=>position,radius:12});
+    const element={textContent:''};
+    const subtitle=createLocationSubtitle({element,worldZones:zones,
+      tunnelBounds:new THREE.Box3(),moundBounds:new THREE.Box3()});
+    subtitle.update({time:index,mode:'walk',cameraPosition:new THREE.Vector3(0,1.1,0),
+      focusPosition:new THREE.Vector3(0,1.1,0),eyeHeight:1.1});
+    assert.equal(element.textContent,`${label} · DUSK`);
+  }
 });
 
 test('spatial learning maps shop, chippy, bus and uncovered path positions to canonical zones',()=>{

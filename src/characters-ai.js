@@ -325,11 +325,23 @@ const brainPlanLabels={
 export const BLIP_MEMORY_ZONES={
   'graff-shop':'Graff Shop',flats:'Flats',underpass:'Underpass','cut-through':'Cut-Through',
   skatepark:'Skatepark',bossman:"Bossman's 24/7 Counter",chippy:'Late-Night Chippy',
-  'bus-stop':'Bus Stop','central-oval':'Central Oval'
+  'bus-stop':'Bus Stop','central-oval':'Central Oval','community-garden':'Community Garden',
+  'substation-yard':'Substation Yard','control-yard':'Control Yard',launderette:'Launderette',
+  garages:'Lock-up Garages',arcade:'Retro Arcade'
 };
+export const BLIP_BUILDING_NAMES={
+  launderette:{nickname:'Spinning-Window Box',realName:'24-Hour Launderette'},
+  'substation-yard':{nickname:'Humming Brick Box',realName:'Brick Substation'},
+  'control-yard':{nickname:'Tall Ladder Fortress',realName:'Control Yard'},
+  garages:{nickname:'Corrugated Shutter Row',realName:'Lock-Up Garages'},
+  arcade:{nickname:'Neon Blinking Den',realName:'Retro Arcade'},
+  'community-garden':{nickname:'Crooked Timber Hut',realName:'Community Garden'}
+};
+const legacyBlipMemoryZoneIds=['graff-shop','flats','underpass','cut-through','skatepark','bossman','chippy',
+  'bus-stop','central-oval'];
 const musicMoods=['curious','cozy','inspired','playful','overwhelmed','nostalgic'];
 const episodeTypes=['rare-coin','cosmic-can','graffiti-rank','comfy-company','ship-beacon','graffiti-piece',
-  'radio-session','cosmic-fizz','seasonal-weather'];
+  'radio-session','cosmic-fizz','seasonal-weather','building-discovery'];
 const artStyles=['bubble','blockbuster','wildstyle'];
 const artMotifs=['ufo','cats','boombox','skate','cosmic','deep_orbit'];
 const artWords=['ORBIT','STRAY','BLIP','VOID','NEBULA','MEOW','COSMIC','DRIFT'];
@@ -445,7 +457,7 @@ export function validPendingOffering(offering){
 function validTreasuredMemories(memories){
   return Array.isArray(memories)&&memories.length<=5&&memories.every(memory=>
     memory&&typeof memory==='object'&&!Array.isArray(memory)&&typeof memory.id==='string'&&memory.id.length<=128&&
-    ['note','treat','graffiti'].includes(memory.kind)&&typeof memory.text==='string'&&memory.text.length>0&&
+    ['note','treat','graffiti','discovery'].includes(memory.kind)&&typeof memory.text==='string'&&memory.text.length>0&&
     memory.text.length<=200&&Number.isFinite(memory.at)&&memory.at>=0);
 }
 function validArtConcept(concept){
@@ -491,8 +503,20 @@ export function blipMusicMemoryKey(id){
   return `${id.slice(0,100)}-${(hash>>>0).toString(16)}`;
 }
 function emptySpatialMemory(){
-  return Object.fromEntries(Object.keys(BLIP_MEMORY_ZONES).map(id=>[id,
+  const memory=Object.fromEntries(Object.keys(BLIP_MEMORY_ZONES).map(id=>[id,
     {visits:0,fondness:.5,coinsFound:0,totalPenceFound:0,lastFamiliarityAt:0}]));
+  for(const [id,names] of Object.entries(BLIP_BUILDING_NAMES)){
+    Object.assign(memory[id],{isNewStructure:true,discovered:false,knownName:names.nickname,
+      nameLearned:false,observations:0,lastObservedAt:0});
+  }
+  return memory;
+}
+function mergeSpatialMemory(saved){
+  const merged=emptySpatialMemory();
+  for(const [id,zone] of Object.entries(saved||{})){
+    if(merged[id]&&zone&&typeof zone==='object')Object.assign(merged[id],zone);
+  }
+  return merged;
 }
 function emptySprayMemory(){return {starter:0,budget:0,pro:0,cosmic:0}}
 function validBrainPlan(plan){
@@ -505,7 +529,7 @@ function validBrainPlan(plan){
 }
 
 export function validBlipBrain(value){
-  if(!value||![1,2,3,4,5,6].includes(value.version)||!value.traits||!value.drives)return false;
+  if(!value||![1,2,3,4,5,6,7,8].includes(value.version)||!value.traits||!value.drives)return false;
   const validUnit=(record,key)=>Number.isFinite(record[key])&&record[key]>=0&&record[key]<=1;
   if(!brainTraitNames.every(key=>validUnit(value.traits,key))||!brainDriveNames.every(key=>validUnit(value.drives,key)))return false;
   if(!validBrainPlan(value.activeGoalPlan))return false;
@@ -517,13 +541,14 @@ export function validBlipBrain(value){
     !sprays||typeof sprays!=='object'||Array.isArray(sprays)||
     !['starter','budget','pro','cosmic'].every(tier=>Number.isSafeInteger(sprays[tier])&&sprays[tier]>=0&&sprays[tier]<=1000000)||
     Object.keys(sprays).some(tier=>!['starter','budget','pro','cosmic'].includes(tier)))return false;
-  if(!Object.keys(BLIP_MEMORY_ZONES).every(id=>{
+  const validZoneIds=value.version>=7?Object.keys(BLIP_MEMORY_ZONES):legacyBlipMemoryZoneIds;
+  if(!validZoneIds.every(id=>{
     const zone=spatial[id];
     return zone&&Number.isSafeInteger(zone.visits)&&zone.visits>=0&&zone.visits<=1000000&&
       validUnit(zone,'fondness')&&Number.isSafeInteger(zone.coinsFound)&&zone.coinsFound>=0&&zone.coinsFound<=1000000&&
       Number.isSafeInteger(zone.totalPenceFound)&&zone.totalPenceFound>=0&&zone.totalPenceFound<=1000000000&&
       (zone.lastFamiliarityAt===undefined||Number.isFinite(zone.lastFamiliarityAt)&&zone.lastFamiliarityAt>=0);
-  })||Object.keys(spatial).some(id=>!Object.hasOwn(BLIP_MEMORY_ZONES,id)))return false;
+  })||Object.keys(spatial).some(id=>!validZoneIds.includes(id)))return false;
   if(Object.keys(music).length>32||!Object.entries(music).every(([id,track])=>
     typeof id==='string'&&id.length>0&&id.length<=120&&track&&track.id===id&&typeof track.label==='string'&&track.label.length<=120&&
     Number.isSafeInteger(track.listens)&&track.listens>=0&&track.listens<=1000000&&validUnit(track,'affinity')&&
@@ -541,9 +566,17 @@ export function validBlipBrain(value){
     !validTreasuredMemories(value.treasuredMemories)||!validPendingOffering(value.pendingOffering))return false;
   if(value.version<5)return true;
   if(!validBrainScanState(value))return false;
-  return value.version<6||
-    validAttentionFocus(value.attentionFocus)&&validVisitorRitual(value.visitorRitual)&&
-    validDaydreams(value.daydreamHistory,value.daydreamInspiration);
+  if(value.version>=6&&(!validAttentionFocus(value.attentionFocus)||!validVisitorRitual(value.visitorRitual)||
+    !validDaydreams(value.daydreamHistory,value.daydreamInspiration)))return false;
+  return value.version<8||Object.entries(BLIP_BUILDING_NAMES).every(([id,names])=>{
+    const zone=spatial[id];
+    return typeof zone.isNewStructure==='boolean'&&typeof zone.discovered==='boolean'&&
+      typeof zone.nameLearned==='boolean'&&zone.knownName===(zone.nameLearned?names.realName:names.nickname)&&
+      Number.isSafeInteger(zone.observations)&&zone.observations>=0&&zone.observations<=1000000&&
+      Number.isFinite(zone.lastObservedAt)&&zone.lastObservedAt>=0&&
+      zone.isNewStructure===!zone.discovered&&(!zone.discovered||zone.observations>=1)&&
+      (!zone.nameLearned||zone.discovered&&zone.observations>=2);
+  });
 }
 
 export function createBlipBrain(saved=null,random=Math.random){
@@ -572,6 +605,21 @@ export function createBlipBrain(saved=null,random=Math.random){
       restored.visitorRitual=emptyVisitorRitual();restored.daydreamHistory=[];
       restored.daydreamInspiration=null;
     }
+    if(restored.version===6){
+      restored.version=7;restored.spatialMemory=mergeSpatialMemory(restored.spatialMemory);
+    }
+    if(restored.version===7){
+      restored.spatialMemory=mergeSpatialMemory(restored.spatialMemory);
+      for(const [id,names] of Object.entries(BLIP_BUILDING_NAMES)){
+        const zone=restored.spatialMemory[id];
+        if(zone.visits>0&&!zone.discovered)zone.discovered=true;
+        zone.isNewStructure=!zone.discovered;
+        if(!zone.nameLearned)zone.knownName=names.nickname;
+        zone.observations=Math.max(zone.observations,Math.min(2,zone.visits));
+        if(!zone.lastObservedAt)zone.lastObservedAt=zone.lastFamiliarityAt||0;
+      }
+      restored.version=8;
+    }
     if(!Object.hasOwn(restored.artMemory.motifCounts,'deep_orbit'))restored.artMemory.motifCounts.deep_orbit=0;
     return restored;
   }
@@ -581,7 +629,7 @@ export function createBlipBrain(saved=null,random=Math.random){
     if(!Number.isFinite(value)||value<0||value>=1)throw new TypeError('Invalid brain random value');
     traits[key]=Math.round((.42+value*.16)*1000)/1000;
   }
-  return {version:6,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null,
+  return {version:8,traits,drives:{creativeUrge:.5,socialBattery:.5},activeGoalPlan:null,
     spatialMemory:emptySpatialMemory(),musicMemory:{},episodicMemories:[],episodeCooldowns:{},sprayMemory:emptySprayMemory(),
     artMemory:emptyArtMemory(),activeArtConcept:null,hobbies:emptyHobbies(),blipStanding:0,
     treasuredMemories:[],pendingOffering:null,attentionFocus:emptyAttentionFocus(),visitorRitual:emptyVisitorRitual(),
@@ -590,6 +638,45 @@ export function createBlipBrain(saved=null,random=Math.random){
 
 export function resetBlipMind(random=Math.random){
   return createBlipBrain(null,random);
+}
+
+export function initializeBlipBuildingMemory(brain,worldZones){
+  if(!validBlipBrain(brain)||!worldZones||typeof worldZones.all!=='function'){
+    throw new TypeError('Building memory requires a valid Blip brain and world zones');
+  }
+  const registered=new Set(worldZones.all().filter(zone=>
+    Object.hasOwn(BLIP_BUILDING_NAMES,zone.id)&&typeof zone.position==='function'&&zone.position()).map(zone=>zone.id));
+  let changed=false;
+  for(const [id,names] of Object.entries(BLIP_BUILDING_NAMES)){
+    if(!registered.has(id))continue;
+    const memory=brain.spatialMemory[id],knownName=memory.nameLearned?names.realName:names.nickname;
+    const isNewStructure=!memory.discovered;
+    if(memory.knownName!==knownName||memory.isNewStructure!==isNewStructure){
+      memory.knownName=knownName;memory.isNewStructure=isNewStructure;changed=true;
+    }
+  }
+  return changed;
+}
+
+export function observeBlipBuilding(brain,id,{at=Date.now(),earthFamiliarity=0,position=null}={}){
+  const names=BLIP_BUILDING_NAMES[id],memory=brain?.spatialMemory?.[id];
+  if(!names||!memory||!Number.isFinite(at)||at<0||!Number.isFinite(earthFamiliarity)||
+    earthFamiliarity<0||earthFamiliarity>100||
+    (position&&(!['x','y','z'].every(axis=>Number.isFinite(position[axis]))))){
+    throw new TypeError('Building observation is invalid');
+  }
+  if(!memory.discovered){
+    memory.discovered=true;memory.isNewStructure=false;memory.knownName=names.nickname;
+    memory.observations=Math.max(1,memory.observations);memory.lastObservedAt=at;
+    return {type:'first-sight',id,nickname:names.nickname,realName:names.realName,position};
+  }
+  if(memory.nameLearned||at-memory.lastObservedAt<20000)return null;
+  memory.observations=Math.min(1000000,memory.observations+1);memory.lastObservedAt=at;
+  if(memory.observations>=3||(memory.observations>=2&&earthFamiliarity>=65)){
+    memory.nameLearned=true;memory.knownName=names.realName;
+    return {type:'name-learned',id,nickname:names.nickname,realName:names.realName,position};
+  }
+  return {type:'observed',id,nickname:names.nickname,realName:names.realName,position};
 }
 
 export function updateBlipAttentionSpotlight(brain,{position,heading=0,visualTargets=[],soundEvents=[],

@@ -267,6 +267,9 @@
     .brain-scan-decision p,.brain-scan-memory p{margin:5px 0 0;color:var(--hud-muted);font-size:10px;line-height:1.4;overflow-wrap:anywhere}
     .brain-scan-decision .brain-scan-attention{color:#91f0d7}
     .brain-scan-section-title{margin:11px 0 6px;color:#b8a8ff;font-size:9px}
+    .brain-scan-structures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px}
+    .brain-scan-structure{overflow:hidden;color:var(--hud-muted);font:9px ui-monospace,monospace;text-overflow:ellipsis;white-space:nowrap}
+    .brain-scan-structure.is-learned{color:#a5ffe6}
     .brain-scan-drives,.brain-scan-hobbies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px}
     .brain-drive-row,.brain-hobby-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 7px;align-items:center;min-width:0;color:var(--hud-muted);font-size:10px}
     .brain-drive-row b,.brain-hobby-row b{color:var(--hud-text);font:9px ui-monospace,monospace}
@@ -560,6 +563,15 @@
         <p id="brainScanReason">Waiting for the next thought beat.</p>
         <p class="brain-scan-attention" id="brainScanAttention">ATTENTION · SCANNING THE ESTATE</p>
       </div>
+      <div class="brain-scan-section-title">SELF-DISCOVERED BUILDINGS</div>
+      <div class="brain-scan-structures">
+        <div class="brain-scan-structure" data-building="community-garden">Crooked Timber Hut · UNCHARTED</div>
+        <div class="brain-scan-structure" data-building="substation-yard">Humming Brick Box · UNCHARTED</div>
+        <div class="brain-scan-structure" data-building="control-yard">Tall Ladder Fortress · UNCHARTED</div>
+        <div class="brain-scan-structure" data-building="launderette">Spinning-Window Box · UNCHARTED</div>
+        <div class="brain-scan-structure" data-building="garages">Corrugated Shutter Row · UNCHARTED</div>
+        <div class="brain-scan-structure" data-building="arcade">Neon Blinking Den · UNCHARTED</div>
+      </div>
       <div class="brain-scan-section-title">UTILITY DRIVE WEIGHTS</div>
       <div class="brain-scan-drives">
         <div class="brain-drive-row" data-drive="creativeUrge"><span>Creative Urge</span><b data-value>0%</b><i><em data-fill></em></i></div>
@@ -621,7 +633,7 @@
     </div>
     <div class="memory-subhead">GRAFFITI CANVASES · SAVED LOCALLY</div>
     <div class="clear-wall-controls">
-      <select id="clearGraffitiSide" aria-label="Wall to clear"><option value="east">EAST WALL</option><option value="west">WEST WALL</option><option value="billboard">BILLBOARD</option><option value="skate">SKATE LEDGE</option><option value="halfpipe">HALFPIPE</option><option value="funbox">FUNBOX</option></select>
+      <select id="clearGraffitiSide" aria-label="Wall to clear"><option value="east">EAST WALL</option><option value="west">WEST WALL</option><option value="billboard">BILLBOARD</option><option value="skate">SKATE LEDGE</option><option value="halfpipe">HALFPIPE</option><option value="funbox">FUNBOX</option><option value="garage">GARAGE BLOCK</option></select>
       <button id="clearGraffiti" type="button">CLEAR WALL</button>
     </div>
     <div class="memory-subhead">BLIP PROGRESS</div>
@@ -810,23 +822,27 @@
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { isRetiredMusicKey,migrateRetiredMusicValue } from './src/legacy-music.js';
-    import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti } from './src/blip-graffiti-studio.js';
+    import { generateAlienPiece,drawBlipStroke,captureSharedGraffiti,
+      BLIP_GRAFFITI_SURFACE_IDS } from './src/blip-graffiti-studio.js';
     import { sprayCanItems,readSpraySupply,buySprayCan,bestAffordableSprayCan,consumeSprayStroke } from './src/spray-supply.js';
     import { MAX_CURRENCY_PICKUPS,rollCurrency,currencyIntervalMs,formatCurrencyPickup,
       emptyCurrencyState,validCurrencyState,currencyAnchors,chooseCurrencySpawn } from './src/pocket-change.js';
     import { createCharacterCollision,createPlayerPlacement,createNoveltyEngine,interpolateWorldActor,
       registerWorldDressingInteractions,findNearbyPaintCoin,createBlipBrain,scoreBlipActions,
       planBlipGoal,advanceBlipGoal,blipGoalDescription,recordBlipZoneVisit,recordBlipCoinFind,
-      BLIP_MEMORY_ZONES,boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,
+      BLIP_MEMORY_ZONES,BLIP_BUILDING_NAMES,initializeBlipBuildingMemory,observeBlipBuilding,
+      boostBlipZoneFondness,chooseLuckyCoinZone,recordBlipMusicExposure,
       blipMusicMemoryKey,recordBlipEpisode,recordBlipWeatherExperience,recordBlipSprayUse,summarizeBlipLearning,
       chooseGraffitiConcept,recordBlipArtCompletion,resetBlipMind,recordBlipHobbySession,
       queueBlipOffering,resolveBlipOffering,updateBlipCoreBeliefs,updateBlipBrainTelemetry,
       updateBlipAttentionSpotlight,triggerDaydream,recordBlipVisitorRitual,blipVisitorGreeting,
       BLIP_BRAIN_HEARTBEAT_MS } from './src/characters-ai.js';
+    import { discoverNeighborhoodBuildings } from './src/poi-interactions.js';
     import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
       createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
       updateWeatherSelect } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
+      dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,createGraffShop,
@@ -858,7 +874,7 @@
       }catch(error){worldLinkError=error;console.warn('World link could not be loaded:',error)}
     }
     const worldStore=sharedWorld?temporaryWorldStorage(sharedWorld):createWorldStore();
-    const graffitiSides=['east','west','billboard','skate','halfpipe','funbox'];
+    const graffitiSides=BLIP_GRAFFITI_SURFACE_IDS.slice();
     const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>`glow-${side}`)];
     const graffitiImages={};
     const graffitiStudioState={xp:sharedWorld?.x||0,sessions:0,motifs:[],lastWall:null,placements:{east:[],west:[]}};
@@ -1286,6 +1302,7 @@
       get syncRealClock(){return syncRealClock},get simulationMinutes(){return simulationMinutes},
       set simulationMinutes(value){simulationMinutes=value},get timeOfDayMode(){return timeOfDayMode},
       get nightBlend(){return nightBlend},set nightBlend(value){nightBlend=value},
+      get buildingLightBlend(){return dayNightLightingBlend(nightBlend)},
       get weatherMode(){return weatherMode},get snowBlend(){return snowBlend},set snowBlend(value){snowBlend=value},
       get weatherSnowIntensity(){return weatherSnowIntensity},
       get weatherRainIntensity(){return weatherRainIntensity},
@@ -1405,9 +1422,11 @@
       return{name:'texture-image-fallback'};
     });
     let environmentLoaded=false,alienModelLoaded=false,alienModel=null,navigationReady=false,stylizedTrees=null,graffShop=null;
+    let neighborhoodBuildings=null;
     let gravityLeak=null;
     let entrancePortalObject=null,shelterRoofObject=null;
     const shelterRoofBounds=new THREE.Box3(),tunnelZoneBounds=new THREE.Box3(),moundZoneBounds=new THREE.Box3();
+    const additionalWeatherShelters=[];
     const sceneObjectNames=[];
     function prepareBlueLedSource(object){
       if(!object)return;
@@ -1452,9 +1471,10 @@
       updateNightGlowMaterials();
     }
     function registerFlats2Windows(model){
-      let windowMask=null,found=0;
+      let windowMask=null,found=0,expected=0;
       model.traverse(mesh=>{
         if(!mesh.isMesh||!/^flats2.*block/i.test(mesh.name))return;
+        expected++;
         const material=mesh.material;
         if(Array.isArray(material)||!material?.map?.image){
           console.error('Flats2 window texture is missing:',mesh.name);
@@ -1483,12 +1503,12 @@
         nightGlowMaterials.push({material:lit,role:'flats2',baseEmissive:lit.emissive.clone(),nightIntensity:1.1});
         found++;
       });
-      if(found!==3){
-        console.error(`Expected three flats2 blocks with window materials; found ${found}`);
+      if(found!==expected){
+        console.error(`Expected ${expected} flats2 blocks with window materials; found ${found}`);
         showToast('Flats window lighting unavailable');
       }
       updateNightGlowMaterials();
-      return found===3;
+      return expected>0&&found===expected;
     }
     function registerShopWindowGlow(model){
       const mesh=findSceneObject(model,'geometry_0.002');
@@ -1530,11 +1550,16 @@
     }
     function optimizeModelTextures(model){
       const images=new Map(),limit=Math.min(2048,renderer.capabilities.maxTextureSize);
+      const maxAnisotropy=renderer.capabilities.getMaxAnisotropy();
       model.traverse(object=>{
         if(!object.material)return;
         const materials=Array.isArray(object.material)?object.material:[object.material];
         for(const material of materials){
           if(!material)continue;
+          if(material.map?.isTexture){
+            material.map.colorSpace=THREE.SRGBColorSpace;
+            material.map.anisotropy=maxAnisotropy;
+          }
           for(const texture of Object.values(material)){
             if(!texture?.isTexture||!texture.image)continue;
             const image=texture.image;
@@ -1785,7 +1810,7 @@
       event.preventDefault();loadCustomBillboardFile(file);
     });
     const graffitiSurfaces={},graffitiGlowNight={value:0};
-    for(const side of ['east','west','billboard','skate','halfpipe','funbox']){
+    for(const side of graffitiSides){
       const canvas=document.createElement('canvas');canvas.width=graffitiWidth;canvas.height=graffitiHeight;
       const context=canvas.getContext('2d',{willReadFrequently:side==='east'||side==='west'});
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
@@ -1799,7 +1824,7 @@
     }
     const graffitiMeshes=[],graffitiMeshSides=new WeakMap();
     const graffitiRaycaster=new THREE.Raycaster(),graffitiPointer=new THREE.Vector2(),graffitiHits=[];
-    let graffitiWallsReady=false,graffitiDataReady=false,sprayMode=false,sprayDrawing=false;
+    let graffitiWallsReady=false,garageGraffitiReady=false,graffitiDataReady=false,sprayMode=false,sprayDrawing=false;
     let activeSpraySide=null,previousSprayUv=null,sprayStrokeBlueTunnel=false;
     const sprayModeToggle=document.querySelector('#sprayModeToggle');
     const sprayTools=document.querySelector('#sprayTools');
@@ -1810,7 +1835,7 @@
     function updateSprayAvailability(){
       const ready=graffitiWallsReady&&graffitiDataReady;
       sprayModeToggle.disabled=!ready;
-      sprayModeToggle.title=ready?'Toggle drag-to-paint on the walls, billboard and skate structures':'Waiting for the underpass wall canvases';
+      sprayModeToggle.title=ready?'Toggle drag-to-paint on the walls, billboard, skate structures and garage block':'Waiting for the underpass wall canvases';
       billboardNextButton.disabled=!billboardScreenReady;
       billboardUploadButton.disabled=!billboardScreenReady;
       if(!billboardScreenReady)billboardPosterStatus.textContent='NO BILLBOARD';
@@ -1880,6 +1905,17 @@
         showToast('Graffiti canvases could not find both tunnel walls.');
       }
       updateSprayAvailability();
+    }
+    function prepareGarageGraffiti(buildings){
+      for(const site of buildings?.garages||[]){
+        site.root.traverse(mesh=>{
+          if(!mesh.isMesh||!mesh.geometry?.attributes?.uv||!mesh.material)return;
+          const overlay=material=>addGraffitiOverlay(material,'garage');
+          mesh.material=Array.isArray(mesh.material)?mesh.material.map(overlay):overlay(mesh.material);
+          graffitiSurfaces.garage.meshes.push(mesh);graffitiMeshes.push(mesh);graffitiMeshSides.set(mesh,'garage');
+        });
+      }
+      garageGraffitiReady=graffitiSurfaces.garage.meshes.length>0;
     }
     function graffitiWallBounds(side){
       const bounds=new THREE.Box3();
@@ -2495,6 +2531,19 @@
       ufoCrash:createTargetAnchor('UFO Crash Site',-41.75,1),
       billboard:createTargetAnchor('Estate Billboard Approach',-137,-81)
     };
+    targetAnchors.communityGarden=createTargetAnchor('Community Garden',-27,-86);
+    targetAnchors.substationYard=createTargetAnchor('Substation Yard',-107,-85);
+    targetAnchors.controlYard=createTargetAnchor('Control Yard',116,-82);
+    targetAnchors.launderette=createTargetAnchor('Launderette',89,1);
+    targetAnchors.garages=createTargetAnchor('Lock-up Garages',-50,92);
+    targetAnchors.arcade=createTargetAnchor('Retro Arcade',0,92);
+    targetAnchors.gardenRoof=createTargetAnchor('Potting shed roof',-27,-86);
+    targetAnchors.substationRoof=createTargetAnchor('Substation roof',-107,-85);
+    targetAnchors.controlYardRoof=createTargetAnchor('Control yard roof',116,-82);
+    targetAnchors.launderetteBench=createTargetAnchor('Launderette bench',89,1);
+    targetAnchors.launderetteVent=createTargetAnchor('Launderette dryer vent',89,1);
+    targetAnchors.garageRoof=createTargetAnchor('Garage roof',-50,92);
+    targetAnchors.arcadeAwning=createTargetAnchor('Retro arcade awning',0,92);
     targetAnchors.busStop=createTargetAnchor('Bus shelter bench',30,26.7);
     const worldZones=createWorldZoneRegistry(THREE),novelty=createNoveltyEngine();
     let treeShadeAnchor=null,centralOvalAnchor=null;
@@ -2520,6 +2569,14 @@
       position:()=>environmentLoaded?targetAnchors.ufoCrash.position:null,radius:8});
     worldZones.register({id:'bus',label:'Bus Shelter',tags:['shade'],
       position:()=>busStop?targetAnchors.busStop.position:null,radius:7});
+    for(const [id,label,anchor,tags] of [
+      ['community-garden','Community Garden',targetAnchors.communityGarden,['garden','shade']],
+      ['substation-yard','Substation Yard',targetAnchors.substationYard,['industrial','signal']],
+      ['control-yard','Control Yard',targetAnchors.controlYard,['industrial','highGround']],
+      ['launderette','Launderette',targetAnchors.launderette,['shelter','warm']],
+      ['garages','Lock-up Garages',targetAnchors.garages,['taggable','highGround']],
+      ['arcade','Retro Arcade',targetAnchors.arcade,['shelter','social']]
+    ])worldZones.register({id,label,tags,position:()=>neighborhoodBuildings?anchor.position:null,radius:12});
     locationSubtitle=createLocationSubtitle({element:environmentSubtitle,worldZones,tunnelBounds:tunnelZoneBounds,
       moundBounds:moundZoneBounds,landmarks:[
         {id:'skatepark',radius:8,position:()=>halfpipe?.center},
@@ -2590,7 +2647,14 @@
       {id:'underpass',label:'Dry underpass corner',anchor:targetAnchors.shelter,discoveryId:'underpass',opinion:'A dry, blue-lit corner where the road noise softens.'},
       {id:'flats-steps',label:'Warm flats steps',anchor:targetAnchors.councilFlats,discoveryId:'council_flats',opinion:'The warm windows and concrete steps feel safe.'},
       {id:'ufo-hull',label:'Warm humming hull',anchor:targetAnchors.ufoCrash,discoveryId:'ufo_crash_site',opinion:'The familiar hull hums gently against the evening chill.'},
-      {id:'bus-stop',label:'Bus shelter bench',anchor:targetAnchors.busStop,discoveryId:'bus-stop',opinion:'A sheltered bench where strange wheeled creatures pause.'}
+      {id:'bus-stop',label:'Bus shelter bench',anchor:targetAnchors.busStop,discoveryId:'bus-stop',opinion:'A sheltered bench where strange wheeled creatures pause.'},
+      {id:'garden-roof',label:'Potting shed roof',anchor:targetAnchors.gardenRoof,discoveryId:'community-garden',catsOnly:true,opinion:'A quiet rooftop among the garden plots.'},
+      {id:'substation-roof',label:'Substation roof',anchor:targetAnchors.substationRoof,discoveryId:'substation-yard',catsOnly:true,opinion:'A sheltered lookout above the humming brick yard.'},
+      {id:'control-yard-roof',label:'Control yard roof',anchor:targetAnchors.controlYardRoof,discoveryId:'control-yard',catsOnly:true,opinion:'A high, quiet perch over the control yard.'},
+      {id:'launderette-bench',label:'Launderette bench',anchor:targetAnchors.launderetteBench,discoveryId:'launderette',catsOnly:true,opinion:'Warm window light makes this bench feel inviting.'},
+      {id:'launderette-vent',label:'Launderette dryer vent',anchor:targetAnchors.launderetteVent,discoveryId:'launderette',catsOnly:true,opinion:'The dryer vent breathes a steady pocket of warmth.'},
+      {id:'garage-roof',label:'Garage roof',anchor:targetAnchors.garageRoof,discoveryId:'garages',catsOnly:true,opinion:'A corrugated rooftop with a view across the estate.'},
+      {id:'arcade-awning',label:'Retro arcade awning',anchor:targetAnchors.arcadeAwning,discoveryId:'arcade',opinion:'Neon colour and a dry awning make a cozy rainy-day nook.'}
     ];
     let alienHeight=characterHeight,tunnelWorldHeight=0,blipTargetHeight=0,catTargetHeight=0;
     let scaleVerificationLogged=false;
@@ -3296,8 +3360,12 @@
           !companion.escortUfo&&!companion.boxNapState&&!['food-rush','food-greed','startled'].includes(companion.mode)&&
           companion.mode!=='weather-shelter'&&time>=companion.nextSnowShelterAt){
           companion.nextSnowShelterAt=time+5;
-          const shelter=targetAnchors.busStop.position;
-          if(Math.hypot(actor.position.x-shelter.x,actor.position.z-shelter.z)<1.6){
+          const shelter=[targetAnchors.busStop.position,targetAnchors.arcadeAwning.position]
+            .filter((position,index)=>index===0||neighborhoodBuildings?.arcade?.length)
+            .sort((a,b)=>Math.hypot(actor.position.x-a.x,actor.position.z-a.z)-
+              Math.hypot(actor.position.x-b.x,actor.position.z-b.z))[0];
+          if(isUnderSnowShelter(actor.position)||
+            Math.hypot(actor.position.x-shelter.x,actor.position.z-shelter.z)<1.6){
             setCompanionTarget(companion,null,'weather-shelter');
           }else{
             const target=companionGroundTarget(companion,shelter.x,shelter.z,shelter.y,false);
@@ -3906,6 +3974,41 @@
       candidates.sort((a,b)=>a.coverage-b.coverage||a.tie-b.tie);
       return candidates[0]||null;
     }
+    function chooseGaragePaintingSpot(){
+      const candidates=[],raycaster=new THREE.Raycaster();
+      for(const site of neighborhoodBuildings?.garages||[]){
+        const bounds=site.bounds,center=bounds.getCenter(new THREE.Vector3()),meshes=[];
+        site.root.traverse(mesh=>{if(mesh.isMesh&&graffitiMeshSides.get(mesh)==='garage')meshes.push(mesh)});
+        const edges=[
+          {axis:'x',value:bounds.min.x-1.05,sign:1},
+          {axis:'x',value:bounds.max.x+1.05,sign:-1},
+          {axis:'z',value:bounds.min.z-1.05,sign:1},
+          {axis:'z',value:bounds.max.z+1.05,sign:-1}
+        ];
+        for(const edge of edges)for(let index=0;index<7;index++){
+          const fraction=(index+1)/8;
+          const x=edge.axis==='x'?edge.value:THREE.MathUtils.lerp(bounds.min.x,bounds.max.x,fraction);
+          const z=edge.axis==='z'?edge.value:THREE.MathUtils.lerp(bounds.min.z,bounds.max.z,fraction);
+          const y=findWalkableGround(x,z,character.position.y+2,8,.55),point=new THREE.Vector3(x,y??0,z);
+          if(y===null||!isOpenGroundSpot(x,z,y)||isRecentRoamSpot(alienRecentSpots,point)||
+            isRecentRoamSpot(alienBlockedSpots,point))continue;
+          const direction=new THREE.Vector3(center.x-x,0,center.z-z).normalize();
+          raycaster.set(new THREE.Vector3(x,y+characterHeight*.52,z),direction);
+          raycaster.near=0;raycaster.far=8;
+          const hit=raycaster.intersectObjects(meshes,false).find(entry=>entry.uv);
+          if(!hit)continue;
+          const pixel=graffitiPixel('garage',hit.uv),surface=graffitiSurfaces.garage;
+          const left=Math.max(0,Math.floor(pixel.x-80)),top=Math.max(0,Math.floor(pixel.y-65));
+          const width=Math.min(160,graffitiWidth-left),height=Math.min(130,graffitiHeight-top);
+          const pixels=surface.context.getImageData(left,top,width,height).data;
+          let coverage=0;
+          for(let offset=3;offset<pixels.length;offset+=64)coverage+=pixels[offset];
+          candidates.push({position:point,lookAt:hit.point.clone(),coverage,tie:Math.random()});
+        }
+      }
+      candidates.sort((a,b)=>a.coverage-b.coverage||a.tie-b.tie);
+      return candidates[0]||null;
+    }
     let activeAlienGraffiti=null,lastAlienGraffitiAt=0,emptySprayShakeUntil=0;
     function startEmptySprayShake(time){
       emptySprayShakeUntil=time+1.3;
@@ -3970,7 +4073,8 @@
       alienSprayCanGroup.visible=true;
       thoughtBubble.textContent=`${artConcept.word} in ${artConcept.style}: ${artConcept.inspirationNote}.`;
       if(blipBrain.activeGoalPlan)thoughtBubble.textContent=`${blipGoalDescription(blipBrain)} — ${thoughtBubble.textContent}`;
-      const location=side==='billboard'?'estate billboard':side==='funbox'?'funbox':side==='halfpipe'?'halfpipe':side==='skate'?'skate ledge':`${side} tunnel wall`;
+      const location=side==='billboard'?'estate billboard':side==='funbox'?'funbox':side==='halfpipe'?'halfpipe':
+        side==='skate'?'skate ledge':side==='garage'?'garage block':`${side} tunnel wall`;
       thoughtBubble.style.display='block';log(`Started spraying a new piece on the ${location}.`);
     }
     const alienSprayArmRotation=new THREE.Euler(),alienSprayArmQuaternion=new THREE.Quaternion();
@@ -4273,9 +4377,54 @@
       blipSightRaycaster.intersectObjects(collisionMeshes,false,blipSightHits);
       return !blipSightHits.some(hit=>!targetSurface||distance-hit.distance>1);
     }
+    function buildingSightPoint(site){
+      const bounds=site.bounds,center=bounds.getCenter(new THREE.Vector3());
+      const dx=character.position.x-center.x,dz=character.position.z-center.z;
+      const point=new THREE.Vector3();
+      if(Math.abs(dx)>=Math.abs(dz)){
+        point.x=dx>=0?bounds.max.x:bounds.min.x;
+        point.z=THREE.MathUtils.clamp(character.position.z,bounds.min.z,bounds.max.z);
+      }else{
+        point.x=THREE.MathUtils.clamp(character.position.x,bounds.min.x,bounds.max.x);
+        point.z=dz>=0?bounds.max.z:bounds.min.z;
+      }
+      point.y=THREE.MathUtils.clamp(character.position.y+characterHeight*.65,
+        bounds.min.y+.1,Math.max(bounds.min.y+.1,bounds.max.y-.1));
+      return point;
+    }
+    function recordBuildingDiscovery(event,now){
+      if(!ownsBlipBrain()||!event||event.type==='observed')return;
+      const firstSight=event.type==='first-sight';
+      const memoryId=`building:${event.id}`;
+      const diary=firstSight
+        ?`[DISCOVERY] I noticed the ${event.nickname} near the estate paths. Its shape feels oddly familiar.`
+        :`[DISCOVERY] I learned that the ${event.nickname} is called the ${event.realName}.`;
+      if(firstSight){
+        sensoryPauseUntil=Math.max(sensoryPauseUntil,clock.elapsedTime+THREE.MathUtils.randFloat(3,5));
+        blipBrain.currentBpmLabel='CURIOUS · 68 BPM';blipBrain.heartbeatAt=now;
+        blipBrain.attentionFocus={kind:'eyeing',label:event.nickname,at:now,until:now+5000,
+          x:event.position.x,y:event.position.y,z:event.position.z};
+        thoughtBubble.textContent=`Whoa... when did that ${event.nickname} appear?`;
+      }else{
+        thoughtBubble.textContent=`Aha! The ${event.nickname} is a ${event.realName}!`;
+        observePersonality({id:memoryId,category:'research',label:event.realName,delta:2,
+          opinion:`The ${event.nickname} is called the ${event.realName}; this place feels a little less mysterious now.`,
+          mood:'curious',cooldown:0});
+      }
+      const treasured=blipBrain.treasuredMemories.find(entry=>entry.id===memoryId);
+      if(treasured){treasured.text=diary;treasured.at=now}
+      else{
+        blipBrain.treasuredMemories.push({id:memoryId,kind:'discovery',text:diary,at:now});
+        blipBrain.treasuredMemories=blipBrain.treasuredMemories.slice(-5);
+      }
+      recordBlipEpisode(blipBrain,'building-discovery',diary,now,0);
+      thoughtBubble.style.display='block';playAlienAnimation('look');
+      log(diary);saveBlipBrain();renderBlipLearning();renderBlipIntent();
+    }
     function scanBlipAttention(now){
       if(!ownsBlipBrain()||!alienModelLoaded)return;
-      const visualTargets=[];
+      const visualTargets=[],buildingSightings=[];
+      const idleScan=!alienDecisionTarget&&!activeAlienGraffiti&&!isSleeping&&Math.random()<.22;
       for(const coin of coins){
         if(coin.value!==200&&coin.value!==500)continue;
         const point=coin.group.position;
@@ -4287,7 +4436,18 @@
       if(offering?.phase==='waiting'&&hasBlipSightline(offering.position,offering.kind==='graffiti')){
         visualTargets.push({label:offering.label,position:offering.position});
       }
-      const idleScan=!alienDecisionTarget&&!activeAlienGraffiti&&!isSleeping&&Math.random()<.22;
+      const forwardX=Math.sin(character.rotation.y),forwardZ=Math.cos(character.rotation.y);
+      for(const [id,names] of Object.entries(BLIP_BUILDING_NAMES)){
+        const site=neighborhoodBuildings?.[id]?.[0];
+        if(!site)continue;
+        const point=buildingSightPoint(site),dx=point.x-character.position.x,dz=point.z-character.position.z;
+        const distance=Math.hypot(dx,dz),dot=distance>.01?(dx*forwardX+dz*forwardZ)/distance:1;
+        if(distance>22||!idleScan&&dot<Math.cos(65*Math.PI/180)||!hasBlipSightline(point,true))continue;
+        const memory=blipBrain.spatialMemory[id],label=memory?.knownName||names.nickname;
+        const position={x:point.x,y:point.y,z:point.z};
+        visualTargets.push({label,position});
+        buildingSightings.push({id,position,distance});
+      }
       const focus=updateBlipAttentionSpotlight(blipBrain,{position:character.position,
         heading:character.rotation.y,visualTargets,soundEvents:pendingBlipSounds,now,idleScan});
       pendingBlipSounds=[];
@@ -4296,6 +4456,19 @@
         thoughtBubble.textContent=`I heard ${focus.label.toLowerCase()}. Let me listen for a moment.`;
         thoughtBubble.style.display='block';playAlienAnimation('look');
       }
+      let buildingEvent=null,buildingChanged=false;
+      buildingSightings.sort((a,b)=>a.distance-b.distance);
+      for(const sighting of buildingSightings){
+        const event=observeBlipBuilding(blipBrain,sighting.id,{at:now,
+          earthFamiliarity:alienMemory.familiarity,position:sighting.position});
+        if(!event)continue;
+        buildingChanged=true;
+        if(event.type==='first-sight'||event.type==='name-learned'){
+          buildingEvent=event;break;
+        }
+      }
+      if(buildingEvent)recordBuildingDiscovery(buildingEvent,now);
+      else if(buildingChanged)saveBlipBrain();
     }
     function coinIsInBlipSpotlight(point){
       const focus=blipBrain.attentionFocus;
@@ -4457,7 +4630,7 @@
       else if(weather.value==='drizzle')changeNeed('calm',-.018*dt);
       if(soundOn)changeNeed('calm',-.045*dt);
       const led=anchorPosition(targetAnchors.led);
-      const nearComfySpot=comfySpots.some(spot=>comfySpotState.discovered.includes(spot.id)&&
+      const nearComfySpot=comfySpots.some(spot=>!spot.catsOnly&&comfySpotState.discovered.includes(spot.id)&&
         Math.hypot(character.position.x-spot.anchor.position.x,character.position.z-spot.anchor.position.z)<2.7);
       const nearLed=Math.hypot(character.position.x-led.x,character.position.z-led.z)<1.9;
       const nearBench=Math.hypot(character.position.x-targetAnchors.bench.position.x,character.position.z-targetAnchors.bench.position.z)<1.8;
@@ -4560,7 +4733,10 @@
     for(const spot of comfySpots){
       if(hasDiscovery(spot.discoveryId)&&!comfySpotState.discovered.includes(spot.id))comfySpotState.discovered.push(spot.id);
     }
-    if(!comfySpotState.discovered.includes(comfySpotState.favorite))comfySpotState.favorite=comfySpotState.discovered[0];
+    if(!comfySpots.some(spot=>spot.id===comfySpotState.favorite&&!spot.catsOnly&&
+      comfySpotState.discovered.includes(spot.id))){
+      comfySpotState.favorite=comfySpots.find(spot=>spot.id==='underpass')?.id||comfySpotState.discovered[0];
+    }
     let restingComfySpotId=comfySpotState.favorite;
     function saveComfySpotState(){
       try{worldStore.setItem('underpassComfySpots',JSON.stringify(comfySpotState))}
@@ -4696,7 +4872,7 @@
       const spot=comfySpots.find(entry=>entry.id===id);if(!spot)return false;
       if(!comfySpotState.discovered.includes(id)){
         comfySpotState.discovered.push(id);
-        comfySpotState.favorite=id;
+        if(!spot.catsOnly)comfySpotState.favorite=id;
         saveComfySpotState();renderComfySpots();
         recordDiscovery(`comfy-spot:${id}`,`Comfy Spot · ${spot.label}`,spot.opinion,0);
         return true;
@@ -4704,8 +4880,10 @@
       return false;
     }
     function getFavoriteComfySpot(){
-      return comfySpots.find(spot=>spot.id===comfySpotState.favorite&&comfySpotState.discovered.includes(spot.id))
-        ||comfySpots.find(spot=>spot.id===comfySpotState.discovered[0])||comfySpots[0];
+      return comfySpots.find(spot=>spot.id===comfySpotState.favorite&&!spot.catsOnly&&
+        comfySpotState.discovered.includes(spot.id))
+        ||comfySpots.find(spot=>!spot.catsOnly&&comfySpotState.discovered.includes(spot.id))
+        ||comfySpots.find(spot=>!spot.catsOnly)||comfySpots[0];
     }
     function markComfySpotVisited(id){
       const spot=comfySpots.find(entry=>entry.id===id);if(!spot)return;
@@ -4724,8 +4902,7 @@
       log(`New Discovery — ${label}. ${opinion}`);showToast(`NEW DISCOVERY · ${label}`);
       if(id.startsWith('offering:'))observePersonality({id:`item:${label.toLowerCase()}`,category:'item',label,
         opinion:'A little Earth mystery worth looking at again.',mood:'curious',creativity:2});
-      const comfySpot=comfySpots.find(spot=>spot.discoveryId===id);
-      if(comfySpot)adoptComfySpot(comfySpot.id);
+      for(const comfySpot of comfySpots.filter(spot=>spot.discoveryId===id))adoptComfySpot(comfySpot.id);
       return true;
     }
     function unlockCompanionMemory(){
@@ -5427,6 +5604,8 @@
       if(anchorY===null)throw new Error('No walkable ground at the shelter entrance');
       targetAnchors.busStop.position.set(30,anchorY,26.7);targetAnchors.busStop.updateMatrixWorld(true);
       busStop={shelter,bus,brake,brakeLight,signCanvas,signContext,signTexture,textContext,roadZ,phase:'waiting',nextAt:180,phaseAt:0,lastBoard:-1,blipAssigned:false,blipVisited:false};
+      const shelterBounds=new THREE.Box3().setFromObject(shelter);
+      additionalWeatherShelters.push({bounds:shelterBounds,roofY:shelterBounds.max.y-.15});
       document.querySelector('#waitForBusButton').disabled=false;
       renderer.shadowMap.needsUpdate=true;
     }
@@ -5599,6 +5778,45 @@
       }
       drawBusBoard(time);
     }
+    function placeNeighborhoodAnchor(anchor,site,surface=null,offsetX=0,offsetZ=0){
+      if(!site)return;
+      const base=surface?.center||site.bounds.getCenter(new THREE.Vector3());
+      const x=base.x+offsetX,z=base.z+offsetZ;
+      let y=surface?.y;
+      if(y===undefined){
+        if(offsetX||offsetZ)y=findWalkableGround(x,z,site.bounds.min.y+.55,2,.55);
+        if(y===null||y===undefined)y=site.bounds.min.y;
+      }
+      anchor.position.set(x,y,z);anchor.updateMatrixWorld(true);
+    }
+    function positionNeighborhoodAnchors(){
+      const chooseRoof=site=>site?.roofSurfaces.slice().sort((a,b)=>a.y-b.y).pop()||null;
+      const frontOf=site=>{
+        const center=site?.bounds.getCenter(new THREE.Vector3())||new THREE.Vector3();
+        const direction=new THREE.Vector3(-center.x,0,-center.z);
+        return direction.lengthSq()>.01?direction.normalize():new THREE.Vector3(0,0,1);
+      };
+      const garden=neighborhoodBuildings?.['community-garden']?.[0];
+      const substation=neighborhoodBuildings?.['substation-yard']?.[0];
+      const controlYard=neighborhoodBuildings?.['control-yard']?.[0];
+      const laundry=neighborhoodBuildings?.launderette?.[0];
+      const garage=neighborhoodBuildings?.garages?.[0];
+      const arcade=neighborhoodBuildings?.arcade?.[0];
+      for(const [anchor,site] of [
+        [targetAnchors.communityGarden,garden],[targetAnchors.substationYard,substation],
+        [targetAnchors.controlYard,controlYard],[targetAnchors.launderette,laundry],
+        [targetAnchors.garages,garage],[targetAnchors.arcade,arcade]
+      ])placeNeighborhoodAnchor(anchor,site);
+      placeNeighborhoodAnchor(targetAnchors.gardenRoof,garden,chooseRoof(garden));
+      placeNeighborhoodAnchor(targetAnchors.substationRoof,substation,chooseRoof(substation));
+      placeNeighborhoodAnchor(targetAnchors.controlYardRoof,controlYard,chooseRoof(controlYard));
+      placeNeighborhoodAnchor(targetAnchors.garageRoof,garage,chooseRoof(garage));
+      const laundryFront=frontOf(laundry),arcadeFront=frontOf(arcade);
+      placeNeighborhoodAnchor(targetAnchors.launderetteBench,laundry,null,laundryFront.x*1.3,laundryFront.z*1.3);
+      placeNeighborhoodAnchor(targetAnchors.launderetteVent,laundry,null,
+        laundryFront.z*1.2,-laundryFront.x*1.2);
+      placeNeighborhoodAnchor(targetAnchors.arcadeAwning,arcade,null,arcadeFront.x*1.2,arcadeFront.z*1.2);
+    }
     const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/graffworld_neighborhood.glb?v=2',import.meta.url).href,{onLoaded:model=>{
       suppressEmbeddedUfo(model);
       sceneObjectNames.length=0;
@@ -5608,6 +5826,22 @@
       model.scale.setScalar(1/exportScale);
       model.position.set(1.8405389785766602,.34496140480041504,-.8429827690124512).multiplyScalar(-1/exportScale);
       model.updateMatrixWorld(true);sceneModelSlot.updateMatrixWorld(true);
+      neighborhoodBuildings=discoverNeighborhoodBuildings(THREE,model);
+      for(const type of ['community-garden','substation-yard','control-yard','launderette','garages','arcade']){
+        if(!neighborhoodBuildings[type].length)throw new Error(`Neighborhood building group missing: ${type}`);
+      }
+      const arcadeSite=neighborhoodBuildings.arcade[0],arcadeBounds=arcadeSite.bounds;
+      const arcadeCenter=arcadeBounds.getCenter(new THREE.Vector3());
+      const arcadeFront=Math.hypot(arcadeCenter.x,arcadeCenter.z)>.01
+        ?new THREE.Vector3(-arcadeCenter.x,0,-arcadeCenter.z).normalize():new THREE.Vector3(0,0,-1);
+      const arcadeHalfWidth=Math.min(3.2,(arcadeBounds.max.x-arcadeBounds.min.x)*.34);
+      const arcadeShelterBounds=new THREE.Box3(
+        new THREE.Vector3(arcadeCenter.x-arcadeHalfWidth,arcadeBounds.min.y,
+          arcadeFront.z<0?arcadeBounds.min.z-1.6:arcadeBounds.max.z-1.6),
+        new THREE.Vector3(arcadeCenter.x+arcadeHalfWidth,arcadeBounds.max.y,
+          arcadeFront.z<0?arcadeBounds.min.z+1.1:arcadeBounds.max.z+1.1));
+      additionalWeatherShelters.push({bounds:arcadeShelterBounds,
+        roofY:Math.min(arcadeBounds.max.y-.15,arcadeBounds.min.y+3.4)});
       repairGrassUvs(model);
       const tunnelRoof=findSceneObject(model,'Tunnel | concrete roof slab');
       const tunnelFloor=findSceneObject(model,'Tunnel floor');
@@ -5629,6 +5863,7 @@
       const tunnelGrassCap=findSceneObject(model,'Grass cap | flat over tunnel roof');
       if(tunnelGrassCap)tunnelGrassCap.visible=true;
       prepareGraffitiWalls(model);
+      prepareGarageGraffiti(neighborhoodBuildings);
       prepareBillboardScreen(model);
       registerNightGlowMaterials(model,'flats');
       flatsLoaded=registerFlats2Windows(model);
@@ -5660,11 +5895,15 @@
       }catch(error){console.error('Graff Shop could not be initialized:',error);showToast('GRAFF SHOP COULD NOT BE PLACED')}
       registerCollisionModel(model);
       registerGroundModel(model);
+      positionNeighborhoodAnchors();
       const estateBounds=new THREE.Box3().setFromObject(estateGround);
       setPlayableBounds(estateBounds,.5);
       playerEstateBounds=estateBounds.clone();
       playerEstateBounds.min.x+=collisionRadius+.5;playerEstateBounds.min.z+=collisionRadius+.5;
       playerEstateBounds.max.x-=collisionRadius+.5;playerEstateBounds.max.z-=collisionRadius+.5;
+      if(ownsBlipBrain()&&initializeBlipBuildingMemory(blipBrain,worldZones)){
+        saveBlipBrain();renderBlipIntent();
+      }
       try{walkLadders.install(model)}
       catch(error){console.error('Walkable ladders could not be installed:',error);showToast('LADDERS COULD NOT BE PLACED')}
       try{skateLedge=skatepark.createSkateLedge(model)}
@@ -5722,6 +5961,7 @@
       try{
         if(!grassland?.isMesh)throw new Error('The oval grassland mesh is missing');
         worldDressing=createWorldDressing(world,{bounds:estateBounds,groundSurfaces:[estateGround,grassland],
+          neighborhoodBuildings,
           streetlampHeads:skateArea?[skateArea.fillLight.getWorldPosition(new THREE.Vector3())]:[],
           vendingAnchor:graffShop?.target.position||null,
           getGroundHeight:(x,z,y)=>findWalkableGround(x,z,y,2,.55),
@@ -5744,7 +5984,7 @@
         worldDressing.update(1,0,skyState);
       }catch(error){
         console.error('Road network could not be created:',error);showToast('ROAD NETWORK COULD NOT BE PLACED');
-        if(!worldDressing)worldDressing=createWorldDressing(world,{bounds:estateBounds});
+        if(!worldDressing)worldDressing=createWorldDressing(world,{bounds:estateBounds,neighborhoodBuildings});
       }
       renderer.shadowMap.needsUpdate=true;
       updateBillboardAnchorGround();
@@ -6647,6 +6887,7 @@
       shelter_from_rain:{
         'HEAVY RAIN':["Proper rain now. Tucking in here till it passes.","The roof's doing its job. Let the rain have the road.","Rain rattling overhead; this dry patch will do nicely.","I'll wait under the concrete a bit. No rush in weather like this.","The tunnel feels almost cosy when the rain comes down hard."],
         'LIGHT DRIZZLE':["A bit of drizzle in the air. I'll keep to the covered side.","Little drops on the path; shelter's not a bad shout.","Just enough rain to make the lights shimmer. Staying tucked in.","The roof keeps the worst of that drizzle off my head.","Soft rain, warm concrete. Could be a lot worse."],
+        SNOW:["The flakes are lovely, but I will watch them from under the awning.","A dry roof and a view of the snow. That feels just right.","Tucking in while the pavements turn white.","The snow can have the rooftops; I will keep my feet warm."],
         default:["A quiet spot under the roof. I'll pause here a moment.","This covered bit feels calmer than the road above.","Taking the sheltered way through tonight.","The concrete keeps the sky at arm's length.","I'll stay under cover and let the evening settle."]
       },
       stare_at_blue_led:{
@@ -6728,13 +6969,14 @@
         .map(entry=>(entry.text||'').toLowerCase());
       const recentlySheltered=recentDiaryText.some(text=>text.includes('shelter')||text.includes('ducked under'));
       const recentlyNoticedBlueLed=recentDiaryText.some(text=>text.includes('blue led')||text.includes('blue lights'));
-      if(worldState.weather_mode==='HEAVY RAIN')weights.shelter_from_rain+=recentlySheltered?7:13;
+      if(worldState.weather_mode==='HEAVY RAIN'||worldState.weather_mode==='SNOW')
+        weights.shelter_from_rain+=recentlySheltered?7:13;
       else if(worldState.weather_mode==='LIGHT DRIZZLE')weights.shelter_from_rain+=2;
       weights.stare_at_blue_led+=recentlyNoticedBlueLed?2:5;
       const previousAction=alienTargetActions.includes(worldState.current_action)?worldState.current_action:worldState.last_target_action;
       for(const action of alienTargetActions){
         if(action!==previousAction)continue;
-        if(action==='shelter_from_rain'&&worldState.weather_mode==='HEAVY RAIN')weights[action]*=.65;
+        if(action==='shelter_from_rain'&&['HEAVY RAIN','SNOW'].includes(worldState.weather_mode))weights[action]*=.65;
         else weights[action]*=.28;
       }
       const actionAnchors={
@@ -8048,12 +8290,13 @@
     function assignAlienTarget(action){
       if(action==='paint_graffiti'&&(blipSpraySupply.level<=0||!graffitiWallsReady))action='wander';
       if(action==='inspect_billboard'&&!billboardScreenReady)action='wander';
-      let graffitiSide=null;
+      let graffitiSide=null,weatherShelterAnchor=null;
       let position,objectName,zoneId=null,lookAt=null,animation='walk';
       if(action==='paint_graffiti'){
         const canControlReady=billboardState.graffitiSessions>=3||needs.wonder>=82;
         const masterBurner=blipBrain.hobbies.streetArt.xp>=75&&billboardScreenReady&&Math.random()<.65;
         graffitiSide=masterBurner?'billboard':
+          garageGraffitiReady&&Math.random()<.16?'garage':
           skateArea&&Math.random()<.18?'funbox':
           halfpipe&&Math.random()<.18?'halfpipe':
           skateLedge&&Math.random()<.25?'skate':
@@ -8072,6 +8315,10 @@
         }else if(graffitiSide==='funbox'){
           position=skateArea.graffitiApproach.clone();objectName='Funbox Graffiti';
           lookAt=graffitiWallCenter('funbox');
+        }else if(graffitiSide==='garage'){
+          const spot=chooseGaragePaintingSpot();
+          if(!spot)return assignAlienTarget('wander');
+          position=spot.position;objectName='Garage block graffiti';lookAt=spot.lookAt;
         }else{
           const spot=chooseTunnelPaintingSpot(graffitiSide);
           if(!spot)return assignAlienTarget('wander');
@@ -8095,8 +8342,13 @@
         position=anchorPosition(targetAnchors.ufoCrash);objectName=targetAnchors.ufoCrash.name;
         lookAt=ufoCrashCenter.clone().add(new THREE.Vector3(0,2.1,0));animation='look';
       }else if(action==='shelter_from_rain'){
-        position=targetAnchors.shelter.position.clone();
-        objectName=shelterRoofObject?.name||targetAnchors.shelter.name;
+        const shelters=[targetAnchors.shelter,targetAnchors.busStop];
+        if(neighborhoodBuildings?.arcade?.length)shelters.push(targetAnchors.arcadeAwning);
+        shelters.sort((a,b)=>Math.hypot(character.position.x-a.position.x,character.position.z-a.position.z)-
+          Math.hypot(character.position.x-b.position.x,character.position.z-b.position.z));
+        weatherShelterAnchor=shelters[0];position=weatherShelterAnchor.position.clone();
+        objectName=weatherShelterAnchor===targetAnchors.shelter
+          ?shelterRoofObject?.name||targetAnchors.shelter.name:weatherShelterAnchor.name;
       }else if(action==='visit_boombox'){
         position=targetAnchors.shelter.position.clone();objectName='Boombox';
         lookAt=boombox.position.clone();animation='look';
@@ -8127,7 +8379,9 @@
         }
         position.y=groundY;
       }
-      const tunnelAction=['inspect_entrance','explore_underpass','shelter_from_rain','stare_at_blue_led','paint_graffiti','visit_boombox'].includes(action);
+      const tunnelAction=['inspect_entrance','explore_underpass','stare_at_blue_led','visit_boombox'].includes(action)||
+        action==='paint_graffiti'&&['east','west'].includes(graffitiSide)||
+        action==='shelter_from_rain'&&weatherShelterAnchor===targetAnchors.shelter;
       const hillWaypoints=action==='wander'?hillAccessWaypoints(position):[];
       const shopWaypoints=(action==='wander'&&(zoneId||/Bossman/i.test(objectName))||['skate','halfpipe','funbox'].includes(graffitiSide))
         ?shopAccessWaypoints(position).slice(0,-1):[];
@@ -8140,7 +8394,7 @@
         action,position:firstWaypoint.position.clone(),objectName:firstWaypoint.objectName,
         waypoints,lookAt,reached:false,pace:chooseAlienPace(action),zoneId,
         graffitiSide,
-        arrivalAnimation:/GraffitiWall/.test(objectName)||action==='visit_boombox'||
+        arrivalAnimation:/GraffitiWall/.test(objectName)||graffitiSide==='garage'||action==='visit_boombox'||
           worldDressing?.curiosityTargets.some(target=>target.id===zoneId)||
           (action==='wander'&&Math.random()<.35)?'look':undefined
       };
@@ -8407,6 +8661,7 @@
       for(const ritual of pendingVisitorRituals.splice(0))recordVisitorRitual(ritual,true);
       if(!hadBrainAuthority){
         hadBrainAuthority=true;alienDecisionTarget=null;nextAlienDecisionAt=time;nextBrainEvaluation=0;
+        if(neighborhoodBuildings)initializeBlipBuildingMemory(blipBrain,worldZones);
         saveBlipBrain();renderBlipIntent();
       }
       blipBrain.drives.creativeUrge=Math.min(1,blipBrain.drives.creativeUrge+dt/480);
@@ -9143,6 +9398,7 @@
 
     const {rain,rainSplashes,configureRainShelter,isUnderSnowShelter,initializeRainParticles,updateRainParticles,setPrecipitation}=
       createPrecipitation({THREE,world,camera,rainColor,shelterRoofBounds,findSceneObject,
+        additionalShelters:additionalWeatherShelters,
         getWeatherMode:()=>weatherMode,getRainIntensity:()=>rainIntensity,
         getSnowIntensity:()=>weatherSnowIntensity});
     function updateSnowReaction(time){
@@ -10554,7 +10810,13 @@
           chippy:'is heading towards the warm chippy hatch.',
           shop:"is joining me outside Bossman's shop.",
           trees:'is coming over to share the shade beneath the trees.',
-          billboard:'is joining me by the towering billboard.'
+          billboard:'is joining me by the towering billboard.',
+          'community-garden':'is joining me among the community garden plots.',
+          'substation-yard':'is stopping by the quiet substation yard.',
+          'control-yard':'is coming over to watch the control yard.',
+          launderette:'is waiting beneath the launderette lights.',
+          garages:'is joining me outside the lock-up garages.',
+          arcade:'is coming to shelter under the arcade awning.'
         };
         const names=participants.join(' and '),verb=participants.length>1?'are':'is';
         log(skateScene?'Binx is heading for the crates to watch the skating.':
@@ -10872,6 +11134,12 @@
           }else if(alienDecisionTarget.action==='wander'&&/ridge/i.test(alienDecisionTarget.objectName)){
             changeNeed('wonder',6);renderNeeds();
             log('Stopped on the grassy ridge to look out over the estate.');playAlienAnimation('look');
+          }else if(alienDecisionTarget.action==='wander'&&
+            ['community-garden','substation-yard','control-yard','launderette','garages','arcade']
+              .includes(alienDecisionTarget.zoneId)){
+            const zone=worldZones.all().find(entry=>entry.id===alienDecisionTarget.zoneId);
+            if(zone)recordDiscovery(zone.id,zone.label,`The ${zone.label.toLowerCase()} has become a familiar part of the neighborhood.`,7);
+            playAlienAnimation('look');
           }
           if(alienDecisionTarget.needsGoal==='snack'){
             recordDiscovery('bossman_shop',"Bossman's 24/7 Shop",'The bright counter and warm lights make this little shop feel welcoming.',8);

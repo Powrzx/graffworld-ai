@@ -9,7 +9,8 @@ const {createBlipBrain,validBlipBrain,scoreBlipActions,planBlipGoal,advanceBlipG
   resetBlipMind,recordBlipHobbySession,blipHobbyLevel,blipStandingTier,queueBlipOffering,
   resolveBlipOffering,validPendingOffering,updateBlipBrainTelemetry,updateBlipCoreBeliefs,
   favoriteBlipMusicTrack,recordBlipWeatherExperience,updateBlipAttentionSpotlight,triggerDaydream,
-  recordBlipVisitorRitual,blipVisitorGreeting}=
+  recordBlipVisitorRitual,blipVisitorGreeting,BLIP_BUILDING_NAMES,initializeBlipBuildingMemory,
+  observeBlipBuilding}=
   await import(`data:text/javascript;base64,${source.toString('base64')}`);
 const input=(changes={})=>({needs:{energy:80,fullness:80,wonder:70,joy:70,calm:80},
   paintLevel:100,pocketChange:0,nightBlend:0,weather:'clear',canBuyFood:false,hasCats:true,canPaint:true,...changes});
@@ -61,10 +62,27 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   const versionFive={...legacy,version:5};
   delete versionFive.attentionFocus;delete versionFive.visitorRitual;
   delete versionFive.daydreamHistory;delete versionFive.daydreamInspiration;
+  const versionSix={...legacy,version:6,spatialMemory:Object.fromEntries(
+    Object.entries(legacy.spatialMemory).filter(([id])=>!['community-garden','substation-yard','control-yard',
+      'launderette','garages','arcade'].includes(id)))};
+  const versionSeven={...legacy,version:7,spatialMemory:structuredClone(legacy.spatialMemory)};
+  for(const id of Object.keys(BLIP_BUILDING_NAMES)){
+    const zone=versionSeven.spatialMemory[id];
+    delete zone.isNewStructure;delete zone.discovered;delete zone.knownName;
+    delete zone.nameLearned;delete zone.observations;delete zone.lastObservedAt;
+  }
+  versionSeven.spatialMemory.arcade.visits=1;
   const migratedFive=createBlipBrain(versionFive);
-  assert.equal(versionOne.version,6);
-  assert.equal(migrated.version,6);
-  assert.equal(migratedFive.version,6);
+  const migratedSix=createBlipBrain(versionSix);
+  const migratedSeven=createBlipBrain(versionSeven);
+  assert.equal(versionOne.version,8);
+  assert.equal(migrated.version,8);
+  assert.equal(migratedFive.version,8);
+  assert.equal(migratedSix.version,8);
+  assert.equal(migratedSeven.version,8);
+  assert.equal(migratedSeven.spatialMemory.arcade.discovered,true);
+  assert.equal(migratedSeven.spatialMemory.arcade.isNewStructure,false);
+  assert.equal(migratedSeven.spatialMemory.arcade.nameLearned,false);
   assert.deepEqual(Object.keys(migrated.spatialMemory),Object.keys(BLIP_MEMORY_ZONES));
   assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,1000),.2);
   assert.equal(recordBlipZoneVisit(migrated,'graff-shop',90,95,1001),0);
@@ -95,6 +113,45 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   assert.equal(migrated.dailyBuffer.length,0);
   assert.deepEqual(Object.keys(migrated.driveScores),['creativeUrge','scavenge','social','curiosity','food','rest']);
   assert.equal(validBlipBrain(migrated),true);
+});
+
+test('building memory initializes as uncharted, learns real names after sightings, and resets cleanly',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  const zones={all:()=>Object.keys(BLIP_BUILDING_NAMES).map(id=>({id,position:()=>({x:1,y:0,z:1})}))};
+  brain.spatialMemory.arcade.isNewStructure=false;
+  assert.equal(initializeBlipBuildingMemory(brain,zones),true);
+  assert.equal(brain.spatialMemory.arcade.isNewStructure,true);
+  assert.equal(initializeBlipBuildingMemory(brain,zones),false);
+  for(const [id,names] of Object.entries(BLIP_BUILDING_NAMES)){
+    const memory=brain.spatialMemory[id];
+    assert.equal(memory.isNewStructure,true);
+    assert.equal(memory.discovered,false);
+    assert.equal(memory.knownName,names.nickname);
+    assert.equal(memory.nameLearned,false);
+  }
+  const first=observeBlipBuilding(brain,'launderette',{at:1000,position:{x:1,y:1,z:2}});
+  assert.equal(first.type,'first-sight');
+  assert.equal(first.nickname,'Spinning-Window Box');
+  assert.equal(brain.spatialMemory.launderette.isNewStructure,false);
+  assert.equal(brain.spatialMemory.launderette.knownName,'Spinning-Window Box');
+  assert.equal(observeBlipBuilding(brain,'launderette',{at:20999}),null);
+  assert.equal(observeBlipBuilding(brain,'launderette',{at:21000,earthFamiliarity:20}).type,'observed');
+  const learned=observeBlipBuilding(brain,'launderette',{at:41000,earthFamiliarity:20});
+  assert.equal(learned.type,'name-learned');
+  assert.equal(brain.spatialMemory.launderette.knownName,'24-Hour Launderette');
+  assert.equal(brain.spatialMemory.launderette.nameLearned,true);
+  assert.equal(validBlipBrain(brain),true);
+
+  const familiar=createBlipBrain(null,()=>.5);
+  observeBlipBuilding(familiar,'arcade',{at:1000});
+  assert.equal(observeBlipBuilding(familiar,'arcade',{at:21000,earthFamiliarity:65}).type,'name-learned');
+  const reset=resetBlipMind(()=>.5);
+  for(const [id,names] of Object.entries(BLIP_BUILDING_NAMES)){
+    assert.equal(reset.spatialMemory[id].isNewStructure,true);
+    assert.equal(reset.spatialMemory[id].discovered,false);
+    assert.equal(reset.spatialMemory[id].knownName,names.nickname);
+    assert.equal(reset.spatialMemory[id].nameLearned,false);
+  }
 });
 
 test('attention spotlight respects forward vision, idle scans, and hearing distance',()=>{

@@ -1,5 +1,8 @@
 // Coordinates are in a 1024 × 512 logical canvas. The caller supplies any
 // transform needed to fit that canvas into its destination.
+export const BLIP_GRAFFITI_SURFACE_IDS=Object.freeze([
+  'east','west','billboard','skate','halfpipe','funbox','garage'
+]);
 const PALETTES = [
   ['#52d9b8', '#b5ff8b', '#fc77b6', '#6e65cf'],
   ['#75cfff', '#a8ffcb', '#ffbc68', '#7668d8'],

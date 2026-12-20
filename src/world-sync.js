@@ -21,8 +21,8 @@ const hostManagedValues=new Set(['underpassNeeds','underpassAlienMemory','underp
   'underpassRadioTransmissions','underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn',
   'underpassBlipRequests','underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory',
   'underpassSleepState','underpassWeatherState']);
-const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox',
-  'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox']);
+const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox','garage',
+  'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox','glow-garage']);
 
 export function isOnlineWorld(location,fileSaveSupported=false){
   return /^https?:$/.test(location.protocol)&&!fileSaveSupported&&

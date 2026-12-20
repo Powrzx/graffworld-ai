@@ -98,6 +98,26 @@ test('seasonal weather state is validated, host-managed, and synchronized',async
   assert.match(host.errors.at(-1).message,/Invalid shared value/);
 });
 
+test('discovered building names synchronize and persist only from the elected host',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const brain=createBlipBrain(null,()=>.5);
+  Object.assign(brain.spatialMemory.arcade,{isNewStructure:false,discovered:true,
+    knownName:'Retro Arcade',nameLearned:true,observations:3,lastObservedAt:5000});
+  const state=JSON.stringify(brain);
+  host.sync.setValue('underpassBlipBrain',state);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassBlipBrain').at(-1)[1],state);
+  guest.sync.setValue('underpassBlipBrain',JSON.stringify({...brain,
+    spatialMemory:{...brain.spatialMemory,arcade:{...brain.spatialMemory.arcade,knownName:'Wrong Name'}}}));
+  await settle();
+  assert.equal(host.values.filter(([name])=>name==='underpassBlipBrain').length,0);
+  room.runSaves();await settle();
+  assert.equal(room.writes.at(-1).values.underpassBlipBrain,state);
+  host.sync.setValue('underpassBlipBrain',JSON.stringify({...brain,
+    spatialMemory:{...brain.spatialMemory,arcade:{...brain.spatialMemory.arcade,knownName:'Wrong Name'}}}));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+});
+
 function fakeRoom(initial={walls:{},values:{}}){
   const channels=new Set(),messages=[],writes=[],timers=new Map();
   let nextTimer=0,data=structuredClone(initial);
@@ -287,6 +307,7 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   assert.equal(host.sync.isHost(),true);assert.equal(guest.sync.isGuest(),true);
   const image=`data:image/webp;base64,${'a'.repeat(130000)}`;
   guest.sync.setWall('east',image);
+  guest.sync.setWall('garage',image);
   guest.sync.setValue('underpassGuestbook','[{"name":"A","message":"Hello"}]');
   guest.sync.setValue('underpassGeminiKey','must-not-leak');
   guest.sync.setValue('underpassNeeds','{"energy":0}');
@@ -294,19 +315,21 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null},cats:{Binx:cat,Chip:cat}});
   guest.sync.sendPose({blip:{x:9}});
   await settle();
-  assert.deepEqual(host.walls,[['east',image]]);
+  assert.deepEqual(host.walls,[['east',image],['garage',image]]);
   assert.deepEqual(host.values,[['underpassGuestbook','[{"name":"A","message":"Hello"}]']]);
   assert.equal(guest.poses.length,1);assert.equal(guest.poses[0].blip.x,1);
   assert.equal(room.messages.some(message=>JSON.stringify(message).includes('must-not-leak')),false);
   assert.ok(room.messages.filter(message=>message.event==='wall').length>=3);
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).walls.east,image);
+  assert.equal(room.writes.at(-1).walls.garage,image);
   assert.equal(room.writes.at(-1).values.underpassGuestbook,'[{"name":"A","message":"Hello"}]');
   assert.deepEqual(guest.walls,[['east',image]]);
   room.disconnect([...room.channels][0]);await settle();
   assert.equal(guest.sync.isHost(),true);
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).walls.east,image);
+  assert.equal(room.writes.at(-1).walls.garage,image);
   assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
 });
 

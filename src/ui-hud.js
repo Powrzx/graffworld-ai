@@ -6,6 +6,11 @@ const brainScanHobbyNames={
   streetArt:'Street Art',radioAstronomy:'Radio Astronomy',catWhispering:'Cat Whispering',
   skateCulture:'Skate Culture',urbanScavenging:'Urban Scavenging'
 };
+const brainScanBuildingNames={
+  launderette:'Spinning-Window Box','substation-yard':'Humming Brick Box',
+  'control-yard':'Tall Ladder Fortress',garages:'Corrugated Shutter Row',
+  arcade:'Neon Blinking Den','community-garden':'Crooked Timber Hut'
+};
 const brainScanHobbyLevels=xp=>xp>=75?'Master':xp>=55?'Obsessed':xp>=35?'Hobbyist':'Curious';
 const brainStandingTier=value=>value>=80?'Cosmic Kin':value>=50?'Trusted Mate':value>=20?'Familiar Face':'A New Face';
 const brainScanGoalNames={
@@ -52,6 +57,16 @@ export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAI
   const attention=brain.attentionFocus;
   query('#brainScanAttention').textContent=attention&&attention.kind!=='none'&&attention.until>now
     ?`${attention.kind==='heard'?'HEARD':'EYEING'} · ${attention.label}`:'ATTENTION · SCANNING THE ESTATE';
+  for(const [id,nickname] of Object.entries(brainScanBuildingNames)){
+    const row=query(`[data-building="${id}"]`);
+    if(!row)continue;
+    const memory=brain.spatialMemory?.[id];
+    row.textContent=memory?.nameLearned
+      ?`${memory.knownName} · LEARNED`
+      :memory?.discovered?`${nickname} · MAPPING ${Math.min(3,memory.observations)}/3`
+        :`${nickname} · UNCHARTED`;
+    row.classList.toggle('is-learned',Boolean(memory?.nameLearned));
+  }
 
   const driveEntries=Object.entries(brain.driveScores||{});
   const leadingDrive=driveEntries.sort((a,b)=>b[1]-a[1])[0]?.[0];
@@ -105,7 +120,9 @@ export function createInteractionPrompt(root=document.body){
 
 export function createLocationSubtitle({element,worldZones,tunnelBounds,moundBounds,landmarks=[]}){
   const labels={skatepark:'DIY SKATEPARK',chippy:'LATE-NIGHT CHIPPY',shop:"BOSSMAN'S 24/7",'graff-shop':'GRAFF SHOP',
-    billboard:'THE BILLBOARD',ufo:'CRASH SITE',trees:'CRASH SITE'};
+    billboard:'THE BILLBOARD',ufo:'CRASH SITE',trees:'CRASH SITE','community-garden':'COMMUNITY GARDEN',
+    'substation-yard':'SUBSTATION YARD','control-yard':'CONTROL YARD',launderette:'LAUNDERETTE',
+    garages:'LOCK-UP GARAGES',arcade:'RETRO ARCADE'};
   let location='THE CUT-THROUGH',phase='DUSK',nextUpdate=0;
   function render(){
     const text=`${location} · ${phase}`;

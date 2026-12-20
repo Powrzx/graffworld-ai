@@ -2,6 +2,11 @@
 
 A cozy low-poly sandbox for an alien, two cats, and graffiti hangouts.
 
+The neighborhood GLB includes the community garden, Substation Alpha, the
+control yard, launderette, lock-up garages, and retro arcade. Their authored
+mesh geometry supplies collision and walkable surfaces; location zones, Comfy
+Spots, and garage graffiti are registered from the loaded scene.
+
 The distant hills and skyline are generated outside the playable ground by
 `src/world-dressing.js`, with a sealed hillside, grounded lampposts, and windows
 and lights that respond to the time of day. Its unified road and pavement
@@ -27,12 +32,14 @@ Install Git, then use VS Code's Source Control view to initialize the
 repository, review and commit the files below, and publish the branch to
 GitHub. Enable Pages in the repository settings after publishing.
 
-The required `assets/models/graffworld_neighborhood.glb` is approximately
-23.3 MiB, below Cloudflare Pages' 25 MiB per-file limit. Oversized color
-textures were resized to 2048px and duplicate images were shared; the updated
-cement ground maps remain unchanged. The three flats are embedded at their
-Blender positions; do not load a separate flats model on top of them. The
-original Blender export remains in the local-only `source_blender/` folder.
+The current working `assets/models/graffworld_neighborhood.glb` is
+approximately 34.4 MiB. It is below GitHub's 100 MiB per-file limit, but above
+Cloudflare Pages' 25 MiB asset limit; use GitHub Pages or reduce/externally
+host the model for Cloudflare Pages. The model includes the community garden, substation yard, control yard,
+launderette, lock-up garages and retro arcade. Blip learns their names after
+encountering each structure. The flats are embedded at their Blender positions;
+do not load a separate flats model on top of them. The original Blender export
+remains in the local-only `source_blender/` folder.
 After the existing world alignment, the flat ground's top is at approximately
 `y = 0.04365`; roads follow the actual terrain and use offsets above it.
 

@@ -123,9 +123,83 @@ export function createWorldZoneRegistry(THREE){
   return {register,discover,nearest,all:()=>Array.from(zones.values())};
 }
 
+function neighborhoodBuildingType(name){
+  const normalized=String(name||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(normalized.startsWith('substation2'))return 'control-yard';
+  if(normalized.startsWith('shedplot'))return 'community-garden';
+  if(normalized.startsWith('substation'))return 'substation-yard';
+  if(normalized.startsWith('launderette'))return 'launderette';
+  if(normalized.startsWith('garages'))return 'garages';
+  if(normalized.startsWith('arcade'))return 'arcade';
+  return null;
+}
+
+function discoverWalkableSurfaces(THREE,root,bounds){
+  const raycaster=new THREE.Raycaster(),origin=new THREE.Vector3(),down=new THREE.Vector3(0,-1,0);
+  const normalMatrix=new THREE.Matrix3(),normal=new THREE.Vector3(),hits=[];
+  const spanX=bounds.max.x-bounds.min.x,spanZ=bounds.max.z-bounds.min.z;
+  const samples=7,levels=[];
+  for(let ix=0;ix<samples;ix++)for(let iz=0;iz<samples;iz++){
+    const x=bounds.min.x+spanX*(ix+.5)/samples,z=bounds.min.z+spanZ*(iz+.5)/samples;
+    origin.set(x,bounds.max.y+1,z);raycaster.set(origin,down);
+    raycaster.far=bounds.max.y-bounds.min.y+2;hits.length=0;
+    raycaster.intersectObject(root,true,hits);
+    for(const hit of hits){
+      if(!hit.face)continue;
+      normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+      normal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
+      if(Math.abs(normal.y)<.72)continue;
+      let level=levels.find(entry=>Math.abs(entry.y-hit.point.y)<.18);
+      if(!level){level={y:hit.point.y,points:[],samples:new Set()};levels.push(level)}
+      const sample=`${ix}:${iz}`;
+      if(level.samples.has(sample))continue;
+      level.samples.add(sample);level.points.push(hit.point.clone());
+    }
+  }
+  return levels.filter(level=>level.points.length>=2).map(level=>{
+    const center=new THREE.Vector3(),surfaceBounds={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};
+    for(const point of level.points){
+      center.add(point);surfaceBounds.minX=Math.min(surfaceBounds.minX,point.x);
+      surfaceBounds.maxX=Math.max(surfaceBounds.maxX,point.x);
+      surfaceBounds.minZ=Math.min(surfaceBounds.minZ,point.z);
+      surfaceBounds.maxZ=Math.max(surfaceBounds.maxZ,point.z);
+    }
+    center.multiplyScalar(1/level.points.length);
+    return {y:center.y,center,sampleCount:level.points.length,bounds:surfaceBounds};
+  }).sort((a,b)=>a.y-b.y);
+}
+
+export function discoverNeighborhoodBuildings(THREE,model){
+  if(!THREE?.Box3||!THREE?.Raycaster||!model?.isObject3D||typeof model.traverse!=='function'){
+    throw new TypeError('Neighborhood building discovery requires Three.js and a loaded model');
+  }
+  model.updateWorldMatrix(true,true);
+  const buildings={
+    'community-garden':[],'substation-yard':[],'control-yard':[],
+    launderette:[],garages:[],arcade:[]
+  };
+  model.traverse(object=>{
+    const type=neighborhoodBuildingType(object.name);
+    if(!type)return;
+    for(let parent=object.parent;parent&&parent!==model;parent=parent.parent){
+      if(neighborhoodBuildingType(parent.name)===type)return;
+    }
+    const bounds=new THREE.Box3().setFromObject(object,true);
+    if(bounds.isEmpty())return;
+    const walkableSurfaces=discoverWalkableSurfaces(THREE,object,bounds);
+    buildings[type].push({
+      name:object.name,root:object,bounds,walkableSurfaces,
+      roofSurfaces:walkableSurfaces.filter(surface=>surface.y>=bounds.min.y+1.8&&surface.sampleCount>=3)
+    });
+  });
+  return buildings;
+}
+
 const brainZoneAliases={
   'graff-shop':'graff-shop',flats:'flats',underpass:'underpass','cut-through':'cut-through',
-  skatepark:'skatepark',shop:'bossman',chippy:'chippy',bus:'bus-stop','central-oval':'central-oval'
+  skatepark:'skatepark',shop:'bossman',chippy:'chippy',bus:'bus-stop','central-oval':'central-oval',
+  'community-garden':'community-garden','substation-yard':'substation-yard','control-yard':'control-yard',
+  launderette:'launderette',garages:'garages',arcade:'arcade'
 };
 
 export function resolveBlipMemoryZoneId(worldZones,position){
