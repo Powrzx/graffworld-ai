@@ -337,8 +337,31 @@ export function createProceduralFootstepAudio({getAudioState}){
 
 const blipToolHandlers=[
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
-  'direct_graffiti_piece','social_chirp','publish_estate_zine','compose_boombox_beat'
+  'direct_graffiti_piece','social_chirp','publish_estate_zine','compose_boombox_beat','assemble_sculpture'
 ];
+export const SCULPTURE_PARTS=Object.freeze(['crate','cone','antenna','plate','wheel']);
+const sculptureMoods=['curious','cozy','inspired','playful','overwhelmed','nostalgic'];
+const validSculptureParts=parts=>Array.isArray(parts)&&parts.length>=3&&parts.length<=5&&
+  parts.every(part=>SCULPTURE_PARTS.includes(part));
+export function validSculptures(value){
+  return Array.isArray(value)&&value.length<=4&&new Set(value.map(item=>item?.id)).size===value.length&&
+    value.every(item=>item&&typeof item==='object'&&!Array.isArray(item)&&
+      typeof item.id==='string'&&/^sculpture-[a-z0-9-]{1,60}$/.test(item.id)&&
+      typeof item.title==='string'&&item.title.trim().length>0&&item.title.length<=100&&
+      typeof item.concept==='string'&&item.concept.trim().length>0&&item.concept.length<=80&&
+      typeof item.inspiration==='string'&&item.inspiration.trim().length>0&&item.inspiration.length<=100&&
+      sculptureMoods.includes(item.mood)&&validSculptureParts(item.parts)&&
+      ['x','y','z'].every(axis=>Number.isFinite(item[axis])&&Math.abs(item[axis])<10000)&&
+      Number.isFinite(item.at)&&item.at>=0);
+}
+export function createSculptureRecipe({id,concept,parts,mood,inspiration,position,at=Date.now()}){
+  const clean=value=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim():'';
+  concept=clean(concept);inspiration=clean(inspiration);
+  const recipe={id,title:`${concept} · Orbit Assembly`,concept,parts:Array.isArray(parts)?parts.slice():parts,
+    mood,inspiration,x:position?.x,y:position?.y,z:position?.z,at};
+  if(!validSculptures([recipe]))throw new TypeError('Invalid sculpture recipe');
+  return recipe;
+}
 const blipToolWallIds=['east','west','billboard','skate','halfpipe','funbox',
   'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
 function toolArgsMatch(args,required,optional=[]){
@@ -349,6 +372,11 @@ function toolArgsMatch(args,required,optional=[]){
 export function validateBlipToolArguments(name,args){
   if(['publish_estate_zine','compose_boombox_beat'].includes(name)&&
     (args===undefined||toolArgsMatch(args,[])))return {};
+  if(name==='assemble_sculpture'&&toolArgsMatch(args,['concept','parts'])&&
+    typeof args.concept==='string'&&args.concept.trim().length>0&&args.concept.trim().length<=80&&
+    validSculptureParts(args.parts)){
+    return {concept:args.concept.trim(),parts:args.parts.slice()};
+  }
   if(name==='search_earth_archive'&&toolArgsMatch(args,['topic'])&&
     typeof args.topic==='string'&&args.topic.trim().length>0&&args.topic.trim().length<=80){
     return {topic:args.topic.trim()};

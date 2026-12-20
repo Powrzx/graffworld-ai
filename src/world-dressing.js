@@ -1,7 +1,71 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
-import { controlYardRoofDecks } from './poi-interactions.js';
+import { controlYardRoofDecks,validSculptures } from './poi-interactions.js';
+
+export function createBlipSculpture({world,recipe,createCanvas=()=>document.createElement('canvas')}){
+  if(!world||!validSculptures([recipe])||typeof createCanvas!=='function'){
+    throw new TypeError('Sculpture requires a world and valid recipe');
+  }
+  const group=new THREE.Group();group.name=`Blip Sculpture · ${recipe.id}`;
+  group.position.set(recipe.x,recipe.y,recipe.z);
+  const palette={curious:'#70c2b9',cozy:'#d19b71',inspired:'#ad8de0',playful:'#e3ae74',
+    overwhelmed:'#819cab',nostalgic:'#b6a8c9'};
+  let hash=0;for(const letter of recipe.inspiration)hash=(hash*31+letter.codePointAt(0))>>>0;
+  const tint=new THREE.Color(palette[recipe.mood]).lerp(new THREE.Color(hash&0xffffff),.22);
+  const salvage=new THREE.MeshStandardMaterial({color:tint,roughness:.72,metalness:.25,flatShading:true});
+  const dark=new THREE.MeshStandardMaterial({color:'#303e42',roughness:.85,flatShading:true});
+  const glow=new THREE.MeshStandardMaterial({color:tint,emissive:tint,emissiveIntensity:1.2,flatShading:true});
+  const add=(geometry,material,x,y,z)=>{
+    const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);
+    mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;
+  };
+  add(new THREE.BoxGeometry(.78,.1,.78),dark,0,.05,0);
+  let height=.1;
+  for(const part of recipe.parts){
+    if(part==='crate'){
+      add(new THREE.BoxGeometry(.5,.4,.5),salvage,0,height+.2,0);height+=.4;
+    }else if(part==='cone'){
+      add(new THREE.ConeGeometry(.24,.5,6),salvage,0,height+.25,0);height+=.5;
+    }else if(part==='antenna'){
+      add(new THREE.BoxGeometry(.36,.1,.36),dark,0,height+.05,0);
+      add(new THREE.CylinderGeometry(.025,.025,.42,6),salvage,0,height+.31,0);
+      add(new THREE.OctahedronGeometry(.11,0),glow,0,height+.57,0);height+=.68;
+    }else if(part==='plate'){
+      add(new THREE.BoxGeometry(.6,.1,.48),salvage,0,height+.05,0);height+=.1;
+    }else if(part==='wheel'){
+      add(new THREE.TorusGeometry(.22,.07,6,12),dark,0,height+.29,0);height+=.58;
+    }
+  }
+  const canvas=createCanvas();canvas.width=512;canvas.height=192;
+  const context=canvas.getContext('2d');if(!context)throw new Error('Sculpture plaque canvas unavailable');
+  context.fillStyle='#243338';context.fillRect(0,0,512,192);
+  context.fillStyle='#d5f2d9';context.font='bold 27px monospace';
+  function writeLines(text,y,maxLines){
+    const words=text.split(/\s+/),lines=[];let line='';
+    for(const word of words){
+      const next=line?`${line} ${word}`:word;
+      if(line&&context.measureText(next).width>472){lines.push(line);line=word}else line=next;
+    }
+    if(line)lines.push(line);
+    for(const [index,value] of lines.slice(0,maxLines).entries())context.fillText(value,20,y+index*32,472);
+  }
+  writeLines(recipe.title,37,2);
+  context.font='22px monospace';writeLines(`Inspired by ${recipe.inspiration}`,112,2);
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  const plaque=new THREE.Mesh(new THREE.PlaneGeometry(.72,.27),
+    new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+  plaque.position.set(0,.25,.405);group.add(plaque);world.add(group);group.updateMatrixWorld(true);
+  return {group,plaquePosition:new THREE.Vector3(recipe.x,recipe.y,recipe.z+.405),dispose(){
+    world.remove(group);
+    const materials=new Set();
+    group.traverse(object=>{
+      object.geometry?.dispose();
+      if(object.material)for(const material of Array.isArray(object.material)?object.material:[object.material])materials.add(material);
+    });
+    for(const material of materials){material.map?.dispose();material.dispose()}
+  }};
+}
 
 export function createZineMailbox({world,position,rotation=0}){
   if(!world||!position)throw new TypeError('Zine mailbox requires a position and world');

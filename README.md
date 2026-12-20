@@ -87,6 +87,10 @@ Blip can also compose up to three eight-bar procedural beats for the same
 crate. Their patterns are saved with the world, reset with Blip's mind, and
 play through the boombox's spatial audio and volume controls; enabling audio
 still requires the visitor's interaction.
+
+Blip can assemble up to four salvaged-part sculptures at clear, level sites.
+Walk close to a plaque to read its title and inspiration. Sculpture recipes
+are saved with the world and cleared when Blip's mind is reset.
 `python server.py --export-tracks`
 lists every local MP3, including ignored files: do not commit its output unless
 the corresponding audio is actually included and you have distribution rights.

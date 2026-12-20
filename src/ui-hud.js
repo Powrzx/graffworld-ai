@@ -286,6 +286,18 @@ export function formatEarthResearchEntry(entry){
   return `${label?`${label} · `:''}${entry.title}: ${entry.interpretation}`;
 }
 
+export function createSculpturePlaque(root=document){
+  const dialog=root.querySelector('#sculpturePlaqueDialog'),title=root.querySelector('#sculpturePlaqueTitle');
+  const inspiration=root.querySelector('#sculpturePlaqueInspiration'),close=root.querySelector('#sculpturePlaqueClose');
+  if(!dialog||!title||!inspiration||!close)throw new TypeError('Sculpture plaque elements are unavailable');
+  close.addEventListener('click',()=>dialog.close());
+  return {open(recipe){
+    title.textContent=recipe.title;
+    inspiration.textContent=`Inspired by ${recipe.inspiration}`;
+    if(!dialog.open)dialog.showModal();
+  }};
+}
+
 export function createZineReader({root=document,getIssues,showToast}){
   const dialog=root.querySelector('#zineDialog'),canvas=dialog?.querySelector('canvas');
   const context=canvas?.getContext('2d'),previous=dialog?.querySelector('[data-zine-prev]');

@@ -29,7 +29,8 @@ const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhone
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
   rollCosmicTelescopeUfoSighting,
   createArcadeCabinetController,validLaunderetteState,createCosmicGardenState,
-  validCosmicGardenState,plantCosmicSeed,createBoomboxBeatsState,composeBoomboxBeat}=await import(poiUrl);
+  validCosmicGardenState,plantCosmicSeed,createBoomboxBeatsState,composeBoomboxBeat,
+  createSculptureRecipe,validSculptures}=await import(poiUrl);
 const {captureSharedGraffiti,validGarageCoOpState}=await import(artUrl);
 
 test('boombox state accepts the six catalog tracks and safely migrates older selections',()=>{
@@ -75,6 +76,26 @@ test('composed beats are validated, persisted, and managed only by the host',asy
   assert.deepEqual(JSON.parse(room.writes.at(-1).values.underpassBoomboxBeats),state);
   host.sync.setValue('underpassBoomboxBeats',JSON.stringify(createBoomboxBeatsState()));await settle();
   assert.equal(JSON.parse(guest.values.filter(([name])=>name==='underpassBoomboxBeats').at(-1)[1]).tracks.length,0);
+});
+
+test('sculpture recipes synchronize, persist, reject guests and clear on reset',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const recipe=createSculptureRecipe({id:'sculpture-test',concept:'Moon',parts:['crate','cone','wheel'],
+    mood:'curious',inspiration:'Lunar orbit',position:{x:1,y:.04,z:2},at:100});
+  const value=JSON.stringify([recipe]);
+  assert.equal(validSculptures([recipe]),true);
+  host.sync.setValue('underpassSculptures',value);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassSculptures').at(-1)[1],value);
+  guest.sync.setValue('underpassSculptures','[]');
+  assert.equal(host.values.filter(([name])=>name==='underpassSculptures').length,0);
+  host.sync.setValue('underpassSculptures',JSON.stringify([{...recipe,x:Infinity}]));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+  room.runSaves();await settle();
+  assert.equal(room.writes.at(-1).values.underpassSculptures,value);
+  host.sync.setValue('underpassSculptures','[]');await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassSculptures').at(-1)[1],'[]');
+  assert.equal(validSculptures(Array(5).fill(recipe)),false);
 });
 
 test('Flats phone windows, randomized cooldowns, rare outcomes, and car alarm triggers are bounded',()=>{

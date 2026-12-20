@@ -365,7 +365,7 @@ const artMotifs=['ufo','cats','boombox','skate','cosmic','deep_orbit'];
 const artWords=['ORBIT','STRAY','BLIP','VOID','NEBULA','MEOW','COSMIC','DRIFT'];
 export const BLIP_GEMINI_TOOL_NAMES=Object.freeze([
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
-  'direct_graffiti_piece','social_chirp','publish_estate_zine','compose_boombox_beat'
+  'direct_graffiti_piece','social_chirp','publish_estate_zine','compose_boombox_beat','assemble_sculpture'
 ]);
 const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbox',
   'garage-door-2','garage-door-3','garage-door-4','garage-left-side','garage-right-side','garage-back-wall'];
@@ -390,7 +390,12 @@ export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
   {name:'publish_estate_zine',description:'Compile a new issue of Blip’s estate zine for the visitor mailbox.',
     parameters:{type:'OBJECT',properties:{}}},
   {name:'compose_boombox_beat',description:'Compose an eight-bar beat for the boombox when there is room in the crate.',
-    parameters:{type:'OBJECT',properties:{}}}
+    parameters:{type:'OBJECT',properties:{}}},
+  {name:'assemble_sculpture',description:'Walk to a clear place and assemble three to five salvaged parts into a sculpture.',
+    parameters:{type:'OBJECT',properties:{
+      concept:{type:'STRING',description:'A short sculpture concept, at most 80 characters.'},
+      parts:{type:'ARRAY',items:{type:'STRING',enum:['crate','cone','antenna','plate','wheel']},
+        description:'Three to five salvaged parts.'}},required:['concept','parts']}}
 ]);
 export function createEstateZineState(){
   return{version:1,nextIssue:1,lastPublishedAt:0,pending:null,archive:[],latestArt:''};

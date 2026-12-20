@@ -18,17 +18,38 @@ const source=readFileSync(new URL('../src/world-dressing.js',import.meta.url),'u
   .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`)
   .replace("from './blip-graffiti-studio.js'",`from '${graffitiUrl}'`)
   .replace("from './poi-interactions.js'",`from '${poiUrl}'`);
-const {createWorldDressing,createGarageGraffitiPanels,createZineMailbox}=await import(
+const {createWorldDressing,createGarageGraffitiPanels,createZineMailbox,createBlipSculpture}=await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const {createCharacterCollision,registerWorldDressingInteractions}=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
 const poiModule=await import(poiUrl);
 const {createWorldZoneRegistry,createCosmicGardenState,plantCosmicSeed,advanceCosmicGarden,
-  controlYardRoofDecks}=poiModule;
+  controlYardRoofDecks,createSculptureRecipe}=poiModule;
 
 const bounds=new THREE.Box3(new THREE.Vector3(-146.6,-.15,-119.9),new THREE.Vector3(146.6,.05,119.9));
 const outside=(box)=>box.max.x<bounds.min.x||box.min.x>bounds.max.x||
   box.max.z<bounds.min.z||box.min.z>bounds.max.z;
+
+test('sculpture parts stack on the supplied ground and plaque retains the inspiration',()=>{
+  const world=new THREE.Group(),text=[];
+  const context={fillRect(){},fillText(value){text.push(value)},measureText:value=>({width:value.length*12})};
+  const createCanvas=()=>({getContext:()=>context});
+  const recipe=createSculptureRecipe({id:'sculpture-one',concept:'Moon',mood:'curious',
+    inspiration:'Lunar orbit',parts:['crate','cone','antenna','plate','wheel'],
+    position:{x:4,y:2,z:6},at:100});
+  const sculpture=createBlipSculpture({world,recipe,createCanvas});
+  assert.equal(sculpture.group.parent,world);
+  assert.ok(Math.abs(new THREE.Box3().setFromObject(sculpture.group).min.y-2)<1e-6);
+  assert.equal(sculpture.group.children.filter(child=>child.isMesh).length,9);
+  assert.ok(text.some(line=>line.includes('Moon')));
+  assert.ok(text.some(line=>line.includes('Lunar orbit')));
+  assert.ok(Math.abs(sculpture.plaquePosition.z-6.405)<1e-8);
+  const other=createBlipSculpture({world,recipe:{...recipe,id:'sculpture-two',mood:'cozy',
+    inspiration:'Ocean tides'},createCanvas});
+  assert.notEqual(sculpture.group.children[1].material.color.getHex(),other.group.children[1].material.color.getHex());
+  other.dispose();
+  sculpture.dispose();assert.equal(sculpture.group.parent,null);
+});
 
 test('zine mailbox is grounded and raises its flag and cover only for unread issues',()=>{
   const previous=globalThis.document;

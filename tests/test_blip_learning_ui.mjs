@@ -5,6 +5,19 @@ import test from 'node:test';
 const source=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
 const url=`data:text/javascript;base64,${source.toString('base64')}`;
 
+test('sculpture plaques present title and inspiration as plain text',async()=>{
+  const {createSculpturePlaque}=await import(url);
+  const title={},inspiration={},dialog={open:false,showModal(){this.open=true},close(){this.open=false}};
+  let onClose;
+  const close={addEventListener:(event,handler)=>{onClose=handler}};
+  const elements={'#sculpturePlaqueDialog':dialog,'#sculpturePlaqueTitle':title,
+    '#sculpturePlaqueInspiration':inspiration,'#sculpturePlaqueClose':close};
+  const plaque=createSculpturePlaque({querySelector:selector=>elements[selector]});
+  plaque.open({title:'Moon Stack',inspiration:'Lunar orbit'});
+  assert.equal(title.textContent,'Moon Stack');assert.equal(inspiration.textContent,'Inspired by Lunar orbit');
+  assert.equal(dialog.open,true);onClose();assert.equal(dialog.open,false);
+});
+
 test('diary supports backdated offline entries and keeps identity prefixes',async()=>{
   const {createDiary}=await import(url);
   const previousDocument=globalThis.document,values=new Map();

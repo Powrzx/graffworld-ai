@@ -75,7 +75,7 @@ test('opening familiarity releases pointer lock and stops held camera controls',
     walkKeys:new Set(['KeyW']),orbitFlyKeys:new Set(['KeyA']),followLookKeys:new Set(['ArrowUp']),
     walkVelocity:new THREE.Vector3(1,2,3),orbitFlyVelocity:new THREE.Vector3(2,3,4),
     mobileControls:{reset:()=>resets++},createInteractionPrompt:()=>({}),
-    createCosmicTelescopeViewfinder:()=>({})};
+    createCosmicTelescopeViewfinder:()=>({}),createSculpturePlaque:()=>({})};
   runInNewContext(`let walkJumpRequested=true;${source.slice(start,end)}
     globalThis.jumpPending=()=>walkJumpRequested;`,context);
   assert.equal(releases,1);assert.equal(resets,1);
@@ -145,7 +145,7 @@ test('nearby use ignores the boombox itself but not an intervening wall',()=>{
     mobileInteractionPosition:new THREE.Vector3(),mobileInteractionDirection:new THREE.Vector3(),
     mobileInteractionRaycaster:{set(){},intersectObjects:()=>hits},
     toggleBoomboxAudio:()=>used++,showToast:message=>{toast=message},worldDressing:{},
-    nearestEstateInteraction:()=>null,isSleeping:false,cameraMode:'walk'};
+    nearestEstateInteraction:()=>null,isSleeping:false,cameraMode:'walk',sculptureInstances:[]};
   runInNewContext(`${source.slice(first,last)} globalThis.use=useNearbyMobileInteraction;`,context);
   context.use();assert.equal(used,1);
   hits=[{object:wall,distance:.1},{object:box,distance:1}];
@@ -163,7 +163,7 @@ test('nearby mobile use opens Graff Shop at its storefront',()=>{
     graffShop:{target:{position:new THREE.Vector3(1,0,0)}},openGraffShopMenu:()=>opened++,
     boombox:{position:new THREE.Vector3(10,0,0)},boomboxCollisionMeshes:[],mobileInteractionPosition:new THREE.Vector3(),
     toggleBoomboxAudio(){},showToast(){},worldDressing:{},nearestEstateInteraction:()=>null,
-    isSleeping:false,cameraMode:'walk'};
+    isSleeping:false,cameraMode:'walk',sculptureInstances:[]};
   runInNewContext(`${source.slice(first,last)} globalThis.use=useNearbyMobileInteraction;`,context);
   context.use();assert.equal(opened,1);
 });
@@ -176,7 +176,7 @@ test('launderette interaction only activates within 1.6 units of its storefront'
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(1.6,0,0)}},
     arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
     camera:{position:new THREE.Vector3(0,1.1,0)},
-    isSleeping:false,cameraMode:'walk'};
+    isSleeping:false,cameraMode:'walk',sculptureInstances:[]};
   runInNewContext(`${source.slice(first,last)} globalThis.nearest=nearestEstateInteraction;`,context);
   assert.equal(context.nearest(),'launderette');
   context.targetAnchors.launderetteDoor.position.x=1.6001;
@@ -190,11 +190,45 @@ test('cosmic garden planter prompts require close-up proximity',()=>{
       cosmicGarden:{waterTarget:new THREE.Vector3(20,0,20),targets:[new THREE.Vector3(1.6,0,0)]}},
     targetAnchors:{launderetteDoor:{position:new THREE.Vector3(30,0,30)}},
     arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
-    camera:{position:new THREE.Vector3(0,1.1,0)},isSleeping:false,cameraMode:'walk'};
+    camera:{position:new THREE.Vector3(0,1.1,0)},isSleeping:false,cameraMode:'walk',sculptureInstances:[]};
   runInNewContext(`${source.slice(first,last)} globalThis.nearest=nearestEstateInteraction;`,context);
   assert.equal(context.nearest(),'garden-slot-0');
   context.worldDressing.cosmicGarden.targets[0].x=1.6001;
   assert.equal(context.nearest(),null);
+});
+
+test('sculpture plaques require 1.6-unit close-up proximity and lose to a nearer interaction',()=>{
+  const first=source.indexOf('    function nearestEstateInteraction(){');
+  const last=source.indexOf('    function useEstateInteraction(kind){',first);
+  const target=new THREE.Vector3(1.6,0,0);
+  const context={worldDressing:{launderetteWash:null},zineMailbox:null,
+    targetAnchors:{launderetteDoor:{position:new THREE.Vector3(30,0,30)}},
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,walkEyeHeight:1.1,
+    camera:{position:new THREE.Vector3(0,1.1,0)},isSleeping:false,cameraMode:'walk',
+    sculptureInstances:[{recipe:{id:'sculpture-test'},plaquePosition:target}]};
+  runInNewContext(`${source.slice(first,last)} globalThis.nearest=nearestEstateInteraction;`,context);
+  assert.equal(context.nearest(),'sculpture:sculpture-test');
+  target.x=1.6001;assert.equal(context.nearest(),null);
+  target.x=1;context.worldDressing.vendingApproach=new THREE.Vector3(.5,0,0);
+  assert.equal(context.nearest(),'vending');
+});
+
+test('mobile use activates a nearby sculpture plaque',()=>{
+  const first=source.indexOf('    function useNearbyMobileInteraction(){');
+  const last=source.indexOf('    function nearestEstateInteraction(){',first);
+  let used=null;
+  const context={camera:{position:new THREE.Vector3(0,1.1,0)},shopCounterReady:false,chippyVan:null,graffShop:null,
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,zineMailbox:null,
+    targetAnchors:{launderetteDoor:{position:new THREE.Vector3(30,0,30)}},
+    boombox:{position:new THREE.Vector3(20,0,20)},boomboxCollisionMeshes:[],collisionMeshes:[],
+    mobileInteractionPosition:new THREE.Vector3(),worldDressing:{},
+    sculptureInstances:[{recipe:{id:'sculpture-test'},plaquePosition:new THREE.Vector3(1.6,0,0)}],
+    nearestEstateInteraction:()=>'sculpture:sculpture-test',useEstateInteraction:value=>{used=value},
+    toggleBoomboxAudio(){},showToast(){}};
+  runInNewContext(`${source.slice(first,last)} globalThis.use=useNearbyMobileInteraction;`,context);
+  context.use();assert.equal(used,'sculpture:sculpture-test');
+  used=null;context.sculptureInstances[0].plaquePosition.x=1.6001;
+  context.use();assert.equal(used,null);
 });
 
 test('analog walking uses the existing collision and ground checks',()=>{
