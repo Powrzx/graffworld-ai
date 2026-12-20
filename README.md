@@ -18,6 +18,9 @@ Roadworks cones can be kicked by the player and trio, while moths and drifting
 litter bring small movements to the estate. A low brick-and-steel perimeter
 fence follows the measured ground-plane edge; solid colliders and shared
 playable bounds keep the player and all three characters safely inside it.
+The 24-hour launderette offers a close-up 50p wash cycle that refreshes Blip's
+hoodie for ten minutes, unless he paints again first. Procedural soundscapes
+around the laundry, substations, arcade and garden soften with distance.
 
 ## Static deployment
 

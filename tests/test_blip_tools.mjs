@@ -18,6 +18,8 @@ test('Blip tools validate arguments before invoking host handlers',async()=>{
   assert.deepEqual(calls[0],['search_earth_archive',{topic:'Moon'}]);
   assert.deepEqual(validateBlipToolArguments('adjust_boombox',{mode:'track',trackIndex:5}),
     {mode:'track',trackIndex:5});
+  assert.deepEqual(validateBlipToolArguments('spend_pocket_change',{item:'launderette'}),
+    {item:'launderette'});
   assert.deepEqual(validateBlipToolArguments('direct_graffiti_piece',{
     wallId:'east',concept:' Moon cat ',palette:['#AABBCC','#112233']
   }),{wallId:'east',concept:'Moon cat',palette:['#aabbcc','#112233']});

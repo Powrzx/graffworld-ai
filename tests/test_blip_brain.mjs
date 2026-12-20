@@ -56,6 +56,20 @@ test('low joy or wonder makes the paid arcade a Blip goal only when he can affor
   assert.equal(scoreBlipActions(brain,{...arcadeInput,pocketChange:49}).arcade,-Infinity);
 });
 
+test('launderette is a paid Blip goal only for low calm or recent heavy painting',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  const laundryInput=input({pocketChange:50,launderetteAvailable:true,laundryReady:true,hasCats:false,canPaint:false,
+    needs:{energy:80,fullness:80,wonder:70,joy:70,calm:20}});
+  const plan=planBlipGoal(brain,laundryInput,()=>0);
+  assert.equal(plan.goal,'launderette');
+  assert.deepEqual(plan.steps,['travel_launderette','wash_launderette']);
+  assert.equal(scoreBlipActions(brain,{...laundryInput,pocketChange:49}).launderette,-Infinity);
+  assert.equal(scoreBlipActions(brain,{...laundryInput,laundryReady:false}).launderette,-Infinity);
+  const calmNeeds={...laundryInput.needs,calm:80};
+  assert.equal(scoreBlipActions(brain,{...laundryInput,needs:calmNeeds}).launderette,-Infinity);
+  assert.ok(Number.isFinite(scoreBlipActions(brain,{...laundryInput,needs:calmNeeds,paintedHeavily:true}).launderette));
+});
+
 test('arcade utility responds to cabinet attention, paint savings, and recent play',()=>{
   const brain=createBlipBrain(null,()=>.5);
   const baseline=input({pocketChange:100,arcadeAvailable:true,now:1000,

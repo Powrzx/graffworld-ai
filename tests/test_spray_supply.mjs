@@ -44,7 +44,7 @@ test('live painting passes rank, mood, can tier and deliberate art choices to th
   const {generateAlienPiece}=await import(`data:text/javascript;base64,${artSource.toString('base64')}`);
   const context={generateAlienPiece,chooseGraffitiConcept,createBlipBrain};
   runInNewContext(`
-    let activeAlienGraffiti=null,emptySprayShakeUntil=0;
+    let activeAlienGraffiti=null,emptySprayShakeUntil=0,launderetteState={buffUntil:0};
     const graffitiWidth=2048,graffitiHeight=512,blipSpraySupply={level:100,tier:'cosmic'};
     const THREE={MathUtils:{clamp:(n,min,max)=>Math.max(min,Math.min(max,n))}};
     const clock={elapsedTime:1},personality={mood:'cozy',lastResearch:null};
@@ -60,6 +60,7 @@ test('live painting passes rank, mood, can tier and deliberate art choices to th
     function resolveBlipMemoryZoneId(){return null}
     function ownsBlipBrain(){return true}
     function saveBlipBrain(){} function renderBlipLearning(){}
+    function saveLaunderetteState(){} function syncFreshHoodieVisual(){}
     function graffitiSkillLevel(){return 'KING'}
     function alienGraffitiCenterUv(){return {}} function graffitiPixel(){return {x:1024,y:256}}
     function log(){} function scheduleAlienFreeWill(){} function startEmptySprayShake(){}

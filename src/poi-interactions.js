@@ -12,6 +12,127 @@ export function createArcadeCabinetController({getBalance,charge,onInsufficient=
   return{play};
 }
 
+export function createLaunderetteController({getBalance,charge,onInsufficient=()=>{}}){
+  if(typeof getBalance!=='function'||typeof charge!=='function'||typeof onInsufficient!=='function'){
+    throw new TypeError('Launderette transaction dependencies are unavailable');
+  }
+  function startWash(){
+    const balance=getBalance();
+    if(!Number.isSafeInteger(balance)||balance<0)throw new TypeError('Pocket change balance is invalid');
+    if(balance<50){onInsufficient();return{ok:false,message:'Need 50p Pocket Change'};}
+    if(charge(50)!==true)return{ok:false,message:'Launderette purchase could not be saved'};
+    return{ok:true};
+  }
+  return{startWash};
+}
+
+export function validLaunderetteState(value){
+  let state=value;
+  if(typeof value==='string'){
+    try{state=JSON.parse(value)}
+    catch{return false}
+  }
+  return Boolean(state&&typeof state==='object'&&!Array.isArray(state)&&state.version===1&&
+    Number.isSafeInteger(state.cycleUntil)&&state.cycleUntil>=0&&
+    Number.isSafeInteger(state.buffUntil)&&state.buffUntil>=0);
+}
+
+const buildingSoundProfiles={
+  substation:{toneHz:50,toneGain:.014,noiseGain:.0008,lowpass:180,radius:20},
+  launderette:{toneHz:68,toneGain:.008,noiseGain:.009,lowpass:520,radius:19,pulse:1.15},
+  arcade:{toneHz:392,toneGain:.0038,noiseGain:.0015,lowpass:1100,radius:17,pulse:2.6},
+  shedplot:{toneHz:145,toneGain:.0015,noiseGain:.008,lowpass:1500,radius:20,pulse:.38}
+};
+
+export function buildingSoundAttenuation(distance,radius){
+  if(!Number.isFinite(distance)||distance<0||!Number.isFinite(radius)||radius<=0){
+    throw new RangeError('Building sound distance and radius are invalid');
+  }
+  const value=Math.max(0,Math.min(1,1-distance/radius));
+  return value*value*(3-2*value);
+}
+
+export function createBuildingMicroSoundscapes({getAudioState}){
+  if(typeof getAudioState!=='function')throw new TypeError('Building soundscape audio state is unavailable');
+  const loops=new Map();
+  function createLoop(id,kind,state){
+    const context=state.audioContext,output=state.audioNodes?.masterAmbientGain;
+    if(!output)return null;
+    const profile=buildingSoundProfiles[kind];
+    if(!profile)throw new RangeError(`Unsupported building soundscape: ${kind}`);
+    const sourceGain=context.createGain(),panner=context.createPanner(),tone=context.createOscillator(),
+      toneGain=context.createGain(),filter=context.createBiquadFilter(),noise=context.createBufferSource(),
+      noiseFilter=context.createBiquadFilter(),noiseGain=context.createGain();
+    panner.panningModel='HRTF';panner.distanceModel='linear';panner.refDistance=2;
+    panner.maxDistance=profile.radius;panner.rolloffFactor=1;
+    filter.type='lowpass';filter.frequency.value=profile.lowpass;
+    tone.type=kind==='arcade'?'triangle':'sine';tone.frequency.value=profile.toneHz;
+    toneGain.gain.value=profile.toneGain;
+    const overtone=context.createOscillator(),overtoneGain=context.createGain();
+    overtone.type=kind==='arcade'?'triangle':'sine';
+    overtone.frequency.value=kind==='arcade'?523.25:profile.toneHz*1.5;
+    overtoneGain.gain.value=kind==='arcade'?profile.toneGain*.62:profile.toneGain*.18;
+    const buffer=context.createBuffer(1,context.sampleRate,context.sampleRate),samples=buffer.getChannelData(0);
+    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+    noise.buffer=buffer;noise.loop=true;noiseFilter.type='lowpass';noiseFilter.frequency.value=profile.lowpass;
+    noiseGain.gain.value=profile.noiseGain;
+    sourceGain.gain.value=0;
+    tone.connect(toneGain).connect(filter);overtone.connect(overtoneGain).connect(filter);
+    filter.connect(sourceGain);noise.connect(noiseFilter).connect(noiseGain).connect(sourceGain);
+    sourceGain.connect(panner).connect(output);
+    tone.start();overtone.start();noise.start();
+    const loop={id,kind,profile,sourceGain,panner,toneGain,noiseGain,lastUpdate:-Infinity};
+    loops.set(id,loop);return loop;
+  }
+  function update(sources,listener,time,nightBlend=1){
+    if(!Array.isArray(sources)||!listener||
+      !['x','y','z'].every(key=>Number.isFinite(listener[key]))||!Number.isFinite(time)||time<0||
+      !Number.isFinite(nightBlend)||nightBlend<0||nightBlend>1){
+      throw new TypeError('Building soundscape positions are invalid');
+    }
+    const state=getAudioState(),context=state?.audioContext,output=state?.audioNodes?.masterAmbientGain;
+    if(!state?.soundOn||!Number.isFinite(state.ambientVolume)||state.ambientVolume<=0||
+      !context||context.state!=='running'||!output){
+      return false;
+    }
+    const liveIds=new Set();
+    for(const source of sources){
+      const profile=buildingSoundProfiles[source?.kind];
+      if(!source||typeof source.id!=='string'||!profile||!source.position||
+        !['x','y','z'].every(key=>Number.isFinite(source.position[key]))){
+        throw new TypeError('Building sound source is invalid');
+      }
+      liveIds.add(source.id);
+      const radius=Number.isFinite(source.radius)?source.radius:profile.radius;
+      const distance=Math.hypot(source.position.x-listener.x,source.position.y-listener.y,
+        source.position.z-listener.z);
+      let loop=loops.get(source.id);
+      if(!loop&&distance<radius)loop=createLoop(source.id,source.kind,state);
+      if(!loop)continue;
+      const now=context.currentTime;
+      const level=buildingSoundAttenuation(distance,radius)*(source.nightOnly?nightBlend:1);
+      if(loop.lastUpdate===-Infinity||now-loop.lastUpdate>=.15){
+        const pulse=profile.pulse?(.45+.55*(.5+.5*Math.sin(time*profile.pulse*Math.PI*2))):1;
+        loop.sourceGain.gain.setTargetAtTime(level,now,.28);
+        loop.toneGain.gain.setTargetAtTime(profile.toneGain*pulse,now,.12);
+        loop.noiseGain.gain.setTargetAtTime(profile.noiseGain*pulse,now,.12);
+        loop.lastUpdate=now;
+      }
+      if(typeof loop.panner.positionX?.setValueAtTime==='function'){
+        loop.panner.positionX.setValueAtTime(source.position.x,now);
+        loop.panner.positionY.setValueAtTime(source.position.y,now);
+        loop.panner.positionZ.setValueAtTime(source.position.z,now);
+      }else loop.panner.setPosition(source.position.x,source.position.y,source.position.z);
+    }
+    for(const [id,loop] of loops){
+      if(liveIds.has(id))continue;
+      loop.sourceGain.gain.setTargetAtTime(0,context.currentTime,.28);
+    }
+    return true;
+  }
+  return{update};
+}
+
 export function createArcadeCabinetAudio({getAudioState}){
   if(typeof getAudioState!=='function')throw new TypeError('Arcade audio state is unavailable');
   let nextAttractAt=0,playbackUntil=0;
@@ -138,7 +259,7 @@ export function validateBlipToolArguments(name,args){
     return {topic:args.topic.trim()};
   }
   if(name==='spend_pocket_change'&&toolArgsMatch(args,['item'])&&
-    ['arcade_cabinet','vending_machine','graff_shop'].includes(args.item)){
+    ['arcade_cabinet','vending_machine','graff_shop','launderette'].includes(args.item)){
     return {item:args.item};
   }
   if(name==='adjust_boombox'&&toolArgsMatch(args,['mode'],['trackIndex'])&&

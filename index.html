@@ -951,8 +951,9 @@
       catBrainRecentlyVisited,catHasForwardSightline,
       BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
       geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary } from './src/characters-ai.js';
-    import { discoverNeighborhoodBuildings,createArcadeCabinetController,
-      createArcadeCabinetAudio,createProceduralFootstepAudio,createBlipTools } from './src/poi-interactions.js';
+    import { discoverNeighborhoodBuildings,createArcadeCabinetController,createLaunderetteController,
+      createArcadeCabinetAudio,createProceduralFootstepAudio,createBuildingMicroSoundscapes,
+      validLaunderetteState,createBlipTools } from './src/poi-interactions.js';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       classifyWalkSurface,dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
@@ -1027,6 +1028,12 @@
       }catch(error){worldLinkError=error;console.warn('World link could not be loaded:',error)}
     }
     const worldStore=sharedWorld?temporaryWorldStorage(sharedWorld):createWorldStore();
+    let launderetteState={version:1,cycleUntil:0,buffUntil:0};
+    let launderetteCompletionRetryAt=0;
+    try{
+      const savedLaunderette=JSON.parse(worldStore.getItem('underpassLaunderetteState')||'null');
+      if(validLaunderetteState(savedLaunderette))launderetteState=savedLaunderette;
+    }catch(error){console.warn('Launderette state could not be read:',error)}
     const graffitiSides=BLIP_GRAFFITI_SURFACE_IDS.slice();
     const graffitiImageSides=[...graffitiSides,...graffitiSides.map(side=>`glow-${side}`)];
     const graffitiImages={};
@@ -1289,6 +1296,10 @@
         for(const [name,value] of Object.entries(initial.values)){
           setWorldValue(name,value);
           if(name==='underpassCatBrains')restoreCatBrains(value);
+          if(name==='underpassLaunderetteState'){
+            const restored=JSON.parse(value);
+            if(validLaunderetteState(restored))launderetteState=restored;
+          }
         }
         restoreBlipGraffitiProgress();
         Object.assign(graffitiImages,initial.walls);
@@ -2680,6 +2691,8 @@
     alienSprayCanGroup.add(alienSprayGlow);alienSprayCanGroup.visible=false;characterMotion.add(alienSprayCanGroup);
     let alienMixer=null,activeAlienAction=null,currentAnimationClipName='loading',alienLookRemaining=0;
     let snowHeadBone=null,snowHeadApplied=false,wonderHeadApplied=false,snowLookUntil=0,nextSnowThoughtAt=0;
+    const hoodieMaterialVariants=new WeakMap();
+    let freshHoodieApplied=false;
     const snowHeadTilt=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-.35);
     const snowHeadTiltInverse=snowHeadTilt.clone().invert();
     const wonderHeadTilt=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-.22);
@@ -2714,6 +2727,61 @@
       nextAction.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
       if(previousAction)nextAction.crossFadeFrom(previousAction,.35,false);
       activeAlienAction=nextAction;currentAnimationClipName=nextAction.getClip().name;
+    }
+    function makeFreshHoodieTexture(source){
+      const image=source?.image,width=image?.width||image?.naturalWidth,height=image?.height||image?.naturalHeight;
+      if(!image||!width||!height)return null;
+      const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+      const context=canvas.getContext('2d',{willReadFrequently:true});
+      if(!context)return null;
+      try{
+        context.drawImage(image,0,0,width,height);
+        const pixels=context.getImageData(0,0,width,height);
+        for(let index=0;index<pixels.data.length;index+=4){
+          const red=pixels.data[index],green=pixels.data[index+1],blue=pixels.data[index+2];
+          if(pixels.data[index+3]===0||Math.max(red,green,blue)>82)continue;
+          const glint=.5+.5*Math.sin((index/4%width)/width*Math.PI*2);
+          const lift=3+glint*9;
+          pixels.data[index]=Math.min(255,red+lift);
+          pixels.data[index+1]=Math.min(255,green+lift*.88);
+          pixels.data[index+2]=Math.min(255,blue+lift*.72);
+        }
+        context.putImageData(pixels,0,0);
+      }catch(error){
+        console.warn('Fresh hoodie texture could not be prepared:',error);
+        showToast('FRESH HOODIE SHEEN COULD NOT BE APPLIED');return null;
+      }
+      const texture=new THREE.CanvasTexture(canvas);
+      texture.colorSpace=source.colorSpace;texture.wrapS=source.wrapS;texture.wrapT=source.wrapT;
+      texture.flipY=source.flipY;texture.repeat.copy(source.repeat);texture.offset.copy(source.offset);
+      texture.center.copy(source.center);texture.rotation=source.rotation;
+      texture.magFilter=source.magFilter;texture.minFilter=source.minFilter;
+      texture.generateMipmaps=source.generateMipmaps;texture.needsUpdate=true;
+      return texture;
+    }
+    function setFreshHoodieSheen(active){
+      if(!alienModel)return false;
+      alienModel.traverse(object=>{
+        if(!object.isMesh||!object.material)return;
+        const materials=Array.isArray(object.material)?object.material:[object.material];
+        for(const material of materials){
+          if(!material?.map)continue;
+          let variant=hoodieMaterialVariants.get(material);
+          if(!variant){
+            const clean=makeFreshHoodieTexture(material.map);
+            if(!clean)continue;
+            variant={original:material.map,clean};hoodieMaterialVariants.set(material,variant);
+          }
+          material.map=active?variant.clean:variant.original;
+          material.needsUpdate=true;
+        }
+      });
+      return true;
+    }
+    function syncFreshHoodieVisual(){
+      const active=Date.now()<launderetteState.buffUntil;
+      if(active===freshHoodieApplied||!alienModel)return;
+      if(setFreshHoodieSheen(active))freshHoodieApplied=active;
     }
     function setupAlienAnimations(clips){
       alienMixer=new THREE.AnimationMixer(alienPose);
@@ -2768,6 +2836,7 @@
     targetAnchors.substationYard=createTargetAnchor('Substation Yard',-107,-85);
     targetAnchors.controlYard=createTargetAnchor('Control Yard',116,-82);
     targetAnchors.launderette=createTargetAnchor('Launderette',89,1);
+    targetAnchors.launderetteDoor=createTargetAnchor('Launderette storefront door',89,1);
     targetAnchors.garages=createTargetAnchor('Lock-up Garages',-50,92);
     targetAnchors.arcade=createTargetAnchor('Retro Arcade',0,92);
     targetAnchors.arcadeCabinetTop=createTargetAnchor('Arcade cabinet top',0,92);
@@ -4552,6 +4621,10 @@
       if(blipSpraySupply.level<=0){
         startEmptySprayShake(clock.elapsedTime);scheduleAlienFreeWill();return;
       }
+      if(launderetteState.buffUntil){
+        launderetteState={...launderetteState,buffUntil:0};
+        saveLaunderetteState();syncFreshHoodieVisual();
+      }
       emptySprayShakeUntil=0;alienSprayCanGroup.rotation.z=0;
       alienSprayMist.visible=false;alienSprayGlow.visible=false;
       const uv=alienGraffitiCenterUv(side),pixel=graffitiPixel(side,uv);
@@ -5529,6 +5602,16 @@
       }
       return true;
     }
+    function saveLaunderetteState(){
+      if(worldSync?.isGuest())return false;
+      try{
+        worldStore.setItem('underpassLaunderetteState',JSON.stringify(launderetteState));
+        void postFileSave();return true;
+      }catch(error){
+        console.error('Launderette state could not be saved:',error);
+        showToast('LAUNDERETTE STATE COULD NOT BE SAVED');return false;
+      }
+    }
     if(shopStateNeedsMigration)saveShopState();
     function formatPence(pence){
       return pence>=100?`£${(pence/100).toFixed(2)}`:`${pence}p`;
@@ -5710,6 +5793,11 @@
       void postFileSave();
     }
     applySyncShopAction=action=>{
+      if(action.type==='launderette'){
+        if(pocketChangePence<50)return{ok:false,message:'NEED 50P POCKET CHANGE'};
+        if(!startLaunderetteCycle(false,true))return{ok:false,message:'LAUNDERETTE PURCHASE COULD NOT BE SAVED'};
+        return{ok:true,message:'50P WASH CYCLE STARTED · BLACK HOODIE BUFF IN 15 SECONDS'};
+      }
       if(action.type==='arcade'){
         if(pocketChangePence<50)return{ok:false,message:'NEED 50P POCKET CHANGE'};
         if(!playArcadeCabinet(false,true))return{ok:false,message:'ARCADE PURCHASE COULD NOT BE SAVED'};
@@ -6399,6 +6487,14 @@
       placeNeighborhoodAnchor(targetAnchors.controlYardRoof,controlYard,chooseRoof(controlYard));
       placeNeighborhoodAnchor(targetAnchors.garageRoof,garage,chooseRoof(garage));
       const laundryFront=frontOf(laundry),arcadeFront=frontOf(arcade);
+      if(laundry){
+        const bounds=laundry.bounds,size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+        const halfDepth=Math.abs(laundryFront.x)*size.x/2+Math.abs(laundryFront.z)*size.z/2;
+        const door=targetAnchors.launderetteDoor.position.copy(center).addScaledVector(laundryFront,halfDepth+.3);
+        const ground=findWalkableGround(door.x,door.z,bounds.min.y+.55,2,.55);
+        door.y=ground===null?bounds.min.y:ground;
+        targetAnchors.launderetteDoor.updateMatrixWorld(true);
+      }
       placeNeighborhoodAnchor(targetAnchors.launderetteBench,laundry,null,laundryFront.x*1.3,laundryFront.z*1.3);
       placeNeighborhoodAnchor(targetAnchors.launderetteVent,laundry,null,
         laundryFront.z*1.2,-laundryFront.x*1.2);
@@ -6652,6 +6748,7 @@
     });
     const alienLoad=loadGlbInto(characterModelSlot,new URL('./assets/models/alien.glb?v=2',import.meta.url).href,{onLoaded:(model,clips)=>{
       alienModel=model;alienModelLoaded=true;snowHeadBone=model.getObjectByName('Head')||null;
+      syncFreshHoodieVisual();
       setupAlienAnimations(clips);alienMixer?.update(0);
     }}).catch(error=>{
       console.error('Alien GLB failed to load:',error);showToast('Alien model failed to load.');
@@ -6806,7 +6903,26 @@
           noteCatSoundEvent('Ringing phone box',phonePosition);
         }
         if(changed)saveEstateInteractions();
+        if(launderetteState.cycleUntil&&now>=launderetteState.cycleUntil&&now>=launderetteCompletionRetryAt){
+          const previous=launderetteState;
+          launderetteState={version:1,cycleUntil:0,buffUntil:now+10*60*1000};
+          if(saveLaunderetteState()){
+            launderetteCompletionRetryAt=0;
+            changeNeed('joy',15);changeNeed('calm',15);saveNeeds();renderNeeds();
+            const message='Black hoodie smells like cosmic lavender instead of spray paint now!';
+            thoughtBubble.textContent=message;thoughtBubble.style.display='block';
+            log(message);recordBrainEpisode('launderette-wash',message,0);
+            if(alienDecisionTarget?.action==='launderette_watch'){
+              alienDecisionTarget=null;nextAlienDecisionAt=time+2;
+            }
+            showToast('FRESH BLACK HOODIE · JOY +15 · CALM +15');
+          }else{launderetteState=previous;launderetteCompletionRetryAt=now+5000}
+        }else if(launderetteState.buffUntil&&now>=launderetteState.buffUntil){
+          launderetteState={version:1,cycleUntil:0,buffUntil:0};
+          saveLaunderetteState();
+        }
       }
+      syncFreshHoodieVisual();
       const ringing=now<estateInteractionState.ringUntil;
       if(ringing&&now>=nextPhoneRingToneAt){playEstateTone('ring');nextPhoneRingToneAt=now+1300}
       if(vendingSipUntil&&time>=vendingSipUntil){
@@ -6894,6 +7010,70 @@
       }
       renderPocketChange();log('Bought a £1.00 cosmic fizz from the vending machine beside Graff Shop.');
       showToast('COSMIC FIZZ · ENERGY +15 · JOY +10');
+      return true;
+    }
+    function sendBlipToLaunderetteWatch(){
+      if(!ownsBlipBrain()||!navigationReady||isSleeping||activeAlienGraffiti||skateRide||gravityLeak)return false;
+      const door=targetAnchors.launderetteDoor.position.clone();
+      const distance=Math.hypot(character.position.x-door.x,character.position.z-door.z);
+      const nearby=distance<=launderetteInteractionRadius;
+      const route=nearby?[]:underpassAccessWaypoints(door).concat([{position:door,objectName:'Launderette storefront'}]);
+      const first=route.shift();
+      alienDecisionTarget={
+        action:nearby?'launderette_watch':'brain_launderette',
+        position:nearby?character.position.clone():(first?.position||door).clone(),
+        objectName:first?.objectName||'Launderette storefront',
+        waypoints:route,lookAt:door.clone(),reached:nearby,pace:.9
+      };
+      atWaypoint=false;waypointPause=0;
+      if(!nearby)playAlienAnimation('walk');
+      else{
+        character.rotation.y=Math.atan2(door.x-character.position.x,door.z-character.position.z);
+        playAlienAnimation('idle');
+      }
+      thoughtBubble.textContent='The warm drum is turning. I can watch the little lights go round.';
+      thoughtBubble.style.display='block';
+      nextAlienDecisionAt=Date.now()<launderetteState.cycleUntil?Infinity:clock.elapsedTime+3;
+      return true;
+    }
+    function startLaunderetteCycle(autonomous=false,fromHost=false){
+      const now=Date.now();
+      if(worldSync?.isGuest()&&!fromHost){
+        if(Math.hypot(camera.position.x-targetAnchors.launderetteDoor.position.x,
+          camera.position.z-targetAnchors.launderetteDoor.position.z)>launderetteInteractionRadius)return false;
+        void requestSharedShopAction({type:'launderette'});return true;
+      }
+      if(worldSync&&!worldSync.isHost()){
+        showToast('WAIT FOR THE LIVE HOST');return false;
+      }
+      if(!worldDressing?.launderetteWash||!neighborhoodBuildings?.launderette?.length){
+        showToast('LAUNDERETTE IS NOT READY');return false;
+      }
+      if(autonomous&&Math.hypot(character.position.x-targetAnchors.launderetteDoor.position.x,
+        character.position.z-targetAnchors.launderetteDoor.position.z)>launderetteInteractionRadius){
+        return false;
+      }
+      if(launderetteState.cycleUntil>now){
+        showToast('WASH CYCLE ALREADY RUNNING');return false;
+      }
+      if(soundOn&&!audioContext)startSound();
+      const payment=launderetteController.startWash();
+      if(!payment.ok)return false;
+      const previous=launderetteState;
+      launderetteState={version:1,cycleUntil:now+15000,buffUntil:0};
+      if(!saveLaunderetteState()){
+        launderetteState=previous;pocketChangePence+=50;saveShopState();renderPocketChange();
+        return false;
+      }
+      changeNeed('calm',6);changeNeed('wonder',6);saveNeeds();renderNeeds();
+      thoughtBubble.textContent='The warm drum is turning. I can watch the little lights go round.';
+      thoughtBubble.style.display='block';
+      if(!autonomous&&ownsBlipBrain()){
+        blipBrain.activeGoalPlan=null;saveBlipBrain();renderBlipIntent();
+      }
+      sendBlipToLaunderetteWatch();
+      log('Started a 50p wash cycle at the 24-hour launderette.');
+      showToast('50p WASH CYCLE · 15 SECONDS');
       return true;
     }
     function playArcadeCabinet(autonomous=false,fromHost=false,preserveNavigation=false){
@@ -9472,6 +9652,34 @@
         else cancelBlipPlan();
         return;
       }
+      if(step==='travel_launderette'){
+        const door=targetAnchors.launderetteDoor.position.clone();
+        if(!worldDressing?.launderetteWash||pocketChangePence<50||
+          Date.now()<launderetteState.cycleUntil||Date.now()<launderetteState.buffUntil){
+          cancelBlipPlan();return;
+        }
+        const route=underpassAccessWaypoints(door).concat([{position:door,objectName:'Launderette storefront'}]);
+        const first=route.shift();
+        alienDecisionTarget={action:'brain_launderette',position:(first?.position||door).clone(),
+          objectName:first?.objectName||'Launderette storefront',waypoints:route,
+          lookAt:door.clone(),reached:false,pace:.9};
+        atWaypoint=false;waypointPause=0;playAlienAnimation('walk');return;
+      }
+      if(step==='wash_launderette'){
+        if(Math.hypot(character.position.x-targetAnchors.launderetteDoor.position.x,
+          character.position.z-targetAnchors.launderetteDoor.position.z)>launderetteInteractionRadius){
+          cancelBlipPlan();return;
+        }
+        alienDecisionTarget.action='launderette_transaction';nextAlienDecisionAt=Infinity;
+        void blipTools.execute('spend_pocket_change',{item:'launderette'}).then(result=>{
+          if(!result.ok){cancelBlipPlan();return}
+          advanceBrainStep('wash_launderette');saveBlipBrain();renderBlipIntent();
+        }).catch(error=>{
+          console.error('Blip could not start the launderette wash:',error);
+          cancelBlipPlan();
+        });
+        return;
+      }
       if(step==='travel_rest'||step==='sleep'){assignNeedsGoal('rest');return}
     }
     let nextBrainEvaluation=0,nextBrainThoughtAt=0,hadBrainAuthority=false;
@@ -9492,7 +9700,11 @@
       maybeTriggerDaydream(time,now);
       const input={needs,paintLevel:blipSpraySupply.level,pocketChange:pocketChangePence,nightBlend,weather:weather.value,
         canBuyFood:canBuyBossmanSnack(),hasCats:companions.some(cat=>cat.loaded),canPaint:graffitiWallsReady,
-        arcadeAvailable:Boolean(worldDressing?.arcadeCabinet),forceRest:foodComaPending,
+        arcadeAvailable:Boolean(worldDressing?.arcadeCabinet),
+        launderetteAvailable:Boolean(worldDressing?.launderetteWash),
+        laundryReady:Date.now()>=launderetteState.cycleUntil&&Date.now()>=launderetteState.buffUntil,
+        paintedHeavily:graffitiStudioState.sessions>=3&&now-lastAlienGraffitiAt<5*60*1000,
+        forceRest:foodComaPending,
         attentionFocus:blipBrain.attentionFocus,position:character.position,mood:personality?.mood,now,
         alertUntil:estateInteractionState.alarmUntil};
       updateBlipBrainTelemetry(blipBrain,input,now);
@@ -9631,6 +9843,30 @@
           {ok:false,message:entry?.interpretation||'Earth archive search returned no result'};
       },
       spend_pocket_change:({item})=>{
+        if(item==='launderette'){
+          if(!ownsBlipBrain()||!worldDressing?.launderetteWash){
+            return{ok:false,message:'The launderette is unavailable to Blip right now'};
+          }
+          if(pocketChangePence<50)return{ok:false,message:'Blip needs 50p before washing the hoodie'};
+          if(Date.now()<launderetteState.cycleUntil||Date.now()<launderetteState.buffUntil){
+            return{ok:false,message:'The hoodie is already being washed or freshly cleaned'};
+          }
+          const paintedHeavily=graffitiStudioState.sessions>=3&&Date.now()-lastAlienGraffitiAt<5*60*1000;
+          if(needs.calm>=40&&!paintedHeavily&&blipBrain.activeGoalPlan?.goal!=='launderette'){
+            return{ok:false,message:'Blip does not need a hoodie wash yet'};
+          }
+          const distance=Math.hypot(character.position.x-targetAnchors.launderetteDoor.position.x,
+            character.position.z-targetAnchors.launderetteDoor.position.z);
+          if(distance>launderetteInteractionRadius){
+            blipBrain.activeGoalPlan={goal:'launderette',steps:['travel_launderette','wash_launderette'],index:0};
+            blipBrain.lastFiredReason='Drive: Blip is walking to the launderette; the wash fee waits until he arrives.';
+            saveBlipBrain();renderBlipIntent();dispatchBlipPlan();
+            return{ok:true,message:'Blip is walking to the launderette; 50p will be spent at the door'};
+          }
+          return startLaunderetteCycle(true)
+            ?{ok:true,message:'Started the 50p wash at the launderette'}
+            :{ok:false,message:'The launderette wash could not be completed'};
+        }
         if(item==='arcade_cabinet'){
           if(!ownsBlipBrain()||!worldDressing?.arcadeCabinet){
             return{ok:false,message:'The arcade choice is unavailable to Blip right now'};
@@ -9971,7 +10207,7 @@
       mobileControls.reset();
     }});
     const estateUsePrompt=createInteractionPrompt();
-    const arcadeInteractionRadius=1.8;
+    const arcadeInteractionRadius=1.8,launderetteInteractionRadius=1.6;
     let nextCarAlarmChirpAt=0,lastAlarmEventUntil=0,lastCarActorPositions=new Map(),
       vendingSipUntil=0;
     function setMobileDrawer(drawer){
@@ -10070,7 +10306,7 @@
       let nearest=Infinity,interact=null;
       function consider(position,range,handler,checkOcclusion=false,ignoredMeshes=null){
         const distance=Math.hypot(camera.position.x-position.x,camera.position.z-position.z);
-        if(distance>=range||distance>=nearest)return;
+        if(distance>range||distance>=nearest)return;
         if(checkOcclusion){
           mobileInteractionDirection.subVectors(position,camera.position);
           const length=mobileInteractionDirection.length();
@@ -10089,8 +10325,11 @@
       const estate=nearestEstateInteraction();
       if(estate){
         const target=estate==='phone'?worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()):
-          estate==='arcade'?worldDressing?.arcadeCabinet?.approach:worldDressing?.vendingApproach;
-        if(target)consider(target,estate==='arcade'?arcadeInteractionRadius:3.2,
+          estate==='arcade'?worldDressing?.arcadeCabinet?.approach:
+            estate==='launderette'?targetAnchors.launderetteDoor.position:worldDressing?.vendingApproach;
+        const range=estate==='arcade'?arcadeInteractionRadius:
+          estate==='launderette'?launderetteInteractionRadius:3.2;
+        if(target)consider(target,range,
           ()=>useEstateInteraction(estate));
       }
       if(interact)interact();else showToast('NO NEARBY INTERACTION');
@@ -10101,9 +10340,14 @@
       const phone=worldDressing.phoneBox?.getWorldPosition(new THREE.Vector3());
       const vending=worldDressing.vendingApproach;
       const arcade=worldDressing.arcadeCabinet?.approach;
+      const laundry=targetAnchors.launderetteDoor.position;
       const phoneDistance=phone?Math.hypot(point.x-phone.x,point.z-phone.z):Infinity;
       const vendingDistance=vending?Math.hypot(point.x-vending.x,point.z-vending.z):Infinity;
       const arcadeDistance=arcade?Math.hypot(point.x-arcade.x,point.z-arcade.z):Infinity;
+      const laundryDistance=worldDressing.launderetteWash
+        ?Math.hypot(point.x-laundry.x,point.z-laundry.z):Infinity;
+      if(laundryDistance<=launderetteInteractionRadius&&laundryDistance<=phoneDistance&&
+        laundryDistance<=vendingDistance&&laundryDistance<=arcadeDistance)return'launderette';
       if(arcadeDistance<=arcadeInteractionRadius&&arcadeDistance<=phoneDistance&&arcadeDistance<=vendingDistance)return'arcade';
       if(phoneDistance<=3.2&&phoneDistance<=vendingDistance)return'phone';
       if(vendingDistance<=3.2)return'vending';
@@ -10123,6 +10367,8 @@
         buyVendingFizz();
       }else if(kind==='arcade'){
         playArcadeCabinet();
+      }else if(kind==='launderette'){
+        startLaunderetteCycle();
       }
     }
     function updateEstatePrompt(){
@@ -10135,6 +10381,8 @@
         estateUsePrompt.show('USE VENDING MACHINE · £1.00 · E / F',()=>useEstateInteraction('vending'));
       }else if(interaction==='arcade'){
         estateUsePrompt.show('PLAY ARCADE · 50p · E / F',()=>useEstateInteraction('arcade'));
+      }else if(interaction==='launderette'){
+        estateUsePrompt.show('USE LAUNDERETTE · 50p · E / F',()=>useEstateInteraction('launderette'));
       }else estateUsePrompt.hide();
     }
     function endMobileSpray(){
@@ -10159,6 +10407,13 @@
       },{capture:true});
     }
     const shopClickRaycaster=new THREE.Raycaster(),shopClickPointer=new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown',event=>{
+      if(sprayMode||event.button!==0||!['walk','follow'].includes(cameraMode)||!worldDressing?.launderetteWash)return;
+      const door=targetAnchors.launderetteDoor.position;
+      if(Math.hypot(camera.position.x-door.x,camera.position.z-door.z)<=launderetteInteractionRadius){
+        event.preventDefault();event.stopImmediatePropagation();useEstateInteraction('launderette');
+      }
+    },{capture:true});
     renderer.domElement.addEventListener('pointerdown',event=>{
       if(sprayMode||event.button!==0||cameraMode!=='walk'||!graffShop)return;
       const position=graffShop.target.position;
@@ -10437,6 +10692,16 @@
     let rainIntensity=0,audioContext=null,audioNodes=null,boomboxPlaying=false,spatialAudioElapsed=0;
     const arcadeAudio=createArcadeCabinetAudio({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
     const footstepAudio=createProceduralFootstepAudio({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
+    const buildingAudio=createBuildingMicroSoundscapes({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
+    const launderetteController=createLaunderetteController({
+    getBalance:()=>pocketChangePence,
+    charge:fee=>{
+      const previous=pocketChangePence;pocketChangePence-=fee;
+      if(!saveShopState()){pocketChangePence=previous;return false}
+      renderPocketChange();return true;
+    },
+    onInsufficient:()=>{arcadeAudio.playBuzz();showToast('Need 50p Pocket Change')}
+    });
     const arcadeCabinetController=createArcadeCabinetController({
       getBalance:()=>pocketChangePence,
       charge:fee=>{
@@ -12080,6 +12345,20 @@
             thoughtBubble.style.display='block';playAlienAnimation('look');
           }else if(alienDecisionTarget.action==='arcade_play'){
             nextAlienDecisionAt=Math.max(time+1,arcadePlayUntil);
+          }else if(alienDecisionTarget.action==='brain_launderette'){
+            if(blipBrain.activeGoalPlan?.goal==='launderette'){
+              advanceBrainStep('travel_launderette');dispatchBlipPlan();
+            }else if(Date.now()>=launderetteState.cycleUntil){
+              alienDecisionTarget=null;nextAlienDecisionAt=time+2;
+            }else{
+              alienDecisionTarget.action='launderette_watch';alienDecisionTarget.reached=true;
+              character.rotation.y=Math.atan2(targetAnchors.launderetteDoor.position.x-character.position.x,
+                targetAnchors.launderetteDoor.position.z-character.position.z);
+              thoughtBubble.textContent='The warm drum is turning. I can watch the little lights go round.';
+              thoughtBubble.style.display='block';playAlienAnimation('idle');nextAlienDecisionAt=Infinity;
+            }
+          }else if(alienDecisionTarget.action==='launderette_watch'){
+            playAlienAnimation('idle');nextAlienDecisionAt=Infinity;
           }else if(alienDecisionTarget.action==='brain_explore'){
             advanceBrainStep('travel_explore');
             if(/skatepark|ramp|rail/i.test(alienDecisionTarget.brainLabel||''))recordBrainHobbySession('skateCulture');
@@ -12335,13 +12614,20 @@
         phoneRinging:Date.now()<estateInteractionState.ringUntil,
         deepSignalFlash:Date.now()<estateInteractionState.deepSignalUntil&&Math.sin(time*16)>0,
         vendingCanActive:Date.now()<estateInteractionState.vendingCanUntil,
+        launderetteWashActive:Date.now()<launderetteState.cycleUntil,
         alarming:Date.now()<estateInteractionState.alarmUntil});
       if(worldDressing?.arcadeCabinet){
         const approach=worldDressing.arcadeCabinet.approach;
         arcadeAudio.update(Math.hypot(camera.position.x-approach.x,camera.position.z-approach.z),time);
       }
+      if(worldDressing?.buildingSoundSources){
+        buildingAudio.update(worldDressing.buildingSoundSources,camera.position,time,skyState.nightBlend);
+      }
       updateEstateInteractions(time);updateCarAlarm(time);
-      const sleepPose=(syncGuest?latestSyncPose?.blip?.sleeping===true:isSleeping) ? .78 : 1;
+      const sleepingPose=syncGuest?latestSyncPose?.blip?.sleeping===true:isSleeping;
+      const watchingLaundry=!sleepingPose&&alienDecisionTarget?.action==='launderette_watch'&&
+        Date.now()<launderetteState.cycleUntil;
+      const sleepPose=sleepingPose ? .78 : watchingLaundry ? .88 : 1;
       characterMotion.rotation.z=brainFreeze?Math.sin(time*32)*.1:
         blipMusicGroove&&!isWalking&&!isSleeping?Math.sin(time*6)*.025:THREE.MathUtils.damp(characterMotion.rotation.z,0,10,dt);
       if(time<greetingWaveUntil)characterMotion.rotation.z=Math.sin(time*16)*.045;
@@ -12367,7 +12653,8 @@
         time>=nextEmptyCanRattleAt&&time>=emptySprayShakeUntil){
         nextEmptyCanRattleAt=time+THREE.MathUtils.randFloat(24,38);startEmptySprayShake(time);
       }
-      alienPose.rotation.z=THREE.MathUtils.damp(alienPose.rotation.z,needs.energy<30?-.025:0,3,dt);
+      alienPose.rotation.z=THREE.MathUtils.damp(alienPose.rotation.z,
+        watchingLaundry ? .035 : needs.energy<30?-.025:0,3,dt);
       if(time<lowEnergyStretchUntil)characterMotion.rotation.z=Math.sin(time*4)*.045;
       if(skateRide?.phase==='roll'){
         characterMotion.rotation.z=Math.sin(time*7)*.09;
@@ -12381,6 +12668,7 @@
       }else{
         characterMotion.position.y=(syncGuest?latestSyncPose?.blip?.sleeping===true:isSleeping)
           ?characterPivotY*characterMotion.scale.y+Math.sin(time*1.1)*.012
+          :watchingLaundry?characterPivotY*characterMotion.scale.y-.12+Math.sin(time*1.1)*.008
           :boomboxTrack!=='mute'&&boomboxPlaying
             ?characterPivotY+Math.sin(time*Math.PI*3)*.035:characterPivotY;
       }
@@ -12435,6 +12723,10 @@
             blipSpraySupply=readSpraySupply(incoming);
             brainSupplyTier=blipSpraySupply.tier;renderBlipLearning();
             currencyState=incoming.currency||emptyCurrencyState();reconcileCurrencyPickups();renderPocketChange();
+          }else if(name==='underpassLaunderetteState'){
+            const incoming=JSON.parse(value);
+            if(!validLaunderetteState(incoming))throw new TypeError('Invalid launderette state');
+            launderetteState=incoming;
           }
           else if(name==='underpassNeeds'){
             const incoming=JSON.parse(value);
@@ -12519,6 +12811,7 @@
       if(worldSync.isHost()&&worldStore.getItem('underpassShopState')){
         worldSync.setValue('underpassShopState',worldStore.getItem('underpassShopState'));
       }
+      if(worldSync.isHost())worldSync.setValue('underpassLaunderetteState',JSON.stringify(launderetteState));
       if(worldSync.isHost())saveEstateInteractions();
       if(worldSync.isHost()&&!brainReadFailed)saveBlipBrain();
     }else performOfflineTimeCatchup();

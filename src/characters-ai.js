@@ -317,12 +317,13 @@ const brainPlanSteps={
   radio:['radio'],
   explore:['travel_explore','inspect'],
   arcade:['travel_arcade','play_arcade'],
+  launderette:['travel_launderette','wash_launderette'],
   rest:['travel_rest','sleep']
 };
 const brainPlanLabels={
   paint:'Paint street art',restock:'Find paint and make a mural',forage_food:'Find a snack and chill',food:'Grab a snack and chill',
   social:'Hang out with the cats',radio:'Listen to the Broken Ship Radio',explore:'Explore a curiosity',
-  arcade:'Play the Retro Arcade',rest:'Rest and recharge'
+  arcade:'Play the Retro Arcade',launderette:'Wash the black hoodie',rest:'Rest and recharge'
 };
 export const BLIP_MEMORY_ZONES={
   'graff-shop':'Graff Shop',flats:'Flats',underpass:'Underpass','cut-through':'Cut-Through',
@@ -365,8 +366,8 @@ const geminiGraffitiWallIds=['east','west','billboard','skate','halfpipe','funbo
 export const BLIP_GEMINI_TOOL_DECLARATIONS=Object.freeze([
   {name:'search_earth_archive',description:'Look up a short public Wikipedia summary about an Earth topic Blip wants to understand.',
     parameters:{type:'OBJECT',properties:{topic:{type:'STRING',description:'A short topic to search, at most 80 characters.'}},required:['topic']}},
-  {name:'spend_pocket_change',description:"Optionally spend Blip's coins on an arcade, vending, or Graff Shop purchase. An arcade choice starts a walk-up and charges 50p only on arrival; Blip can save for paint instead.",
-    parameters:{type:'OBJECT',properties:{item:{type:'STRING',enum:['arcade_cabinet','vending_machine','graff_shop']}},required:['item']}},
+  {name:'spend_pocket_change',description:"Optionally spend Blip's coins on an arcade, launderette wash, vending, or Graff Shop purchase. Laundry and arcade choices start a walk-up and charge only on arrival; Blip can save for paint instead.",
+    parameters:{type:'OBJECT',properties:{item:{type:'STRING',enum:['arcade_cabinet','launderette','vending_machine','graff_shop']}},required:['item']}},
   {name:'adjust_boombox',description:'Pause the boombox or choose one of its built-in tracks.',
     parameters:{type:'OBJECT',properties:{mode:{type:'STRING',enum:['pause','track']},
       trackIndex:{type:'INTEGER',description:'Built-in track index 0-5; required when mode is track.'}},required:['mode']}},
@@ -1567,7 +1568,8 @@ export function summarizeBlipLearning(brain,{sprayTier='matte'}={}){
 }
 
 export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend,weather,canBuyFood,hasCats,canPaint,
-  arcadeAvailable=false,forceRest=false,mood='',attentionFocus=null,position=null,now=Date.now()}){
+  arcadeAvailable=false,launderetteAvailable=false,laundryReady=false,paintedHeavily=false,
+  forceRest=false,mood='',attentionFocus=null,position=null,now=Date.now()}){
   const unit=value=>Math.max(0,Math.min(1,value/100));
   const {creativeUrge,socialBattery}=brain.drives,traits=brain.traits;
   const energy=unit(needs.energy),fullness=unit(needs.fullness),wonder=unit(needs.wonder);
@@ -1598,6 +1600,8 @@ export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend
     arcade:arcadeAvailable&&pocketChange>=50&&arcadeMotivation
       ? .18+(1-joy)*.36+(1-wonder)*.36+traits.curiousVsCautious*.1+
         (curiousMood ? .12 : 0)+(noticedCabinet ? .12 : 0)-savingForPaint-arcadeSatiation:-Infinity,
+    launderette:launderetteAvailable&&laundryReady&&pocketChange>=50&&(paintedHeavily||calm<.4)
+      ? .22+(1-calm)*.72+(paintedHeavily?.65:0):-Infinity,
     rest:.08+(1-energy)*.9+(1-calm)*.24-nightAffinity*.14+(energy<.22||forceRest?2:0)
   };
 }
@@ -1671,6 +1675,7 @@ export function blipGoalDescription(brain){
     travel_paint:'Find a wall',paint:'Paint a mural',buy_food:'Buy a snack',find_cat:'Find Binx or Chip',
     hang_out:'Chill with a cat',radio:'Tune in to the night static',travel_explore:'Visit a curiosity',inspect:'Inspect a curiosity',
     travel_arcade:'Walk to the arcade cabinet',play_arcade:'Play a round',
+    travel_launderette:'Walk to the launderette',wash_launderette:'Start a hoodie wash',
     travel_rest:'Find a Comfy Spot',sleep:'Recharge at a Comfy Spot'}[plan.steps[plan.index]];
   return `${brainPlanLabels[plan.goal]} · ${action}`;
 }

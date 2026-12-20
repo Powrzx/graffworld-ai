@@ -24,7 +24,7 @@ const {createBlipBrain,detectNewWorldStructures,chooseGraffitiConcept,recordBlip
   queueBlipOffering,createCatBrains}=await import(actorUrl);
 const {BOOMBOX_TRACKS,readBoomboxPlaybackState,validBoomboxPlaybackState,isPhoneRingWindow,
   phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger,
-  createArcadeCabinetController}=await import(poiUrl);
+  createArcadeCabinetController,validLaunderetteState}=await import(poiUrl);
 const artSource=readFileSync(new URL('../src/blip-graffiti-studio.js',import.meta.url));
 const {captureSharedGraffiti}=await import(`data:text/javascript;base64,${artSource.toString('base64')}`);
 
@@ -84,6 +84,20 @@ test('estate interaction state, hidden transmission, and 108.4 MHz tuner values 
   host.sync.setValue('underpassUfoTuner',tuner);await settle();
   assert.equal(guest.values.filter(([name])=>name==='underpassUfoTuner').at(-1)[1],tuner);
   host.sync.setValue('underpassUfoTuner',JSON.stringify({frequency:111,locked:false,activePart:null,parts:[]}));
+  assert.match(host.errors.at(-1).message,/Invalid shared value/);
+});
+
+test('launderette cycle and hoodie-buff expiry are validated and host-managed',async()=>{
+  const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  const state=JSON.stringify({version:1,cycleUntil:15000,buffUntil:0});
+  assert.equal(validLaunderetteState(JSON.parse(state)),true);
+  host.sync.setValue('underpassLaunderetteState',state);await settle();
+  assert.equal(guest.values.filter(([name])=>name==='underpassLaunderetteState').at(-1)[1],state);
+  const count=host.values.filter(([name])=>name==='underpassLaunderetteState').length;
+  guest.sync.setValue('underpassLaunderetteState',state);
+  assert.equal(host.values.filter(([name])=>name==='underpassLaunderetteState').length,count);
+  host.sync.setValue('underpassLaunderetteState',JSON.stringify({...JSON.parse(state),buffUntil:-1}));
   assert.match(host.errors.at(-1).message,/Invalid shared value/);
 });
 

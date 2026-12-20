@@ -4,6 +4,7 @@ import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const hudSource=readFileSync(new URL('../src/ui-hud.js',import.meta.url),'utf8');
 
 function section(start,end){
   const first=source.indexOf(start),last=source.indexOf(end,first);
@@ -88,4 +89,21 @@ test('HUD preserves controls and mobile audio menus without the light toggle',()
   assert.match(source,/body\.mobile-drawer-mode \.track-menu-list\{position:static/);
   assert.match(source,/audioGroup\.append\(trackMenu\)/);
   assert.match(source,/audioGroup\.prepend\(soundMenu\)/);
+});
+
+test('interaction prompts expose the active world action to assistive technology',()=>{
+  const first=hudSource.indexOf('export function createInteractionPrompt(');
+  const last=hudSource.indexOf('export function createLocationSubtitle(',first);
+  assert.ok(first>=0&&last>first);
+  const button=element(),root={append(value){this.button=value}};
+  const context={document:{createElement:()=>button}};
+  const promptCode=hudSource.slice(first,last).replace('export function','function');
+  runInNewContext(`${promptCode} globalThis.create=createInteractionPrompt;`,context);
+  let used=0;const prompt=context.create(root);
+  prompt.show('USE LAUNDERETTE · 50p · E / F',()=>used++);
+  assert.equal(button.attributes['aria-label'],'USE LAUNDERETTE · 50p · E / F');
+  button.handlers.click();
+  assert.equal(used,1);
+  prompt.hide();
+  assert.equal(button.attributes['aria-label'],'Use nearby object');
 });

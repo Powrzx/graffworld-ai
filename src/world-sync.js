@@ -1,7 +1,7 @@
 import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
 import { validBlipBrain,validCatBrains } from './characters-ai.js';
-import { validBoomboxPlaybackState } from './poi-interactions.js';
+import { validBoomboxPlaybackState,validLaunderetteState } from './poi-interactions.js';
 import { validWeatherState } from './world-environment.js';
 
 const url='https://wuwttkylumdnzghejnps.supabase.co';
@@ -17,13 +17,13 @@ const allowedValues=new Set(['underpassDiary','underpassGuestbook','underpassBoo
   'underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn','underpassBlipRequests',
   'underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory','underpassSleepState',
   'underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers','underpassEarthResearch',
-  'underpassCatBrains']);
+  'underpassCatBrains','underpassLaunderetteState']);
 const hostManagedValues=new Set(['underpassNeeds','underpassAlienMemory','underpassShopState','underpassBlipBrain',
   'underpassAlienIdentity','underpassPersonality','underpassComfySpots','underpassAlienBeacons',
   'underpassRadioTransmissions','underpassUfoTuner','underpassEstateInteractions','underpassCyberVisorUnlocked','underpassCyberVisorOn',
   'underpassBlipRequests','underpassBlipGraffitiProgress','underpassBlipBuilds','underpassLocalThoughtHistory',
   'underpassSleepState','underpassWeatherState','underpassOfflineCatchup','underpassBlipMarkers',
-  'underpassEarthResearch','underpassCatBrains']);
+  'underpassEarthResearch','underpassCatBrains','underpassLaunderetteState']);
 const allowedWalls=new Set(['east','west','billboard','skate','halfpipe','funbox','garage',
   'glow-east','glow-west','glow-billboard','glow-skate','glow-halfpipe','glow-funbox','glow-garage']);
 
@@ -179,6 +179,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
         (parsed.paintLevel===undefined||Number.isFinite(parsed.paintLevel)&&parsed.paintLevel>=0&&parsed.paintLevel<=100)&&
         (parsed.canTier===undefined||['starter','matte','budget','pro','cosmic'].includes(parsed.canTier))&&
         (parsed.currency===undefined||validCurrencyState(parsed.currency));
+      if(name==='underpassLaunderetteState')return validLaunderetteState(parsed);
     }catch(error){return false}
     return false;
   }
@@ -293,7 +294,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     }else if(event==='value'){
       if(!isHost()&&payload.sender!==hostId)return;
       if(isHost()&&payload.sender!==id&&hostManagedValues.has(payload.name)){
-        report(new Error('Only the host can update shared shop or brain state'));return;
+        report(new Error('Only the host can update shared world state'));return;
       }
       if(!allowedValues.has(payload.name)||!validValue(payload.name,payload.value)){
         report(new Error('Invalid shared value'));return;

@@ -16,14 +16,15 @@ const brainStandingTier=value=>value>=80?'Cosmic Kin':value>=50?'Trusted Mate':v
 const brainScanGoalNames={
   paint:'Paint street art',restock:'Restock paint',forage_food:'Find food change',food:'Grab food',
   social:'Hang with Binx & Chip',radio:'Listen to the Broken Ship Radio',explore:'Explore a curiosity',
-  arcade:'Play the Retro Arcade',rest:'Rest & recharge'
+  arcade:'Play the Retro Arcade',launderette:'Wash the black hoodie',rest:'Rest & recharge'
 };
 const brainScanStepNames={
   scavenge:'Scavenge Pocket Change',scavenge_food:'Find snack change',restock:'Restock at Graff Shop',
   travel_paint:'Head to a painting spot',paint:'Paint a mural',buy_food:'Buy food or fizz',
   find_cat:'Find a cat',hang_out:'Hang out with a cat',radio:'Tune in to night static',
   travel_explore:'Travel to a curiosity',inspect:'Inspect the place',travel_arcade:'Walk to the arcade cabinet',
-  play_arcade:'Play a round',travel_rest:'Find a comfy spot',sleep:'Rest and recharge'
+  play_arcade:'Play a round',travel_launderette:'Walk to the launderette',wash_launderette:'Start hoodie wash',
+  travel_rest:'Find a comfy spot',sleep:'Rest and recharge'
 };
 const catActionLabels={
   wander:'WANDERING',play:'READY TO PLAY',perch:'SEEKING A PERCH',explore:'SCOUTING',
@@ -259,9 +260,10 @@ export function createInteractionPrompt(root=document.body){
   button.addEventListener('click',()=>handler?.());
   return {
     show(label,onUse){
-      button.textContent=label;handler=typeof onUse==='function'?onUse:null;button.hidden=!handler;
+      button.textContent=label;button.setAttribute('aria-label',label);
+      handler=typeof onUse==='function'?onUse:null;button.hidden=!handler;
     },
-    hide(){button.hidden=true;handler=null},
+    hide(){button.hidden=true;handler=null;button.setAttribute('aria-label','Use nearby object')},
     element:button
   };
 }

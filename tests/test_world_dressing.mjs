@@ -605,6 +605,35 @@ test('named launderette lantern glass uses warm night-only emissive without muta
   assert.equal(paneMaterial.emissive.getHex(),0xffcf87);
 });
 
+test('launderette drum glows during a wash and building sound sources cover the new blocks',()=>{
+  function site(name,x,z){
+    const root=new THREE.Group();root.position.set(x,0,z);
+    const shell=new THREE.Mesh(new THREE.BoxGeometry(6,5,4),new THREE.MeshStandardMaterial());
+    shell.position.y=2.5;root.add(shell);root.updateMatrixWorld(true);
+    return{root,bounds:new THREE.Box3().setFromObject(root)};
+  }
+  const neighborhoodBuildings={
+    launderette:[site('launderette',22,4)],
+    'substation-yard':[site('substation',-18,8)],
+    'control-yard':[site('substation2',-28,8)],
+    arcade:[site('arcade',0,24)],
+    'community-garden':[site('shedplot',32,-10)]
+  };
+  const dressing=createWorldDressing(new THREE.Scene(),{bounds,neighborhoodBuildings});
+  assert.ok(dressing.launderetteWash);
+  const drum=dressing.launderetteWash.group.getObjectByName('Launderette washer warm window ring');
+  assert.ok(drum);
+  const dark=drum.material.emissiveIntensity;
+  dressing.update(.1,1,{nightBlend:0},{launderetteWashActive:true});
+  assert.ok(drum.material.emissiveIntensity>dark);
+  dressing.update(.1,1,{nightBlend:0},{launderetteWashActive:false});
+  assert.equal(drum.material.emissiveIntensity,.015);
+  assert.deepEqual(dressing.buildingSoundSources.map(source=>source.id),
+    ['substation','substation2','launderette','arcade','shedplot']);
+  assert.ok(dressing.buildingSoundSources.every(source=>
+    [source.position.x,source.position.y,source.position.z].every(Number.isFinite)));
+});
+
 test('launderette lantern and arcade lights fade at night with flush facade placement',()=>{
   function building(name,x,z){
     const root=new THREE.Group();root.name=name;root.position.set(x,0,z);

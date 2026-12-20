@@ -1129,6 +1129,70 @@ function createNeighborhoodLighting(group,buildings){
   };
 }
 
+function buildLaunderetteWashWindow(parent,site){
+  if(!site?.bounds)return null;
+  const bounds=site.bounds,size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+  if(size.x<=.5||size.y<=1||size.z<=.5)return null;
+  const front=new THREE.Vector3(-center.x,0,-center.z);
+  if(front.lengthSq()<.01)front.set(0,0,1);
+  front.normalize();
+  const halfDepth=Math.abs(front.x)*size.x/2+Math.abs(front.z)*size.z/2;
+  const panel=new THREE.Group();panel.name='Launderette washing-machine window';
+  panel.position.copy(center).addScaledVector(front,halfDepth-.035);
+  panel.position.y=bounds.min.y+size.y*.46;
+  panel.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),front);
+  parent.add(panel);
+  const ringMaterial=new THREE.MeshStandardMaterial({
+    color:'#513b31',emissive:'#ffb95e',emissiveIntensity:.015,roughness:.36,metalness:.18
+  });
+  const drumMaterial=new THREE.MeshStandardMaterial({
+    color:'#352c38',emissive:'#ffc77a',emissiveIntensity:.01,roughness:.42,metalness:.25
+  });
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.37,.055,10,40),ringMaterial);
+  ring.name='Launderette washer warm window ring';panel.add(ring);
+  const drum=new THREE.Group();drum.name='Launderette washer spinning drum';panel.add(drum);
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(.29,32),drumMaterial);
+  disc.position.z=-.018;drum.add(disc);
+  for(let index=0;index<4;index++){
+    const spoke=new THREE.Mesh(new THREE.BoxGeometry(.035,.46,.025),drumMaterial);
+    spoke.rotation.z=index*Math.PI/4;spoke.position.z=.008;drum.add(spoke);
+  }
+  const hub=new THREE.Mesh(new THREE.SphereGeometry(.055,12,8),ringMaterial);
+  hub.scale.set(1,1,.28);hub.position.z=.025;drum.add(hub);
+  return{
+    group:panel,
+    update(time,active){
+      const pulse=active ? .52+.38*(.5+.5*Math.sin(time*5.2)) : .015;
+      ringMaterial.emissiveIntensity=pulse;
+      drumMaterial.emissiveIntensity=active ? .18+.14*(.5+.5*Math.sin(time*4.1)) : .01;
+      if(active)drum.rotation.z=time*1.65;
+    }
+  };
+}
+
+function getBuildingSoundSources(buildings){
+  const sources=[];
+  function add(id,kind,site,offsetX=0,offsetZ=0){
+    if(!site?.bounds)return;
+    const bounds=site.bounds,size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+    const front=new THREE.Vector3(-center.x,0,-center.z);
+    if(front.lengthSq()<.01)front.set(0,0,1);
+    front.normalize();
+    const tangent=new THREE.Vector3(front.z,0,-front.x);
+    const halfDepth=Math.abs(front.x)*size.x/2+Math.abs(front.z)*size.z/2;
+    const position=center.clone().addScaledVector(front,halfDepth+.45)
+      .addScaledVector(tangent,offsetX).addScaledVector(front,offsetZ);
+    position.y=bounds.min.y+.3;
+    sources.push({id,kind,position,...(id==='shedplot'?{nightOnly:true}:{})});
+  }
+  add('substation','substation',buildings?.['substation-yard']?.[0]);
+  add('substation2','substation',buildings?.['control-yard']?.[0]);
+  add('launderette','launderette',buildings?.launderette?.[0],-.9,0);
+  add('arcade','arcade',buildings?.arcade?.[0]);
+  add('shedplot','shedplot',buildings?.['community-garden']?.[0]);
+  return sources;
+}
+
 export function createWorldDressing(scene,options={}){
   if(!scene?.isObject3D)throw new TypeError('scene must be a Three.js Object3D');
   const bounds=options.bounds??new THREE.Box3(new THREE.Vector3(-147,0,-121),new THREE.Vector3(147,0,121));
@@ -1143,6 +1207,8 @@ export function createWorldDressing(scene,options={}){
   const materials=buildHorizonSkyline(group,bounds,bounds.max.y);
   const roadNetwork=options.groundSurfaces?buildRoadNetwork(group,options.groundSurfaces):null;
   const updateNeighborhoodLighting=createNeighborhoodLighting(group,options.neighborhoodBuildings);
+  const launderetteWash=buildLaunderetteWashWindow(group,options.neighborhoodBuildings?.launderette?.[0]);
+  const buildingSoundSources=getBuildingSoundSources(options.neighborhoodBuildings);
   let phone=null,vending=null,arcadeCabinet=null,decorativeArcadeCabinet=null,alarmCar=null,ambient=null;
   if(roadNetwork){
     const boxGeometry=new THREE.BoxGeometry(1,1,1);
@@ -1193,6 +1259,7 @@ export function createWorldDressing(scene,options={}){
     materials.streetMaterial.emissiveIntensity=.06+glow*1.6;
     materials.beaconMaterial.emissiveIntensity=.04+glow*(.35+.85*(.5+.5*Math.sin(elapsed*1.8)));
     updateNeighborhoodLighting(buildingGlow);
+    launderetteWash?.update(elapsed,actors?.launderetteWashActive===true);
     if(phone&&vending){
       const flicker=1-.18*Math.pow(Math.max(0,Math.sin(elapsed*1.17)),32)*
         (.5+.5*Math.sin(elapsed*27));
@@ -1222,6 +1289,7 @@ export function createWorldDressing(scene,options={}){
     conePool.update(dt,elapsed,actors);
   }
   return {group,colliders,comfySpots,curiosityTargets,roadNetwork,arcadeCabinet,decorativeArcadeCabinet,
+    launderetteWash,buildingSoundSources,
     phoneBox:phone?.booth||null,
     phoneLight:phone?.light||null,vendingMachine:vending?.group||null,vendingCan:vending?.can||null,
     vendingApproach:vending?.approach||null,alarmCar,update,

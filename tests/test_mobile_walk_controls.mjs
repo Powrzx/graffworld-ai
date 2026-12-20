@@ -138,7 +138,8 @@ test('nearby use ignores the boombox itself but not an intervening wall',()=>{
   assert.ok(first>=0&&last>first);
   const box={},wall={};let hits=[{object:box,distance:1}],used=0,toast='';
   const context={camera:{position:new THREE.Vector3(0,1.1,0)},shopCounterReady:false,chippyVan:null,graffShop:null,
-    arcadeInteractionRadius:1.8,
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,
+    targetAnchors:{launderetteDoor:{position:new THREE.Vector3(100,0,100)}},
     boombox:{position:new THREE.Vector3(1,0,0)},boomboxCollisionMeshes:[box],collisionMeshes:[],
     mobileInteractionPosition:new THREE.Vector3(),mobileInteractionDirection:new THREE.Vector3(),
     mobileInteractionRaycaster:{set(){},intersectObjects:()=>hits},
@@ -156,13 +157,29 @@ test('nearby mobile use opens Graff Shop at its storefront',()=>{
   const last=source.indexOf('    function endMobileSpray(){',first);
   let opened=0;
   const context={camera:{position:new THREE.Vector3()},shopCounterReady:false,chippyVan:null,
-    arcadeInteractionRadius:1.8,
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,
+    targetAnchors:{launderetteDoor:{position:new THREE.Vector3(100,0,100)}},
     graffShop:{target:{position:new THREE.Vector3(1,0,0)}},openGraffShopMenu:()=>opened++,
     boombox:{position:new THREE.Vector3(10,0,0)},boomboxCollisionMeshes:[],mobileInteractionPosition:new THREE.Vector3(),
     toggleBoomboxAudio(){},showToast(){},worldDressing:{},nearestEstateInteraction:()=>null,
     isSleeping:false,cameraMode:'walk'};
   runInNewContext(`${source.slice(first,last)} globalThis.use=useNearbyMobileInteraction;`,context);
   context.use();assert.equal(opened,1);
+});
+
+test('launderette interaction only activates within 1.6 units of its storefront',()=>{
+  const first=source.indexOf('    function nearestEstateInteraction(){');
+  const last=source.indexOf('    function useEstateInteraction(kind){',first);
+  assert.ok(first>=0&&last>first);
+  const context={worldDressing:{launderetteWash:{},phoneBox:null,vendingApproach:null,arcadeCabinet:null},
+    targetAnchors:{launderetteDoor:{position:new THREE.Vector3(1.6,0,0)}},
+    arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,
+    camera:{position:new THREE.Vector3(0,1.1,0)},
+    isSleeping:false,cameraMode:'walk'};
+  runInNewContext(`${source.slice(first,last)} globalThis.nearest=nearestEstateInteraction;`,context);
+  assert.equal(context.nearest(),'launderette');
+  context.targetAnchors.launderetteDoor.position.x=1.6001;
+  assert.equal(context.nearest(),null);
 });
 
 test('analog walking uses the existing collision and ground checks',()=>{
