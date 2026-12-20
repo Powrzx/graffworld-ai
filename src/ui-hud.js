@@ -68,8 +68,9 @@ export function createOrbitLoader({root=globalThis.document,setTimeoutFn=globalT
     status.dataset.state='error';
     return true;
   }
-  function finish(){
-    if(finished||failed)return false;
+  function finish(force=false){
+    if(finished||failed&&!force)return false;
+    failed=false;
     setProgress(100);
     finished=true;
     overlay.classList.add('is-fading');

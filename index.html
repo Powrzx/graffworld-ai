@@ -883,12 +883,13 @@
   </section>
 
   <script type="importmap">
-    {"imports":{"three":"./vendor/three.module.js"}}
+    {"imports":{"three":"./vendor/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
   </script>
   <script type="module">
     import * as THREE from './vendor/three.module.js';
     import { OrbitControls } from './vendor/OrbitControls.js';
     import { GLTFLoader } from './vendor/GLTFLoader.js';
+    import * as uiHud from './src/ui-hud.js?v=20261220';
     import { createStylizedTrees } from './src/stylized-trees.js';
     import { encodeWorldSnapshot,decodeWorldSnapshot,temporaryWorldStorage,createWorldStore } from './src/world-snapshot.mjs';
     import { isRetiredMusicKey,migrateRetiredMusicValue } from './src/legacy-music.js';
@@ -908,9 +909,6 @@
       updateBlipAttentionSpotlight,triggerDaydream,recordBlipVisitorRitual,blipVisitorGreeting,
       BLIP_BRAIN_HEARTBEAT_MS } from './src/characters-ai.js';
     import { discoverNeighborhoodBuildings } from './src/poi-interactions.js';
-    import { createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
-      createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
-      updateWeatherSelect,createOrbitLoader } from './src/ui-hud.js';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
@@ -924,6 +922,47 @@
     import { createEstatePigeons } from './src/estate-pigeons.js';
     import { createWorldSync,isOnlineWorld } from './src/world-sync.js';
 
+    const {createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
+      createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
+      updateWeatherSelect}=uiHud;
+    function createInlineOrbitLoader({root=document,initialProgress=0}={}){
+      const overlay=root.querySelector('#orbit-loader'),bar=root.querySelector('#orbit-loader-progress');
+      const percentage=root.querySelector('#orbit-loader-percent'),status=root.querySelector('#orbit-loader-status');
+      const segments=Array.from(bar?.querySelectorAll('.orbit-loader-segment')||[]);
+      if(!overlay||!bar||!percentage||!status||segments.length===0)throw new TypeError('Orbit loader UI is incomplete');
+      let progress=0,failed=false,finished=false;
+      function setProgress(value){
+        if(!Number.isFinite(value))throw new TypeError('Orbit loader progress must be finite');
+        if(finished||failed)return progress;
+        progress=Math.max(progress,Math.min(100,Math.round(value)));
+        bar.setAttribute('aria-valuenow',String(progress));
+        percentage.textContent=`${String(progress).padStart(2,'0')}%`;
+        status.textContent=progress<=35?'TUNING ORBITAL FREQUENCY...'
+          :progress<=75?'MATERIALIZING NEIGHBORHOOD BLOCKS...'
+            :progress<=94?'WAKING BLIP, BINX & CHIP...':'SYNCING COSMIC ATMOSPHERE...';
+        status.dataset.state='';
+        segments.forEach((segment,index)=>segment.classList.toggle('is-lit',index<Math.round(progress*segments.length/100)));
+        return progress;
+      }
+      function showError(message){
+        if(finished)return false;
+        failed=true;status.textContent=message;status.dataset.state='error';return true;
+      }
+      function finish(force=false){
+        if(finished||failed&&!force)return false;
+        failed=false;setProgress(100);finished=true;
+        overlay.classList.add('is-fading');overlay.style.pointerEvents='none';
+        overlay.setAttribute('aria-hidden','true');
+        const hide=()=>{overlay.hidden=true;overlay.style.display='none'};
+        overlay.addEventListener('transitionend',event=>{
+          if(event.target===overlay&&event.propertyName==='opacity')hide();
+        },{once:true});
+        setTimeout(hide,500);return true;
+      }
+      setProgress(initialProgress);
+      return{setProgress,showError,finish,get progress(){return progress}};
+    }
+    const createOrbitLoader=uiHud.createOrbitLoader||createInlineOrbitLoader;
     const topHud=document.querySelector('.top-hud');
     function updateHudOffset(){
       document.documentElement.style.setProperty('--top-hud-bottom',`${Math.ceil(topHud.getBoundingClientRect().bottom)}px`);
@@ -1475,27 +1514,64 @@
     const orbitLoader=createOrbitLoader({root:document,initialProgress:loaderBootstrap?.progress||0});
     loaderBootstrap?.stop();
     delete window.__orbitLoaderBootstrap;
-    let orbitLoaderProgress=0,neighborhoodByteProgressKnown=false,neighborhoodGlbLoaded=false,
-      characterAssetsReady=false,orbitLoaderDismissed=false;
-    orbitLoaderProgress=orbitLoader.progress;
+    let orbitLoaderProgress=orbitLoader.progress,neighborhoodByteProgressKnown=false,neighborhoodGlbLoaded=false,
+      characterAssetsReady=false,orbitLoaderDismissed=false,progressFrame=null;
     function setOrbitLoaderProgress(value){
-      orbitLoaderProgress=Math.max(orbitLoaderProgress,value);
-      orbitLoader.setProgress(orbitLoaderProgress);
+      orbitLoaderProgress=Math.max(orbitLoaderProgress,Math.min(99,value));
+      if(progressFrame===null)progressFrame=requestAnimationFrame(interpolateOrbitLoaderProgress);
+    }
+    function interpolateOrbitLoaderProgress(){
+      progressFrame=null;
+      const current=orbitLoader.progress,gap=orbitLoaderProgress-current;
+      orbitLoader.setProgress(gap<2.5?orbitLoaderProgress:current+gap*.2);
+      if(orbitLoader.progress<orbitLoaderProgress)progressFrame=requestAnimationFrame(interpolateOrbitLoaderProgress);
+    }
+    function finishOrbitLoader(force=false){
+      if(orbitLoaderDismissed)return false;
+      orbitLoaderDismissed=true;clearTimeout(loaderSafetyTimer);clearInterval(progressFallbackTimer);
+      if(progressFrame!==null){cancelAnimationFrame(progressFrame);progressFrame=null}
+      return orbitLoader.finish(force);
     }
     let fallbackProgress=orbitLoaderProgress;
     const progressFallbackTimer=setInterval(()=>{
-      if(neighborhoodByteProgressKnown||neighborhoodGlbLoaded){
-        clearInterval(progressFallbackTimer);return;
+      if(!neighborhoodGlbLoaded){
+        if(!neighborhoodByteProgressKnown){
+          fallbackProgress=Math.min(74,fallbackProgress+Math.max(.05,(75-fallbackProgress)*.025));
+          setOrbitLoaderProgress(fallbackProgress);
+        }
+        return;
       }
-      fallbackProgress=Math.min(35,Math.max(fallbackProgress,orbitLoaderProgress)+1);
+      const cap=characterAssetsReady?99:94;
+      fallbackProgress=Math.min(cap,Math.max(fallbackProgress,orbitLoaderProgress)+Math.max(.05,(cap-orbitLoaderProgress)*.08));
       setOrbitLoaderProgress(fallbackProgress);
     },300);
+    const loaderSafetyTimer=setTimeout(()=>{
+      console.warn('World loading exceeded 30 seconds; dismissing the loading screen.');
+      orbitLoader.showError('WORLD LOADING IS TAKING TOO LONG. ENTERING THE AVAILABLE SCENE.');
+      finishOrbitLoader(true);
+    },30000);
     const loadingManager=new THREE.LoadingManager();
     loadingManager.onProgress=(url,itemsLoaded,itemsTotal)=>{
       if(itemsTotal>0)setOrbitLoaderProgress(Math.min(35,Math.round(itemsLoaded/itemsTotal*35)));
     };
     loadingManager.onLoad=()=>setOrbitLoaderProgress(75);
     const gltfLoader=new GLTFLoader(loadingManager);
+    const dracoLoaderSetup=import('three/addons/loaders/DRACOLoader.js').then(({DRACOLoader})=>{
+      const dracoLoader=new DRACOLoader(loadingManager);
+      dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+      gltfLoader.setDRACOLoader(dracoLoader);
+      return true;
+    }).catch(error=>{
+      console.warn('DRACOLoader could not be initialized; continuing without Draco support.',error);
+      return false;
+    });
+    const dracoSetupReady=new Promise(resolve=>{
+      const timeout=setTimeout(()=>{
+        console.warn('DRACOLoader setup timed out; continuing with the available loader.');
+        resolve(false);
+      },1500);
+      dracoLoaderSetup.then(ready=>{clearTimeout(timeout);resolve(ready)});
+    });
     gltfLoader.register(parser=>{
       const bitmapLoader=parser.textureLoader;
       if(bitmapLoader.isImageBitmapLoader){
@@ -1712,7 +1788,7 @@
       }
     }
     function loadGlbInto(slot,url,{scale=1,decorate,onLoaded,onProgress}={}){
-      return new Promise((resolve,reject)=>{
+      return dracoSetupReady.then(()=>new Promise((resolve,reject)=>{
         gltfLoader.load(url,gltf=>{
           try{
             const model=gltf.scene;optimizeModelTextures(model);
@@ -1720,7 +1796,7 @@
             slot.clear();slot.add(model);if(onLoaded)onLoaded(model,gltf.animations||[]);resolve(model);
           }catch(error){reject(error)}
         },onProgress,error=>reject(error));
-      });
+      }));
     }
     let courtyardFootball=null,cardboardBox=null,skateLedge=null,halfpipe=null,skateArea=null,skateRide=null,nextCourtyardToyRetry=0;
     let nextSkateVisitAt=25;
@@ -5919,11 +5995,11 @@
         laundryFront.z*1.2,-laundryFront.x*1.2);
       placeNeighborhoodAnchor(targetAnchors.arcadeAwning,arcade,null,arcadeFront.x*1.2,arcadeFront.z*1.2);
     }
-    const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/graffworld_neighborhood.glb?v=2',import.meta.url).href,{onProgress:event=>{
+    const environmentLoad=loadGlbInto(sceneModelSlot,new URL('./assets/models/graffworld_neighborhood.glb?v=20261220',import.meta.url).href,{onProgress:event=>{
       if(event.total>0){
-        neighborhoodByteProgressKnown=true;clearInterval(progressFallbackTimer);
+        neighborhoodByteProgressKnown=true;
         const ratio=Math.min(1,event.loaded/event.total);
-        setOrbitLoaderProgress(36+Math.floor(ratio*39));
+        setOrbitLoaderProgress(75*ratio);
       }
     },onLoaded:model=>{
       suppressEmbeddedUfo(model);
@@ -6114,12 +6190,12 @@
       }
       updateShopAnchorGround();updateBoomboxGround();
     }}).then(model=>{
-      neighborhoodGlbLoaded=true;clearInterval(progressFallbackTimer);
-      setOrbitLoaderProgress(76);
+      neighborhoodGlbLoaded=true;
+      setOrbitLoaderProgress(85);
       return model;
     }).catch(error=>{
-      clearInterval(progressFallbackTimer);
       orbitLoader.showError('NEIGHBORHOOD MODEL FAILED TO LOAD. CHECK CONNECTION AND RELOAD.');
+      finishOrbitLoader(true);
       console.error('Underpass GLB failed to load:',error);showToast('Underpass model failed to load.');
     });
     const ufoLoad=loadGlbInto(ufoModelSlot,new URL('./assets/models/ufo.glb?v=2',import.meta.url).href,{onLoaded:model=>{
@@ -6171,6 +6247,7 @@
     });
     const navigationLoad=Promise.all([environmentLoad,ufoLoad]).then(initializeCharacterNavigation).catch(error=>{
       orbitLoader.showError('WORLD NAVIGATION COULD NOT INITIALIZE. CHECK CONNECTION AND RELOAD.');
+      finishOrbitLoader(true);
       console.error('Character navigation initialization failed:',error);
       showToast('Character navigation could not be initialized.');
     });
@@ -11453,8 +11530,7 @@
       }
       renderFrame();
       if(environmentLoaded&&navigationReady&&characterAssetsReady&&!orbitLoaderDismissed){
-        orbitLoaderDismissed=true;
-        orbitLoader.finish();
+        finishOrbitLoader();
       }
       if(!tabHidden)animationFrameId=requestAnimationFrame(animate);
     }

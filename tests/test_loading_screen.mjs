@@ -56,6 +56,8 @@ test('loader errors stay visible and successful loading fades without blocking i
   assert.equal(failedDom.status.textContent,'NEIGHBORHOOD MODEL FAILED.');
   assert.equal(failedLoader.finish(),false);
   assert.equal(failedDom.overlay.hidden,false);
+  assert.equal(failedLoader.finish(true),true);
+  assert.equal(failedDom.overlay.classList.values.has('is-fading'),true);
 
   const dom=createLoaderDom();
   let hideAfterMs=0,hide;
@@ -76,9 +78,18 @@ test('page wires model byte progress, shared loading events, and ready-frame dis
   assert.match(page,/new THREE\.LoadingManager\(\)/);
   assert.match(page,/loadingManager\.onProgress=/);
   assert.match(page,/loadingManager\.onLoad=/);
+  assert.match(page,/import \* as uiHud from '\.\/src\/ui-hud\.js\?v=20261220'/);
+  assert.doesNotMatch(page,/import \{[^}]*createOrbitLoader[^}]*\} from '\.\/src\/ui-hud\.js/);
+  assert.match(page,/uiHud\.createOrbitLoader\|\|createInlineOrbitLoader/);
   assert.match(page,/window\.__orbitLoaderBootstrap=\{/);
+  assert.match(page,/import\('three\/addons\/loaders\/DRACOLoader\.js'\)/);
+  assert.match(page,/setDecoderPath\('https:\/\/www\.gstatic\.com\/draco\/versioned\/decoders\/1\.5\.7\/'\)/);
+  assert.match(page,/gltfLoader\.setDRACOLoader\(dracoLoader\)/);
   assert.match(page,/onProgress:event=>\{/);
   assert.match(page,/event\.loaded\/event\.total/);
+  assert.match(page,/graffworld_neighborhood\.glb\?v=20261220/);
+  assert.match(page,/75-fallbackProgress\)\*\.025/);
+  assert.match(page,/},30000\)/);
   assert.match(page,/environmentLoaded&&navigationReady&&characterAssetsReady&&!orbitLoaderDismissed/);
   assert.match(page,/transition:opacity 450ms ease/);
   assert.equal((page.match(/class="orbit-loader-segment"/g)||[]).length,18);
