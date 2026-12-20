@@ -101,6 +101,13 @@ its feed date and uses curated space facts if no online feed is available.
 Historical excerpts are attributed to Wikipedia under CC BY-SA 4.0, with a
 source link in Earth Research.
 
+Shared YouTube links use public oEmbed metadata and Wikipedia topic research.
+In local server mode, `/api/youtube-summary` may also fetch the public video
+description or available captions directly from YouTube; no key is required.
+The video ID is sent to YouTube, and failures fall back to title and topic
+research. When Gemini is enabled, the public title and summary are sent to
+Gemini for a reaction; the API key remains in browser memory.
+
 Public HTTP hosting connects to the `last-stop-somewhere` Supabase Realtime
 channel and loads `world_state` row `main` (`id text`, `data jsonb`,
 `updated_at timestamptz`). The row must exist, allow public select/update via

@@ -15,8 +15,8 @@ from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from http.client import HTTPException
 from pathlib import Path
-from urllib.parse import unquote, urlparse
-from urllib.request import Request, urlopen
+from urllib.parse import unquote, urlparse, parse_qs, urlencode
+from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 
 
 APP_DIR = Path(__file__).resolve().parent
@@ -166,6 +166,86 @@ class CosmicFeedCache:
 
 
 cosmic_feed_cache = CosmicFeedCache(COSMIC_FEED_FILE)
+youtube_summary_slots = threading.BoundedSemaphore(3)
+
+class NoVideoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch_youtube_summary(video_id: str) -> dict:
+    if not isinstance(video_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        raise ValueError("Invalid YouTube video ID")
+    opener = build_opener(NoVideoRedirects())
+
+    def read_url(url, limit):
+        request = Request(url, headers={"User-Agent": "OrbitStray/1.0", "Accept": "text/html,application/json"})
+        with opener.open(request, timeout=6) as response:
+            data = response.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("YouTube response is too large")
+        return data.decode("utf-8")
+
+    page = read_url("https://www.youtube.com/watch?v=" + video_id, 2 * 1024 * 1024)
+    match = re.search(r'\bytInitialPlayerResponse\s*=\s*', page)
+    if not match:
+        raise ValueError("Public video metadata is unavailable")
+    player, _ = json.JSONDecoder().raw_decode(page, match.end())
+    if not isinstance(player, dict) or not isinstance(player.get("videoDetails"), dict):
+        raise ValueError("Public video details are unavailable")
+    details = player["videoDetails"]
+    if details.get("videoId") != video_id:
+        raise ValueError("YouTube returned a different video")
+    title = " ".join(str(details.get("title") or "").split())[:200]
+    author = " ".join(str(details.get("author") or "").split())[:120]
+    if not title:
+        raise ValueError("Public video title is unavailable")
+    description = details.get("shortDescription")
+    content = " ".join(description.split()) if isinstance(description, str) else ""
+    source = "description" if content else "metadata"
+    if not content:
+        captions = player.get("captions")
+        renderer = captions.get("playerCaptionsTracklistRenderer") if isinstance(captions, dict) else None
+        tracks = renderer.get("captionTracks") if isinstance(renderer, dict) else None
+        if isinstance(tracks, list):
+            for track in tracks[:10]:
+                base = track.get("baseUrl") if isinstance(track, dict) else None
+                if not isinstance(base, str) or len(base) > 4000:
+                    continue
+                parsed = urlparse(base)
+                query = parse_qs(parsed.query)
+                if (parsed.scheme != "https" or parsed.netloc != "www.youtube.com" or
+                    parsed.path != "/api/timedtext" or query.get("v") != [video_id]):
+                    continue
+                try:
+                    query["fmt"] = ["json3"]
+                    body = json.loads(read_url("https://www.youtube.com/api/timedtext?" +
+                                               urlencode(query, doseq=True), 256 * 1024))
+                    events = body.get("events", []) if isinstance(body, dict) else []
+                    words = []
+                    for event in events[:100]:
+                        segments = event.get("segs", []) if isinstance(event, dict) else []
+                        if isinstance(segments, list):
+                            words.extend(segment["utf8"] for segment in segments[:40]
+                                         if isinstance(segment, dict) and isinstance(segment.get("utf8"), str))
+                    content = " ".join(" ".join(words).split())
+                    if content:
+                        source = "captions"
+                        break
+                except (OSError, ValueError, HTTPException, UnicodeDecodeError) as error:
+                    print(f"Public video captions unavailable: {error}", flush=True)
+    summary = f'The video is titled "{title}"' + (f" by {author}." if author else ".")
+    excerpt = ""
+    if content:
+        sentences = re.split(r"(?<=[.!?])\s+", content)
+        excerpt = " ".join(sentences[:2])[:300].strip()
+        if len(content) > len(excerpt) and excerpt[-1] not in ".!?":
+            excerpt = excerpt.rsplit(" ", 1)[0] + "..."
+        summary += f" Its public {source} says: {excerpt}"
+    else:
+        summary += " No public description or captions were available."
+    return {"videoId": video_id, "title": title, "author": author, "summary": summary[:520],
+            "source": source, "excerpt": excerpt}
 
 
 def ensure_save_folders() -> None:
@@ -411,16 +491,38 @@ class GraffworldHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = unquote(urlparse(self.path).path)
-        if path != "/api/save":
+        if path not in ("/api/save", "/api/youtube-summary"):
             self._json(404, {"error": "Not found"})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > MAX_REQUEST_BYTES:
+            limit = 1024 if path == "/api/youtube-summary" else MAX_REQUEST_BYTES
+            if length <= 0 or length > limit:
                 raise ValueError("Invalid request size")
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("Save payload must be a JSON object")
+            if path == "/api/youtube-summary":
+                if set(payload) != {"videoId"}:
+                    raise ValueError("Only a YouTube video ID is accepted")
+                origin = self.headers.get("Origin")
+                if origin:
+                    parsed_origin = urlparse(origin)
+                    if (parsed_origin.scheme not in ("http", "https") or
+                        parsed_origin.netloc != self.headers.get("Host") or parsed_origin.path):
+                        self._json(403, {"error": "Cross-origin video requests are not allowed"})
+                        return
+                if not youtube_summary_slots.acquire(blocking=False):
+                    self._json(503, {"error": "Video summaries are busy"})
+                    return
+                try:
+                    self._json(200, fetch_youtube_summary(payload["videoId"]))
+                except (OSError, HTTPException, UnicodeDecodeError) as error:
+                    print(f"Public video summary unavailable: {error}", flush=True)
+                    self._json(502, {"error": "Public video summary unavailable"})
+                finally:
+                    youtube_summary_slots.release()
+                return
             save_payload(payload)
             self._json(200, {"saved": True, "path": str(SAVE_FILE)})
         except Exception as error:

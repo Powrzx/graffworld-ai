@@ -324,17 +324,29 @@ function fakeRoom(initial={walls:{},values:{}}){
   return{createClient,channels,messages,writes,disconnect,setTimer,clearTimer,runSaves};
 }
 
-function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady,onGarageCoopRequest){
+function peer(room,id,joinedAt,onShopAction,onOfferingRequest,onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest){
   const values=[],walls=[],poses=[],statuses=[],errors=[];let sequence=0;
   const sync=createWorldSync({createClient:room.createClient,now:()=>typeof joinedAt==='function'?joinedAt():joinedAt,
     makeId:()=>`${id}-${++sequence}`,
     setTimer:room.setTimer,clearTimer:room.clearTimer,
     onValue:(...args)=>values.push(args),onWall:(...args)=>walls.push(args),onPose:pose=>poses.push(pose),
     onStatus:status=>statuses.push(status),onError:error=>errors.push(error),onShopAction,onOfferingRequest,
-    onVisitorRitualRequest,onHostReady,onGarageCoopRequest});
+    onVisitorRitualRequest,onHostReady,onGarageCoopRequest,onVideoResearchRequest});
   return{sync,values,walls,poses,statuses,errors};
 }
 async function settle(){for(let i=0;i<100;i++)await Promise.resolve()}
+
+test('guest video research requests reach only the elected host and reject invalid IDs',async()=>{
+  const room=fakeRoom(),requests=[];
+  const host=peer(room,'host',100,undefined,undefined,undefined,undefined,undefined,id=>requests.push(id));
+  const guest=peer(room,'guest',200,undefined,undefined,undefined,undefined,undefined,()=>assert.fail('guest received request'));
+  for(const client of [host,guest]){await client.sync.start();client.sync.activate()}
+  assert.equal(guest.sync.requestVideoResearch('../not-a-video'),false);
+  assert.equal(host.sync.requestVideoResearch('abcdefghijk'),false);
+  assert.equal(guest.sync.requestVideoResearch('abcdefghijk'),true);
+  await settle();
+  assert.deepEqual(requests,['abcdefghijk']);
+});
 
 test('brain state is host authoritative, validated, and survives host handoff',async()=>{
   const room=fakeRoom(),host=peer(room,'host',100),guest=peer(room,'guest',200);

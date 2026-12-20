@@ -438,6 +438,24 @@ export function isWikipediaSummary(data){
     typeof data.description==='string'&&data.description.trim();
   return !missingType&&title!==''&&!/^not found$/i.test(title)&&Boolean(summary);
 }
+export function extractVideoTopic(title){
+  if(typeof title!=='string')throw new TypeError('Video title must be a string');
+  const clean=title.replace(/[()[\]]/g,' ')
+    .replace(/\b(?:official|video|music|lyrics|lyric|full|hd|4k|youtube|trailer|episode)\b/gi,' ')
+    .replace(/[^\p{L}\p{N}' -]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,80).trim();
+  return clean;
+}
+export function videoTopicHobbies(topic){
+  if(typeof topic!=='string')throw new TypeError('Video topic must be a string');
+  const rules=[
+    ['streetArt',/\b(graffiti|street art|mural|spray paint|tagging)\b/i],
+    ['radioAstronomy',/\b(astronomy|space|stars?|planets?|galax(?:y|ies)|telescope|radio|satellites?|cosmos|moon|orbit)\b/i],
+    ['catWhispering',/\b(cats?|kittens?|feline|purr(?:ing)?)\b/i],
+    ['skateCulture',/\b(skat(?:e|es|ing|er|eboard|eboarding)|kickflip)\b/i],
+    ['urbanScavenging',/\b(scaveng\w*|forag\w*|treasure|scrap|salvage|urban exploration)\b/i]
+  ];
+  return rules.filter(([,pattern])=>pattern.test(topic)).map(([hobby])=>hobby);
+}
 export function selectCosmicFeedResearch(feed,readIds,at=Date.now()){
   if(!feed||!Array.isArray(feed.items)||!Array.isArray(readIds)||!Number.isFinite(at)||at<0){
     throw new TypeError('Invalid cosmic feed research input');
