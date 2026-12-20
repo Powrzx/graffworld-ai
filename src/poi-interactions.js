@@ -63,6 +63,65 @@ export function createArcadeCabinetAudio({getAudioState}){
   return{playAttract,playCelebration,playBuzz,update};
 }
 
+export function createProceduralFootstepAudio({getAudioState}){
+  if(typeof getAudioState!=='function')throw new TypeError('Footstep audio state is unavailable');
+  const profiles={
+    concrete:{highpass:150,lowpass:1900,bodyHz:105,noiseGain:.012,bodyGain:.022},
+    grass:{highpass:75,lowpass:900,bodyHz:92,noiseGain:.008,bodyGain:.014},
+    snow:{highpass:750,lowpass:4200,bodyHz:125,noiseGain:.016,bodyGain:.018}
+  };
+  function audioOutput(){
+    const state=getAudioState(),context=state?.audioContext,output=state?.audioNodes?.masterAmbientGain;
+    if(!state?.soundOn||!Number.isFinite(state.ambientVolume)||state.ambientVolume<=0||
+      !context||context.state!=='running'||!output)return null;
+    return{context,output};
+  }
+  function makeNoise(context,output,profile,start,strength){
+    const duration=.055,buffer=context.createBuffer(1,Math.ceil(context.sampleRate*duration),context.sampleRate);
+    const samples=buffer.getChannelData(0);
+    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+    const source=context.createBufferSource(),highpass=context.createBiquadFilter(),
+      lowpass=context.createBiquadFilter(),gain=context.createGain();
+    source.buffer=buffer;highpass.type='highpass';highpass.frequency.setValueAtTime(profile.highpass,start);
+    lowpass.type='lowpass';lowpass.frequency.setValueAtTime(profile.lowpass,start);
+    gain.gain.setValueAtTime(profile.noiseGain*strength,start);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    source.connect(highpass).connect(lowpass).connect(gain).connect(output);
+    source.onended=()=>{source.disconnect();highpass.disconnect();lowpass.disconnect();gain.disconnect()};
+    source.start(start);source.stop(start+duration);
+  }
+  function makeThud(context,output,profile,start,strength){
+    const duration=.09,oscillator=context.createOscillator(),gain=context.createGain();
+    oscillator.type='sine';oscillator.frequency.setValueAtTime(profile.bodyHz,start);
+    oscillator.frequency.exponentialRampToValueAtTime(profile.bodyHz*.72,start+duration);
+    gain.gain.setValueAtTime(profile.bodyGain*strength,start);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    oscillator.connect(gain).connect(output);
+    oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
+    oscillator.start(start);oscillator.stop(start+duration);
+  }
+  function emit(surface,strength,noiseScale=1,delay=0){
+    const profile=profiles[surface];
+    if(!profile)throw new RangeError('Footstep surface is unsupported');
+    if(!Number.isFinite(strength)||strength<=0||strength>2||
+      !Number.isFinite(noiseScale)||noiseScale<0||noiseScale>1){
+      throw new RangeError('Footstep strength is invalid');
+    }
+    const audio=audioOutput();if(!audio)return false;
+    const start=audio.context.currentTime+.005+delay;
+    makeNoise(audio.context,audio.output,profile,start,strength*noiseScale);
+    makeThud(audio.context,audio.output,profile,start,strength);
+    return true;
+  }
+  function playStep(surface='concrete',strength=1){return emit(surface,strength)}
+  function playLanding(surface='concrete'){
+    const first=emit(surface,.72,.28);
+    const second=emit(surface,.45,.16,.075);
+    return first||second;
+  }
+  return{playStep,playLanding};
+}
+
 const blipToolHandlers=[
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
   'direct_graffiti_piece','social_chirp'

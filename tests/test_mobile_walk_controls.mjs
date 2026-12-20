@@ -167,7 +167,7 @@ test('analog walking uses the existing collision and ground checks',()=>{
   const first=source.indexOf('    function updateWalkCamera(dt){');
   const last=source.indexOf('    const {rain,rainSplashes',first);
   assert.ok(first>=0&&last>first);
-  const camera={position:new THREE.Vector3(0,1.1,0),rotation:{set(){}}};
+  const rotationCalls=[],camera={position:new THREE.Vector3(0,1.1,0),rotation:{set(...args){rotationCalls.push(args)}}};
   let collisions=0,groundChecks=0;
   const context={THREE,camera,walkKeys:new Set(),mobileControls:{movement:{x:.5,y:.5}},
     walkForward:new THREE.Vector3(),walkRight:new THREE.Vector3(),walkMove:new THREE.Vector3(),
@@ -175,16 +175,75 @@ test('analog walking uses the existing collision and ground checks',()=>{
     collisionRadius:.45,playerEstateBounds:null,walkRespawnPoint:null,walkRespawn:null,
     walkRespawnTarget:new THREE.Vector3(),clampPlayablePosition:()=>false,
     document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null},
+    batterySaverEnabled:false,
     findWalkableGround:()=>{groundChecks++;return 0},
     moveWithSolidCollisions:(position,dx,dz)=>{collisions++;return {x:position.x,z:position.z+dz}}};
   runInNewContext(`let walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkBobOffset=0,
-    walkGrounded=true,walkVerticalVelocity=0,walkJumpRequested=false,walkBobPhase=0;
+    walkGrounded=true,walkVerticalVelocity=0,walkJumpRequested=false,walkBobPhase=0,
+    walkHeadSway=0,walkStepDistance=0,walkJumpPendingLanding=false,photoModeActive=false;
     ${source.slice(first,last)} globalThis.update=updateWalkCamera;`,context);
   context.update(.1);
   assert.equal(collisions,1);
   assert.ok(groundChecks>=2);
   assert.equal(camera.position.x,0);
   assert.ok(camera.position.z<0);
+  assert.ok(camera.position.y>1.1&&camera.position.y<1.15);
+  assert.notEqual(rotationCalls.at(-1)[2],0);
+});
+
+test('Battery Saver and Photo Mode keep walk camera bob off',()=>{
+  const first=source.indexOf('    function updateWalkCamera(dt){');
+  const last=source.indexOf('    const {rain,rainSplashes',first);
+  for(const settings of [{batterySaverEnabled:true,photoModeActive:false},
+    {batterySaverEnabled:false,photoModeActive:true}]){
+    const rotationCalls=[],camera={position:new THREE.Vector3(0,1.1,0),
+      rotation:{set(...args){rotationCalls.push(args)}}};
+    const context={THREE,camera,walkKeys:new Set(),mobileControls:{movement:{x:0,y:1}},
+      walkForward:new THREE.Vector3(),walkRight:new THREE.Vector3(),walkMove:new THREE.Vector3(),
+      walkVelocity:new THREE.Vector3(),clock:{elapsedTime:10},shopZoomUntil:0,gravityLeak:false,
+      collisionRadius:.45,playerEstateBounds:null,walkRespawnPoint:null,walkRespawn:null,
+      walkRespawnTarget:new THREE.Vector3(),clampPlayablePosition:()=>false,
+      document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null},
+      batterySaverEnabled:settings.batterySaverEnabled,
+      findWalkableGround:()=>0,moveWithSolidCollisions:(position,dx,dz)=>({x:position.x,z:position.z+dz})};
+    runInNewContext(`let walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkBobOffset=0,
+      walkGrounded=true,walkVerticalVelocity=0,walkJumpRequested=false,walkBobPhase=0,
+      walkHeadSway=0,walkStepDistance=0,walkJumpPendingLanding=false,
+      photoModeActive=${settings.photoModeActive};
+      ${source.slice(first,last)} globalThis.update=updateWalkCamera;`,context);
+    context.update(.1);
+    assert.ok(camera.position.y<1.15);
+    assert.ok(Math.abs(camera.position.y-1.1)<1e-10);
+    if(settings.photoModeActive)assert.equal(rotationCalls.length,0);
+    else assert.equal(rotationCalls.at(-1)[2],0);
+  }
+});
+
+test('grounded strides sound while airborne movement stays silent until a jump landing',()=>{
+  const first=source.indexOf('    function updateWalkCamera(dt){');
+  const last=source.indexOf('    const {rain,rainSplashes',first);
+  const steps=[],landings=[],camera={position:new THREE.Vector3(0,1.1,0),rotation:{set(){}}};
+  const context={THREE,camera,walkKeys:new Set(),mobileControls:{movement:{x:0,y:1}},
+    walkForward:new THREE.Vector3(),walkRight:new THREE.Vector3(),walkMove:new THREE.Vector3(),
+    walkVelocity:new THREE.Vector3(),clock:{elapsedTime:10},shopZoomUntil:0,gravityLeak:false,
+    collisionRadius:.45,playerEstateBounds:null,walkRespawnPoint:null,walkRespawn:null,
+    walkRespawnTarget:new THREE.Vector3(),clampPlayablePosition:()=>false,
+    document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null},
+    batterySaverEnabled:false,footstepAudio:{playStep:(...args)=>steps.push(args),playLanding:(...args)=>landings.push(args)},
+    getWalkFootstepSurface:()=> 'concrete',findWalkableGround:()=>0,
+    moveWithSolidCollisions:(position,dx,dz)=>({x:position.x,z:position.z+dz})};
+  runInNewContext(`let walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkBobOffset=0,
+    walkGrounded=true,walkVerticalVelocity=0,walkJumpRequested=false,walkBobPhase=0,
+    walkHeadSway=0,walkStepDistance=0,walkJumpPendingLanding=false,photoModeActive=false;
+    ${source.slice(first,last)} globalThis.update=updateWalkCamera;
+    globalThis.jump=()=>{walkJumpRequested=true};globalThis.grounded=()=>walkGrounded;`,context);
+  for(let i=0;i<24;i++)context.update(.1);
+  assert.ok(steps.length>=2);
+  const stepsBeforeJump=steps.length;
+  context.jump();context.update(.1);
+  for(let i=0;i<20&&!context.grounded();i++)context.update(.1);
+  assert.equal(landings.length,1);
+  assert.equal(steps.length,stepsBeforeJump);
 });
 
 test('walk-mode ground failsafe smoothly returns a fallen player to the central spawn',()=>{
@@ -196,9 +255,11 @@ test('walk-mode ground failsafe smoothly returns a fallen player to the central 
     walkVelocity:new THREE.Vector3(2,0,3),clock:{elapsedTime:10},shopZoomUntil:0,gravityLeak:false,
     collisionRadius:.45,playerEstateBounds:null,walkRespawnPoint:{x:0,y:0,z:21},
     walkRespawn:null,walkRespawnTarget:new THREE.Vector3(),clampPlayablePosition:()=>false,
-    document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null}};
+    document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null},
+    batterySaverEnabled:false};
   runInNewContext(`let walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkBobOffset=0,
-    walkGrounded=false,walkVerticalVelocity=-10,walkJumpRequested=false,walkBobPhase=0;
+    walkGrounded=false,walkVerticalVelocity=-10,walkJumpRequested=false,walkBobPhase=0,
+    walkHeadSway=0,walkStepDistance=0,walkJumpPendingLanding=false,photoModeActive=false;
     ${source.slice(first,last)} globalThis.update=updateWalkCamera;
     globalThis.respawnState=()=>({active:!!walkRespawn,target:walkRespawnTarget.toArray()});`,context);
   context.update(.016);

@@ -404,8 +404,10 @@ export function createControlsGuide({canvas,onOpenPhone=()=>{}}){
 }
 
 export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,getAlienName,
-  onSnap=()=>{}}){
-  if(typeof onSnap!=='function')throw new TypeError('Scrapbook snap callback must be a function');
+  onSnap=()=>{},onPhotoModeChange=()=>{}}){
+  if(typeof onSnap!=='function'||typeof onPhotoModeChange!=='function'){
+    throw new TypeError('Scrapbook callbacks must be functions');
+  }
   let photoModeActive=false,photoZoom=1,photoTilt=0,pendingPhotoCaptures=0;
   let scrapbookPhotos=[];
   try{
@@ -463,6 +465,7 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
     document.querySelector('#photoMode').setAttribute('aria-hidden','false');
     if(document.pointerLockElement===renderer.domElement&&typeof document.exitPointerLock==='function')document.exitPointerLock();
     applyPhotoView();
+    onPhotoModeChange(true);
   }
   function exitPhotoMode(){
     photoModeActive=false;
@@ -470,6 +473,7 @@ export function createScrapbook({THREE,renderer,scene,camera,worldStore,postFile
     document.querySelector('#photoMode').classList.remove('active');
     document.querySelector('#photoMode').setAttribute('aria-hidden','true');
     photoZoom=1;photoTilt=0;applyPhotoView();
+    onPhotoModeChange(false);
   }
   function snapPolaroid(){
     pendingPhotoCaptures++;

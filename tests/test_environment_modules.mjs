@@ -6,7 +6,7 @@ const threeSource=readFileSync(new URL('../vendor/three.module.js',import.meta.u
 const THREE=await import(`data:text/javascript;base64,${threeSource.toString('base64')}`);
 const environmentSource=readFileSync(new URL('../src/world-environment.js',import.meta.url));
 const {createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
-  dayNightLightingBlend,
+  classifyWalkSurface,dayNightLightingBlend,
   seasonalWeatherWeights,chooseNaturalWeather,weatherFrontDurationMs,manualWeatherHoldMs,
   weatherTransitionDurationMs,validWeatherState}=await import(`data:text/javascript;base64,${environmentSource.toString('base64')}`);
 const hudSource=readFileSync(new URL('../src/ui-hud.js',import.meta.url));
@@ -18,6 +18,15 @@ test('building lights ease from daylight through dusk and stay full at night',()
   assert.equal(dayNightLightingBlend(.42),1);
   assert.equal(dayNightLightingBlend(1),1);
   assert.throws(()=>dayNightLightingBlend(NaN),TypeError);
+});
+
+test('walk surfaces distinguish garden grass, exposed snow, and sheltered concrete',()=>{
+  assert.equal(classifyWalkSurface({zoneId:'community-garden'}),'grass');
+  assert.equal(classifyWalkSurface({weatherMode:'snow',snowActive:true}),'snow');
+  assert.equal(classifyWalkSurface({zoneId:'community-garden',weatherMode:'snow',
+    snowActive:true,insideUnderpass:true}),'concrete');
+  assert.equal(classifyWalkSurface({weatherMode:'snow',snowActive:false}),'concrete');
+  assert.throws(()=>classifyWalkSurface({weatherMode:'hail'}),TypeError);
 });
 
 test('sky presets and clock transitions retain their lighting and phase',()=>{

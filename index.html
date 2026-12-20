@@ -926,9 +926,9 @@
       BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
       geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary } from './src/characters-ai.js';
     import { discoverNeighborhoodBuildings,createArcadeCabinetController,
-      createArcadeCabinetAudio,createBlipTools } from './src/poi-interactions.js';
+      createArcadeCabinetAudio,createProceduralFootstepAudio,createBlipTools } from './src/poi-interactions.js';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
-      dayNightLightingBlend,
+      classifyWalkSurface,dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
     import { createWorldDressing } from './src/world-dressing.js';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,createGraffShop,
@@ -1271,7 +1271,7 @@
     camera.position.set(0,34,58);
     const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});
     renderer.shadowMap.autoUpdate=false;
-    let batterySaverEnabled=false;
+    let batterySaverEnabled=false,photoModeActive=false;
     function setBatterySaver(enabled){
       batterySaverEnabled=enabled;
       renderer.setPixelRatio(enabled?1:Math.min(window.devicePixelRatio,1.5));
@@ -1297,7 +1297,8 @@
     root.appendChild(renderer.domElement);
     const controlsGuide=createControlsGuide({canvas:renderer.domElement,onOpenPhone:openPhoneModal});
     const scrapbook=createScrapbook({THREE,renderer,scene,camera,worldStore,postFileSave,showToast,
-      getAlienName:()=>alienIdentity?.displayName,onSnap:()=>recordVisitorRitual('snapper')});
+      getAlienName:()=>alienIdentity?.displayName,onSnap:()=>recordVisitorRitual('snapper'),
+      onPhotoModeChange:active=>{photoModeActive=active}});
 
     let visualPreference=50;
     let cyberVisorUnlocked=false,cyberVisorOn=false;
@@ -9453,7 +9454,8 @@
         return true;
       }});
     let walkEyeHeight=1.1,walkYaw=Math.PI,walkPitch=0,draggingWalkLook=false,lastPointerX=0,lastPointerY=0;
-    let walkGrounded=false,walkJumpRequested=false,walkVerticalVelocity=0,walkBobPhase=0,walkBobOffset=0;
+    let walkGrounded=false,walkJumpRequested=false,walkVerticalVelocity=0,walkBobPhase=0,walkBobOffset=0,
+      walkHeadSway=0,walkStepDistance=0,walkJumpPendingLanding=false;
     const walkKeyCodes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight']);
     const orbitFlyKeyCodes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE','ShiftLeft','ShiftRight']);
     const followLookKeys=new Set(),followLookKeyCodes=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
@@ -9544,7 +9546,8 @@
       });
       updateFollowButton();
       walkKeys.clear();orbitFlyKeys.clear();followLookKeys.clear();walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);
-      walkJumpRequested=false;walkVerticalVelocity=0;walkBobOffset=0;
+      walkJumpRequested=false;walkVerticalVelocity=0;walkBobOffset=0;walkHeadSway=0;walkStepDistance=0;
+      walkJumpPendingLanding=false;
       if(mode==='walk'){
         walkEyeHeight=1.1;walkYaw=initialWalkYaw;walkPitch=initialWalkPitch;draggingWalkLook=false;
         walkGrounded=true;
@@ -9969,18 +9972,31 @@
       camera.position.add(orbitFlyDelta);controls.target.add(orbitFlyDelta);controls.update();
     }
     const ladderInput={position:camera.position,feetY:0,eyeHeight:0,forward:0,facingX:0,facingZ:0,grounded:false,jump:false,dt:0};
+    function getWalkFootstepSurface(groundY){
+      const zone=worldZones.nearest({x:camera.position.x,y:groundY,z:camera.position.z});
+      return classifyWalkSurface({zoneId:zone?.id??null,weatherMode,
+        snowActive:weatherSnowIntensity>=.35,insideUnderpass:isUnderSnowShelter(camera.position)});
+    }
     function updateWalkCamera(dt){
       clampPlayablePosition(camera.position,collisionRadius);
+      const previousX=camera.position.x,previousZ=camera.position.z;
+      const groundedAtStart=walkGrounded;
+      let landedFromJump=false;
+      const photoActive=photoModeActive||document.body.classList.contains('photo-active');
+      if(photoActive&&walkBobOffset){
+        camera.position.y-=walkBobOffset;walkBobOffset=0;
+      }
       const feetAtStart=camera.position.y-walkEyeHeight-walkBobOffset;
       const respawnGround=walkRespawnPoint?.y??playerEstateBounds?.max.y??0;
       if(walkRespawn){
         walkRespawn.elapsed=Math.min(walkRespawn.duration,walkRespawn.elapsed+dt);
         const progress=walkRespawn.elapsed/walkRespawn.duration,eased=progress*progress*(3-2*progress);
         camera.position.lerpVectors(walkRespawn.from,walkRespawnTarget,eased);
-        camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+        walkHeadSway=THREE.MathUtils.damp(walkHeadSway,0,14,dt);
+        if(!photoActive)camera.rotation.set(walkPitch,walkYaw+walkHeadSway*.15,walkHeadSway,'YXZ');
         if(progress>=1){
           walkRespawn=null;walkVelocity.set(0,0,0);walkVerticalVelocity=0;walkGrounded=true;
-          walkBobOffset=0;walkJumpRequested=false;
+          walkBobOffset=0;walkJumpRequested=false;walkStepDistance=0;walkJumpPendingLanding=false;
         }
         return;
       }
@@ -9989,6 +10005,7 @@
           walkRespawnPoint?.z??21);
         walkRespawn={from:camera.position.clone(),elapsed:0,duration:.32};
         walkVelocity.set(0,0,0);walkVerticalVelocity=0;walkGrounded=false;walkJumpRequested=false;
+        walkStepDistance=0;walkJumpPendingLanding=false;
         return;
       }
       const forwardInput=Number(walkKeys.has('KeyW')||walkKeys.has('ArrowUp'))-Number(walkKeys.has('KeyS')||walkKeys.has('ArrowDown'))+mobileControls.movement.y;
@@ -9996,15 +10013,17 @@
       const feetY=camera.position.y-walkEyeHeight-walkBobOffset;
       walkForward.set(-Math.sin(walkYaw),0,-Math.cos(walkYaw));
       ladderInput.position=camera.position;ladderInput.feetY=feetY;ladderInput.eyeHeight=walkEyeHeight;
-      const photoActive=document.body.classList.contains('photo-active');
       ladderInput.forward=photoActive?0:forwardInput;ladderInput.facingX=walkForward.x;ladderInput.facingZ=walkForward.z;
       ladderInput.grounded=walkGrounded;ladderInput.jump=!photoActive&&walkJumpRequested;ladderInput.dt=photoActive?0:dt;
       const climb=walkLadders.update(ladderInput);
       if(climb){
         walkVelocity.set(0,0,0);walkBobOffset=0;walkJumpRequested=false;
+        walkStepDistance=0;walkJumpPendingLanding=false;
         walkGrounded=climb.kind==='land';walkVerticalVelocity=climb.kind==='jump'?1.5:0;
         if(climb.kind==='jump')walkVelocity.set(climb.outward.x*2.5,0,climb.outward.z*2.5);
-        camera.rotation.set(walkPitch,walkYaw,0,'YXZ');return;
+        walkHeadSway=THREE.MathUtils.damp(walkHeadSway,0,14,dt);
+        if(!photoActive)camera.rotation.set(walkPitch,walkYaw+walkHeadSway*.15,walkHeadSway,'YXZ');
+        return;
       }
       const currentGroundY=findWalkableGround(camera.position.x,camera.position.z,feetY,2,.55);
       if(walkGrounded&&currentGroundY===null){
@@ -10024,17 +10043,20 @@
       const nextFeetY=camera.position.y-walkEyeHeight-walkBobOffset;
       const nextGroundY=findWalkableGround(camera.position.x,camera.position.z,nextFeetY,2,.55);
       if(walkGrounded&&nextGroundY===null){
-        walkGrounded=false;walkVerticalVelocity=0;walkBobOffset=0;
+        walkGrounded=false;walkVerticalVelocity=0;walkBobOffset=0;walkStepDistance=0;
       }
       if(walkGrounded&&walkJumpRequested&&nextGroundY!==null){
         camera.position.y-=walkBobOffset;walkBobOffset=0;
         walkVerticalVelocity=gravityLeak?3.1:5.6;walkGrounded=false;
+        walkJumpPendingLanding=true;walkStepDistance=0;
       }
       walkJumpRequested=false;
       if(walkGrounded&&nextGroundY!==null){
         const moving=walkMove.lengthSq()>0&&walkVelocity.lengthSq()>.01;
-        if(moving)walkBobPhase+=dt*(speed>3?15:11);
-        const bob=moving?Math.sin(walkBobPhase*2)*.022:0;
+        const bobEnabled=!batterySaverEnabled&&!photoActive;
+        if(moving&&bobEnabled)walkBobPhase+=dt*(10+Math.min(5,walkVelocity.length()));
+        const motionScale=THREE.MathUtils.clamp(walkVelocity.length()/2.8,0,1);
+        const bob=moving&&bobEnabled?Math.sin(walkBobPhase*2)*.035*motionScale:0;
         walkBobOffset=THREE.MathUtils.damp(walkBobOffset,bob,12,dt);
         camera.position.y=nextGroundY+walkEyeHeight+walkBobOffset;
       }else{
@@ -10045,9 +10067,26 @@
         const landingGroundY=findWalkableGround(camera.position.x,camera.position.z,airborneFeetY,2,.55);
         if(walkVerticalVelocity<=0&&landingGroundY!==null&&airborneFeetY<=landingGroundY+.02){
           camera.position.y=landingGroundY+walkEyeHeight;walkVerticalVelocity=0;walkGrounded=true;walkBobOffset=0;
+          landedFromJump=walkJumpPendingLanding;
+          if(landedFromJump)footstepAudio.playLanding(getWalkFootstepSurface(landingGroundY));
+          walkJumpPendingLanding=false;walkStepDistance=0;
         }
       }
-      camera.rotation.set(walkPitch,walkYaw,0,'YXZ');
+      const movedDistance=Math.hypot(camera.position.x-previousX,camera.position.z-previousZ);
+      if(groundedAtStart&&walkGrounded&&!landedFromJump&&movedDistance>.0005){
+        walkStepDistance+=movedDistance;
+        const strideLength=walkVelocity.length()>4.2?1.45:1.12;
+        if(walkStepDistance>=strideLength){
+          walkStepDistance%=strideLength;
+          footstepAudio.playStep(getWalkFootstepSurface(camera.position.y-walkEyeHeight-walkBobOffset),
+            THREE.MathUtils.clamp(walkVelocity.length()/3.2,.7,1.15));
+        }
+      }else if(!walkGrounded||!groundedAtStart)walkStepDistance=0;
+      const moving=walkGrounded&&walkMove.lengthSq()>0&&walkVelocity.lengthSq()>.01;
+      const swayTarget=moving&&!batterySaverEnabled&&!photoActive
+        ?Math.sin(walkBobPhase)*.0015*THREE.MathUtils.clamp(walkVelocity.length()/2.8,0,1):0;
+      walkHeadSway=THREE.MathUtils.damp(walkHeadSway,swayTarget,12,dt);
+      if(!photoActive)camera.rotation.set(walkPitch,walkYaw+walkHeadSway*.15,walkHeadSway,'YXZ');
     }
 
     const {rain,rainSplashes,configureRainShelter,isUnderSnowShelter,initializeRainParticles,updateRainParticles,setPrecipitation}=
@@ -10081,6 +10120,7 @@
     let soundSaveTimer=null;
     let rainIntensity=0,audioContext=null,audioNodes=null,boomboxPlaying=false,spatialAudioElapsed=0;
     const arcadeAudio=createArcadeCabinetAudio({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
+    const footstepAudio=createProceduralFootstepAudio({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
     const arcadeCabinetController=createArcadeCabinetController({
       getBalance:()=>pocketChangePence,
       charge:fee=>{

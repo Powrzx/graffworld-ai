@@ -7,7 +7,7 @@ const {createScrapbook}=await import(`data:text/javascript;base64,${source.toStr
 
 function setup({saved=[],renderFails=false,storageFails=false}={}){
   const previous={document:globalThis.document,Image:globalThis.Image};
-  const nodes=new Map(),canvases=[],anchors=[],toasts=[],calls=[],values=new Map();
+  const nodes=new Map(),canvases=[],anchors=[],toasts=[],calls=[],values=new Map(),photoModeTransitions=[];
   if(saved.length)values.set('underpassScrapbook',JSON.stringify(saved));
   function element(tag='div'){
     const listeners={},classes=new Set();
@@ -48,10 +48,20 @@ function setup({saved=[],renderFails=false,storageFails=false}={}){
     if(storageFails)throw new Error('storage failed');values.set(key,value);
   }};
   const scrapbook=createScrapbook({THREE:{Vector2,MathUtils:{clamp:(v,a,b)=>Math.max(a,Math.min(b,v))}},
-    renderer,scene,camera,worldStore,postFileSave:()=>{fileSaves++},showToast:value=>toasts.push(value),getAlienName:()=> 'Blip'});
+    renderer,scene,camera,worldStore,postFileSave:()=>{fileSaves++},showToast:value=>toasts.push(value),getAlienName:()=> 'Blip',
+    onPhotoModeChange:active=>photoModeTransitions.push(active)});
   return {scrapbook,nodes,canvases,anchors,toasts,calls,values,renderer,scene,camera,
-    fileSaves:()=>fileSaves,cleanup(){globalThis.document=previous.document;globalThis.Image=previous.Image}};
+    photoModeTransitions,fileSaves:()=>fileSaves,cleanup(){globalThis.document=previous.document;globalThis.Image=previous.Image}};
 }
+
+test('photo mode reports entry and exit for camera effects',()=>{
+  const s=setup();
+  try{
+    s.nodes.get('#photoModeButton').click();
+    s.nodes.get('#photoExit').click();
+    assert.deepEqual(s.photoModeTransitions,[true,false]);
+  }finally{s.cleanup()}
+});
 
 test('capture renders once at high resolution, saves a captioned PNG, and restores renderer state',async()=>{
   const s=setup();

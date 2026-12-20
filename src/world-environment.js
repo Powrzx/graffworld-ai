@@ -9,6 +9,18 @@ export function dayNightLightingBlend(nightBlend){
   return progress*progress*(3-2*progress);
 }
 
+export function classifyWalkSurface({zoneId=null,weatherMode='clear',snowActive=false,
+  insideUnderpass=false}={}){
+  if((zoneId!==null&&typeof zoneId!=='string')||!WEATHER_MODE_SET.has(weatherMode)||
+    typeof snowActive!=='boolean'||typeof insideUnderpass!=='boolean'){
+    throw new TypeError('Walk surface inputs are invalid');
+  }
+  if(insideUnderpass)return 'concrete';
+  if(weatherMode==='snow'&&snowActive)return 'snow';
+  if(zoneId==='community-garden'||zoneId==='shedplot')return 'grass';
+  return 'concrete';
+}
+
 export function seasonalWeatherWeights(month=new Date().getMonth()){
   if(!Number.isInteger(month)||month<0||month>11)throw new RangeError('Calendar month must be in [0, 11]');
   return month===11||month===0
