@@ -17,7 +17,9 @@ export function classifyWalkSurface({zoneId=null,weatherMode='clear',snowActive=
   }
   if(insideUnderpass)return 'concrete';
   if(weatherMode==='snow'&&snowActive)return 'snow';
-  if(zoneId==='community-garden'||zoneId==='shedplot')return 'grass';
+  if(zoneId==='community-garden'||zoneId==='shedplot'||zoneId==='estate-pond')return 'grass';
+  if(zoneId==='ufo')return 'gravel';
+  if(weatherMode==='rain')return 'puddle';
   return 'concrete';
 }
 

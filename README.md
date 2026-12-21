@@ -85,8 +85,9 @@ crate, and the track menu can cycle forwards or backwards. Older saves and
 world links still load after the retired collectible is removed.
 Blip can also compose up to three eight-bar procedural beats for the same
 crate. Their patterns are saved with the world, reset with Blip's mind, and
-play through the boombox's spatial audio and volume controls; enabling audio
-still requires the visitor's interaction.
+play through the boombox's spatial audio and volume controls. Audio defaults
+to on and starts after the visitor's first interaction, as required by browser
+autoplay policies; the SOUND menu can mute it or adjust the volume.
 
 Blip can assemble up to four salvaged-part sculptures at clear, level sites.
 Walk close to a plaque to read its title and inspiration. Sculpture recipes
@@ -346,7 +347,9 @@ can perch on the nearby crates.
 ## Stylized trees
 
 The scene places a cluster on the UFO grassland, sampling the terrain height
-and leaving the crater clear. The trees are visual and do not add collisions.
+and leaving the crater clear. Those trees are visual and do not add collisions.
+Six matching trees frame the Estate Green, with solid trunks for players and
+characters and clear sightlines across the pond's roadside bank.
 `src/stylized-trees.js` can also be reused with the existing `three` import map:
 
 ```js
@@ -362,8 +365,10 @@ trees.update(clock.elapsedTime);
 
 Placement uses a horizontal annulus in the parent's local coordinates. Supply
 `getGroundHeight(x, z)` to return a height or `null` to reject a position; by
-default the cluster uses `center.y`. Placement does not detect collisions and
-throws if the requested trees cannot fit. Trunks and foliage use two draw
+default the cluster uses `center.y`. Alternatively, pass `placements` as an
+array of `{x, z, scale, rotation}` objects for fixed, ground-sampled positions.
+Placement does not detect collisions and throws if the requested trees cannot
+fit or a fixed position has no ground. Trunks and foliage use two draw
 calls in the main render pass; shadow passes require additional calls. When
 shadow-map auto-updates are disabled, set `renderer.shadowMap.needsUpdate`
 when animated shadows should be refreshed. When removing a cluster, dispose

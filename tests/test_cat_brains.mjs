@@ -91,6 +91,17 @@ test('recent spots prevent repetition, gain fondness, and reset cleanly',()=>{
   assert.equal(validCatBrains(brains),true);
 });
 
+test('Binx remembers the pond reed perch and Chip remembers the sunny pond bench',()=>{
+  const {binx,chip}=createCatBrains();
+  assert.equal(binx.favoritePerches['Estate Pond reed perch'],0);
+  assert.equal(chip.favoritePerches['Estate Pond sunny bench'],0);
+  recordCatBrainSpot(binx,'Estate Pond reed perch',{perch:true});
+  recordCatBrainSpot(chip,'Estate Pond sunny bench',{perch:true});
+  assert.equal(binx.favoritePerches['Estate Pond reed perch'],1);
+  assert.equal(chip.favoritePerches['Estate Pond sunny bench'],1);
+  assert.equal(validCatBrains(createCatBrains({binx,chip})),true);
+});
+
 test('cat status card exposes state, active drive, sensory focus, and favorite perch',()=>{
   const rows=new Map();
   for(const name of ['binx','chip']){

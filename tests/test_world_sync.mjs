@@ -19,7 +19,7 @@ const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8'
   .replace("'./pocket-change.js'",`'${currencyUrl}'`)
   .replace("'./legacy-music.js'",`'${legacyUrl}'`)
   .replace("'./characters-ai.js'",`'${actorUrl}'`)
-  .replace("'./poi-interactions.js'",`'${poiUrl}'`)
+  .replace(/'\.\/poi-interactions\.js(?:\?[^']*)?'/,`'${poiUrl}'`)
   .replace("'./blip-graffiti-studio.js'",`'${artUrl}'`)
   .replace("'./world-environment.js'",`'${environmentUrl}'`);
 const {createWorldSync,isOnlineWorld}=await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
@@ -242,6 +242,20 @@ test('orbital telemetry synchronizes and persists only as valid host-owned brain
   assert.match(host.errors.at(-1).message,/Invalid shared value/);
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).values.underpassBlipBrain,state);
+});
+
+test('shared world loads and persists a brain saved before the pond was added',async()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  brain.spatialMemory.flats.visits=7;
+  delete brain.spatialMemory['estate-pond'];
+  const room=fakeRoom({walls:{},values:{underpassBlipBrain:JSON.stringify(brain)}});
+  const host=peer(room,'host',100),initial=await host.sync.start();
+  const restored=JSON.parse(initial.values.underpassBlipBrain);
+  assert.equal(restored.spatialMemory.flats.visits,7);
+  assert.equal(restored.spatialMemory['estate-pond'].knownName,'Captured Sky-Puddle');
+  host.sync.activate();
+  room.runSaves();await settle();
+  assert.deepEqual(JSON.parse(room.writes.at(-1).values.underpassBlipBrain),restored);
 });
 
 test('discovered building names synchronize and persist only from the elected host',async()=>{

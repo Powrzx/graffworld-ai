@@ -8,9 +8,12 @@ const poiSource=readFileSync(new URL('../src/poi-interactions.js',import.meta.ur
 const poiUrl=`data:text/javascript;base64,${poiSource.toString('base64')}`;
 const {discoverNeighborhoodBuildings,controlYardRoofDecks}=await import(poiUrl);
 const ladderSource=readFileSync(new URL('../src/walk-ladders.js',import.meta.url),'utf8')
-  .replace("'./poi-interactions.js'",`'${poiUrl}'`);
+  .replace(/'\.\/poi-interactions\.js(?:\?[^']*)?'/,`'${poiUrl}'`);
 const ladderUrl=`data:text/javascript;base64,${Buffer.from(ladderSource).toString('base64')}`;
 const {createWalkLadders}=await import(ladderUrl);
+const charactersSource=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
+const {createCharacterCollision}=await import(
+  `data:text/javascript;base64,${charactersSource.toString('base64')}`);
 
 test('installation adds only the billboard ladder and its gantry collision',()=>{
   const world=new THREE.Group(),model=new THREE.Group(),billboard=new THREE.Group();
@@ -205,4 +208,19 @@ test('climbing starts only near an endpoint while facing the ladder',()=>{
   assert.equal(s.step(),null);
   s.position.set(0,3,-1);
   assert.equal(s.step({facingZ:1}),null);
+});
+
+test('pond perimeter registers a solid shoreline that blocks actors from entering water',()=>{
+  const world=new THREE.Group(),collision=createCharacterCollision(THREE,object=>{
+    object.traverse(mesh=>{if(mesh.isMesh&&mesh.material)mesh.material.side=THREE.DoubleSide});
+  },()=>0);
+  const system=createWalkLadders({THREE,world,findSceneObject:()=>null,findWalkableGround:()=>0,
+    registerCollisionModel:collision.registerCollisionModel,registerGroundModel(){},onRung(){}});
+  const points=[{x:-1,z:-1},{x:1,z:-1},{x:1,z:1},{x:-1,z:1}];
+  const boundary=system.registerPondPerimeter(points,()=>0);
+  assert.equal(boundary.name,'Estate Pond shoreline collision boundary');
+  assert.equal(collision.collisionMeshes.includes(boundary),true);
+  assert.equal(boundary.geometry.index.count,points.length*6);
+  assert.equal(collision.hasSolidCollision(.65,0,.5,0,0,1.7,.3),true);
+  assert.equal(collision.hasSolidCollision(0,0,.2,0,0,1.7,.3),false);
 });

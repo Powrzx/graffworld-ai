@@ -293,6 +293,34 @@ export function formatEarthResearchEntry(entry){
   return `${label?`${label} · `:''}${entry.title}: ${entry.interpretation}`;
 }
 
+export function createPondInteractionPrompt(root=document.body){
+  if(!root||typeof root.append!=='function')throw new TypeError('Pond prompt requires a DOM root');
+  const container=document.createElement('div');container.className='pond-interaction-prompt';container.hidden=true;
+  const watch=document.createElement('button'),wish=document.createElement('button');
+  for(const button of [watch,wish]){
+    button.type='button';button.className='world-interaction-prompt';
+    button.setAttribute('aria-live','polite');
+  }
+  watch.textContent='WATCH THE POND · [E / F]';watch.setAttribute('aria-label','Watch the pond');
+  wish.textContent='TOSS 5P WISH';wish.setAttribute('aria-label','Toss a 5p wish coin');
+  container.append(watch,wish);root.append(container);
+  let onWatch=null,onWish=null;
+  watch.addEventListener('click',()=>onWatch?.());
+  wish.addEventListener('click',()=>onWish?.());
+  return{
+    show({hasCoins,onWatch:watchHandler,onWish:wishHandler}={}){
+      if(typeof hasCoins!=='boolean'||typeof watchHandler!=='function'||typeof wishHandler!=='function'){
+        throw new TypeError('Pond prompt actions are invalid');
+      }
+      onWatch=watchHandler;onWish=wishHandler;wish.disabled=!hasCoins;
+      wish.textContent=hasCoins?'TOSS 5P WISH':'TOSS 5P WISH · NEED 5P';
+      container.hidden=false;
+    },
+    hide(){container.hidden=true;onWatch=null;onWish=null},
+    element:container,watchButton:watch,wishButton:wish
+  };
+}
+
 export function createSculpturePlaque(root=document){
   const dialog=root.querySelector('#sculpturePlaqueDialog'),title=root.querySelector('#sculpturePlaqueTitle');
   const inspiration=root.querySelector('#sculpturePlaqueInspiration'),close=root.querySelector('#sculpturePlaqueClose');

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../src/characters-ai.js',import.meta.url));
@@ -148,6 +149,29 @@ test('launderette is a paid Blip goal only for low calm or recent heavy painting
   assert.ok(Number.isFinite(scoreBlipActions(brain,{...laundryInput,needs:calmNeeds,paintedHeavily:true}).launderette));
 });
 
+test('Estate Pond is a discoverable curiosity goal with a nickname, learned name, and daily memory',()=>{
+  const brain=createBlipBrain(null,()=>.5);
+  const pondInput=input({hasCats:false,canPaint:false,mood:'curious',estatePondAvailable:true,
+    needs:{energy:80,fullness:80,wonder:70,joy:70,calm:80}});
+  assert.ok(Number.isFinite(scoreBlipActions(brain,pondInput).pond_gazing));
+  const plan=planBlipGoal(brain,pondInput,()=>0);
+  assert.equal(plan.goal,'pond_gazing');
+  assert.deepEqual(plan.steps,['travel_pond','pond_gaze']);
+  assert.match(blipGoalDescription(brain),/Estate Pond ducks/);
+  assert.equal(advanceBlipGoal(brain,'travel_pond'),true);
+  assert.equal(advanceBlipGoal(brain,'pond_gaze'),true);
+  assert.equal(brain.activeGoalPlan,null);
+
+  const firstSight=observeBlipBuilding(brain,'estate-pond',{at:1000});
+  assert.equal(firstSight.nickname,'Captured Sky-Puddle');
+  const learned=observeBlipBuilding(brain,'estate-pond',{at:22000,earthFamiliarity:65});
+  assert.equal(learned.realName,'Estate Pond');
+  assert.equal(blipKnownZoneName(brain,'estate-pond'),'Estate Pond');
+  assert.equal(recordBlipEpisode(brain,'estate-pond',
+    'Watched floating earth-birds drift through a captured patch of sky.',30000),true);
+  assert.ok(brain.dailyBuffer.some(entry=>entry.text.includes('floating earth-birds')));
+});
+
 test('arcade utility responds to cabinet attention, paint savings, and recent play',()=>{
   const brain=createBlipBrain(null,()=>.5);
   const baseline=input({pocketChange:100,arcadeAvailable:true,now:1000,
@@ -197,7 +221,7 @@ test('offline catch-up rotates over all six estate zones and completes learned b
   const events=simulateBlipOfflineTime(brain,{from,to:from+24*60*60*1000,random:()=>0});
   assert.equal(events.length,18);
   assert.equal(new Set(events.map(event=>event.zoneId)).size,6);
-  for(const id of Object.keys(BLIP_BUILDING_NAMES)){
+  for(const id of Object.keys(BLIP_BUILDING_NAMES).filter(id=>id!=='estate-pond')){
     const memory=brain.spatialMemory[id];
     assert.equal(memory.visits,3,id);
     assert.equal(memory.discovered,true,id);
@@ -223,6 +247,55 @@ test('invalid saved traits and altered plan sequences are rejected',()=>{
   assert.equal(validBlipBrain(valid),false);
 });
 
+test('partial saved brains gain missing defaults without losing learned memories',()=>{
+  const saved=createBlipBrain(null,()=>.5);
+  saved.spatialMemory.flats.visits=12;
+  saved.hobbies.urbanScavenging.xp=23;
+  saved.dailyBuffer.push({type:'rare-coin',text:'A shiny discovery.',at:1000});
+  delete saved.spatialMemory['estate-pond'];
+  delete saved.hobbies.urbanScavenging.sessions;
+  delete saved.lexicon;
+  const restored=createBlipBrain(saved,()=>.5);
+  assert.equal(validBlipBrain(restored),true);
+  assert.equal(restored.spatialMemory.flats.visits,12);
+  assert.equal(restored.spatialMemory['estate-pond'].knownName,'Captured Sky-Puddle');
+  assert.equal(restored.hobbies.urbanScavenging.xp,23);
+  assert.equal(restored.hobbies.urbanScavenging.sessions,0);
+  assert.equal(restored.dailyBuffer[0].text,'A shiny discovery.');
+  assert.deepEqual(restored.lexicon,[]);
+  assert.equal(saved.spatialMemory['estate-pond'],undefined);
+  const partial=createBlipBrain({traits:{curiousVsCautious:.9}},()=>.5);
+  assert.equal(partial.traits.curiousVsCautious,.9);
+  assert.equal(validBlipBrain(partial),true);
+  for(const invalid of [42,'brain',[],{version:99},{traits:{curiousVsCautious:2}}]){
+    assert.throws(()=>createBlipBrain(invalid,()=>.5),/Invalid Blip brain/);
+  }
+});
+
+test('corrupt saved brains fall back without aborting startup or overwriting the save',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const toastStart=html.indexOf('    let toastTimer=null;const toastQueue=[];');
+  const toastEnd=html.indexOf('    const topHud=',toastStart);
+  const loadStart=html.indexOf("    try{\n      const savedBrain=worldStore.getItem('underpassBlipBrain');");
+  const loadEnd=html.indexOf('    const ownsBlipBrain=',loadStart);
+  assert.ok(toastStart>=0&&toastEnd>toastStart&&loadStart>toastEnd&&loadEnd>loadStart);
+  for(const payload of ['{','null','42']){
+    const warnings=[],errors=[];
+    const context={createBlipBrain,worldStore:{getItem:()=>payload},
+      document:{querySelector:()=>null},console:{warn:(...args)=>warnings.push(args),error:(...args)=>errors.push(args)}};
+    runInNewContext(`
+      ${html.slice(toastStart,toastEnd)}
+      let blipBrain,brainReadFailed=false;
+      ${html.slice(loadStart,loadEnd)}
+      globalThis.result={blipBrain,brainReadFailed};
+    `,context);
+    assert.equal(context.result.brainReadFailed,true);
+    assert.equal(validBlipBrain(context.result.blipBrain),true);
+    assert.equal(errors.length,1);
+    assert.equal(warnings.length,1);
+  }
+});
+
 test('legacy brain saves migrate and spatial/musical memories rank learned favorites',()=>{
   const legacy=createBlipBrain(null,()=>.5);
   const versionOne=createBlipBrain({...legacy,version:1});
@@ -235,7 +308,7 @@ test('legacy brain saves migrate and spatial/musical memories rank learned favor
   delete versionFive.daydreamHistory;delete versionFive.daydreamInspiration;
   const versionSix={...legacy,version:6,spatialMemory:Object.fromEntries(
     Object.entries(legacy.spatialMemory).filter(([id])=>!['community-garden','substation-yard','control-yard',
-      'launderette','garages','arcade'].includes(id)))};
+      'launderette','garages','arcade','estate-pond'].includes(id)))};
   const versionSeven={...legacy,version:7,spatialMemory:structuredClone(legacy.spatialMemory)};
   for(const id of Object.keys(BLIP_BUILDING_NAMES)){
     const zone=versionSeven.spatialMemory[id];

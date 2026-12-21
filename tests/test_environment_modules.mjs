@@ -22,6 +22,11 @@ test('building lights ease from daylight through dusk and stay full at night',()
 
 test('walk surfaces distinguish garden grass, exposed snow, and sheltered concrete',()=>{
   assert.equal(classifyWalkSurface({zoneId:'community-garden'}),'grass');
+  assert.equal(classifyWalkSurface({zoneId:'estate-pond'}),'grass');
+  assert.equal(classifyWalkSurface({zoneId:'ufo'}),'gravel');
+  assert.equal(classifyWalkSurface({weatherMode:'rain'}),'puddle');
+  assert.equal(classifyWalkSurface({zoneId:'estate-pond',weatherMode:'rain'}),'grass');
+  assert.equal(classifyWalkSurface({weatherMode:'rain',insideUnderpass:true}),'concrete');
   assert.equal(classifyWalkSurface({weatherMode:'snow',snowActive:true}),'snow');
   assert.equal(classifyWalkSurface({zoneId:'community-garden',weatherMode:'snow',
     snowActive:true,insideUnderpass:true}),'concrete');

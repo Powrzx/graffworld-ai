@@ -34,11 +34,12 @@ test('anchors cover the map and avoid recent, active, occupied, and obstructed s
   const position=(x,z)=>({x,z});
   const anchors=currency.currencyAnchors({shop:position(70,40),chippyVan:{group:{position:position(-120,116)}},
     vending:position(75,42),launderette:position(52,-40),arcade:position(5,5),
-    phone:position(54,-42),busStop:position(-15,15)});
+    phone:position(54,-42),busStop:position(-15,15),parkBench:position(-63,-48.8)});
   assert.ok(anchors.length>=26);
   assert.equal(new Set(anchors.map(anchor=>anchor.id)).size,anchors.length);
   for(const name of ['phone-box-front','tunnel-middle','bossman-front','vending-front','chippy-front',
-    'launderette-door','arcade-cabinet','bus-stop-shelter','ufo-approach','roadworks']){
+    'launderette-door','arcade-cabinet','bus-stop-shelter','estate-pond-bench-under-slat',
+    'ufo-approach','roadworks']){
     assert.ok(anchors.some(anchor=>anchor.id===name),name);
   }
   const rare=currency.chooseCurrencySpawn({anchors,state:currency.emptyCurrencyState(),value:500,

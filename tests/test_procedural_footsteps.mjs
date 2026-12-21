@@ -3,14 +3,16 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../src/poi-interactions.js',import.meta.url));
-const {createProceduralFootstepAudio}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
+const {createProceduralFootstepAudio,createSprayHissAudio}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
 function createAudioState(){
   const connections=[],nodes=[];
   function node(kind){
-    const result={kind,connect(destination){connections.push([kind,destination]);return this},
+    const values=[];
+    const result={kind,values,connect(destination){connections.push([kind,destination]);return destination},
       disconnect(){},start(){},stop(){},frequency:{setValueAtTime(){},exponentialRampToValueAtTime(){}},
-      gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}};
+      gain:{setValueAtTime(value){values.push(value)},linearRampToValueAtTime(value){values.push(value)},
+        exponentialRampToValueAtTime(value){values.push(value)}}};
     nodes.push(result);return result;
   }
   const output={kind:'master'};
@@ -31,6 +33,27 @@ test('footsteps synthesize filtered surface steps into the ambient master bus',(
   assert.equal(audio.nodes.filter(node=>node.kind==='source').length,1);
   assert.equal(audio.nodes.filter(node=>node.kind==='oscillator').length,1);
   assert.throws(()=>footsteps.playStep('sand'),RangeError);
+});
+
+test('all footstep surfaces are substantially louder than the previous mix',()=>{
+  const expected={concrete:[.036,.066],grass:[.024,.042],gravel:[.045,.06],
+    puddle:[.052,.048],snow:[.048,.054]};
+  for(const [surface,baseline] of Object.entries(expected)){
+    const audio=createAudioState(),footsteps=createProceduralFootstepAudio({getAudioState:()=>audio.state});
+    assert.equal(footsteps.playStep(surface),true);
+    const gains=audio.nodes.filter(node=>node.kind==='gain').map(node=>Math.max(...node.values));
+    gains.forEach((value,index)=>assert.ok(value>=baseline[index]*2.9&&value<=baseline[index]*3.1));
+  }
+});
+
+test('spray hiss uses the ambient bus, is rate limited, and respects mute',()=>{
+  const audio=createAudioState(),hiss=createSprayHissAudio({getAudioState:()=>audio.state});
+  hiss();hiss();
+  assert.equal(audio.nodes.filter(node=>node.kind==='source').length,1);
+  assert.ok(audio.connections.some(([,destination])=>destination===audio.output));
+  assert.ok(audio.nodes.some(node=>node.kind==='gain'&&node.values.includes(.045)));
+  audio.state.audioContext.currentTime+=.2;audio.state.soundOn=false;hiss();
+  assert.equal(audio.nodes.filter(node=>node.kind==='source').length,1);
 });
 
 test('landing sound is a soft double step and mute or SFX volume suppresses generation',()=>{

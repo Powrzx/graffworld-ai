@@ -1,4 +1,4 @@
-import { controlYardRoofDecks } from './poi-interactions.js';
+import { controlYardRoofDecks } from './poi-interactions.js?v=20261221-2';
 
 export function createWalkLadders({THREE,world,findSceneObject,findWalkableGround,registerCollisionModel,registerGroundModel,onRung}){
   const walkableLadders=[];
@@ -14,6 +14,34 @@ export function createWalkLadders({THREE,world,findSceneObject,findWalkableGroun
     const length=topY-baseY;
     for(const z of [-width/2,width/2])box(group,.085,length,.085,0,baseY+length/2,z);
     for(let y=baseY+.25;y<topY;y+=.4)box(group,.08,.07,width,0,y,0);
+  }
+  function registerPondPerimeter(points,groundAt,wallHeight=.58){
+    if(!Array.isArray(points)||points.length<3||typeof groundAt!=='function'||
+      !Number.isFinite(wallHeight)||wallHeight<=0||typeof registerCollisionModel!=='function'){
+      throw new TypeError('Pond perimeter requires points, ground sampling, and collision registration');
+    }
+    const positions=[],indices=[];
+    for(let index=0;index<points.length;index++){
+      const start=points[index],end=points[(index+1)%points.length];
+      if(!start||!end||![start.x,start.z,end.x,end.z].every(Number.isFinite)){
+        throw new TypeError('Pond perimeter points must be finite');
+      }
+      const startY=groundAt(start.x,start.z),endY=groundAt(end.x,end.z);
+      if(!Number.isFinite(startY)||!Number.isFinite(endY))throw new Error('Pond shoreline ground could not be located');
+      const offset=positions.length/3;
+      positions.push(start.x,startY,start.z,end.x,endY,end.z,
+        start.x,startY+wallHeight,start.z,end.x,endY+wallHeight,end.z);
+      indices.push(offset,offset+2,offset+1,offset+1,offset+2,offset+3);
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setIndex(indices);geometry.computeVertexNormals();
+    const material=new THREE.MeshBasicMaterial({colorWrite:false,transparent:true,opacity:0,
+      depthWrite:false,side:THREE.DoubleSide});
+    const boundary=new THREE.Mesh(geometry,material);
+    boundary.name='Estate Pond shoreline collision boundary';world.add(boundary);
+    boundary.updateMatrixWorld(true);registerCollisionModel(boundary);
+    return boundary;
   }
   function installControlYardLadders(site){
     if(!site?.root?.isObject3D||!site.bounds?.isBox3)return;
@@ -160,5 +188,5 @@ export function createWalkLadders({THREE,world,findSceneObject,findWalkableGroun
     position.y=active.height+eyeHeight;
     result.kind='climb';return result;
   }
-  return {walkableLadders,install,update,reset};
+  return {walkableLadders,install,registerPondPerimeter,update,reset};
 }

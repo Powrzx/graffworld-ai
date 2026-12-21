@@ -340,19 +340,21 @@ const brainPlanSteps={
   explore:['travel_explore','inspect'],
   arcade:['travel_arcade','play_arcade'],
   launderette:['travel_launderette','wash_launderette'],
+  pond_gazing:['travel_pond','pond_gaze'],
   rest:['travel_rest','sleep']
 };
 const brainPlanLabels={
   paint:'Paint street art',restock:'Find paint and make a mural',forage_food:'Find a snack and chill',food:'Grab a snack and chill',
   social:'Hang out with the cats',radio:'Listen to the Broken Ship Radio',explore:'Explore a curiosity',
-  arcade:'Play the Retro Arcade',launderette:'Wash the black hoodie',rest:'Rest and recharge'
+  arcade:'Play the Retro Arcade',launderette:'Wash the black hoodie',
+  pond_gazing:'Watch the Estate Pond ducks',rest:'Rest and recharge'
 };
 export const BLIP_MEMORY_ZONES={
   'graff-shop':'Graff Shop',flats:'Flats',underpass:'Underpass','cut-through':'Cut-Through',
   skatepark:'Skatepark',bossman:"Bossman's 24/7 Counter",chippy:'Late-Night Chippy',
   'bus-stop':'Bus Stop','central-oval':'Central Oval','community-garden':'Community Garden',
   'substation-yard':'Substation Yard','control-yard':'Control Yard',launderette:'Launderette',
-  garages:'Lock-up Garages',arcade:'Retro Arcade'
+  garages:'Lock-up Garages',arcade:'Retro Arcade','estate-pond':'Estate Pond'
 };
 export function blipKnownZoneName(brain,zoneId){
   if(typeof zoneId!=='string')return null;
@@ -365,7 +367,8 @@ export const BLIP_BUILDING_NAMES={
   'control-yard':{nickname:'Tall Ladder Fortress',realName:'Control Yard'},
   garages:{nickname:'Corrugated Shutter Row',realName:'Lock-Up Garages'},
   arcade:{nickname:'Neon Blinking Den',realName:'Retro Arcade'},
-  'community-garden':{nickname:'Crooked Timber Hut',realName:'Community Garden'}
+  'community-garden':{nickname:'Crooked Timber Hut',realName:'Community Garden'},
+  'estate-pond':{nickname:'Captured Sky-Puddle',realName:'Estate Pond'}
 };
 const BLIP_BUILDING_NAME_ALIASES={
   shedplot:'community-garden',substation:'substation-yard',substation2:'control-yard'
@@ -381,7 +384,7 @@ const legacyBlipMemoryZoneIds=['graff-shop','flats','underpass','cut-through','s
   'bus-stop','central-oval'];
 const musicMoods=['curious','cozy','inspired','playful','overwhelmed','nostalgic'];
 const episodeTypes=['rare-coin','cosmic-can','graffiti-rank','comfy-company','ship-beacon','graffiti-piece',
-  'radio-session','cosmic-fizz','arcade-play','seasonal-weather','building-discovery','cosmic-sprout'];
+  'radio-session','cosmic-fizz','arcade-play','seasonal-weather','building-discovery','cosmic-sprout','estate-pond'];
 const artStyles=['bubble','blockbuster','wildstyle'];
 const artMotifs=['ufo','cats','boombox','skate','cosmic','deep_orbit'];
 const artWords=['ORBIT','STRAY','BLIP','VOID','NEBULA','MEOW','COSMIC','DRIFT'];
@@ -1073,8 +1076,25 @@ export function validBlipBrain(value){
 
 export function createBlipBrain(saved=null,random=Math.random){
   if(saved!==null){
-    if(!validBlipBrain(saved))throw new TypeError('Invalid Blip brain state');
+    if(typeof saved!=='object'||Array.isArray(saved))throw new TypeError('Invalid Blip brain state');
     const restored=JSON.parse(JSON.stringify(saved));
+    if(!validBlipBrain(restored)){
+      const defaults=createBlipBrain(null,random);
+      if(Number.isInteger(restored.version)&&restored.version<7){
+        defaults.spatialMemory=Object.fromEntries(legacyBlipMemoryZoneIds.map(id=>[id,defaults.spatialMemory[id]]));
+      }
+      const fillMissing=(target,source)=>{
+        for(const [key,value] of Object.entries(source)){
+          if(!Object.hasOwn(target,key))target[key]=value;
+          else if(value&&typeof value==='object'&&!Array.isArray(value)&&
+            target[key]&&typeof target[key]==='object'&&!Array.isArray(target[key])){
+            fillMissing(target[key],value);
+          }
+        }
+      };
+      fillMissing(restored,defaults);
+      if(!validBlipBrain(restored))throw new TypeError('Invalid Blip brain state');
+    }
     if(restored.version===1){
       restored.version=2;restored.spatialMemory=emptySpatialMemory();restored.musicMemory={};
       restored.episodicMemories=[];restored.episodeCooldowns={};restored.sprayMemory=emptySprayMemory();
@@ -1127,6 +1147,7 @@ export function createBlipBrain(saved=null,random=Math.random){
     if(restored.version===10){restored.version=11;restored.lexicon=[]}
     if(!Object.hasOwn(restored,'orbitalTelemetry'))restored.orbitalTelemetry=null;
     if(!Object.hasOwn(restored.artMemory.motifCounts,'deep_orbit'))restored.artMemory.motifCounts.deep_orbit=0;
+    if(!validBlipBrain(restored))throw new TypeError('Invalid Blip brain state');
     return restored;
   }
   const traits={};
@@ -1208,11 +1229,12 @@ const catDriveNames=['energy','hunger','playfulness','curiosity','comfort'];
 const catBrainDefaults={
   Binx:{drives:{energy:82,hunger:28,playfulness:82,curiosity:92,comfort:58},
     weights:{play:.92,perch:.9,explore:.88,food:.32,warmth:.3,social:.3,rest:.45},
-    favoritePerches:['Arcade cabinet top','Potting shed roof','Garage roof','Substation roof','Skate ledge']},
+    favoritePerches:['Arcade cabinet top','Potting shed roof','Garage roof','Substation roof','Skate ledge',
+      'Estate Pond reed perch']},
   Chip:{drives:{energy:72,hunger:64,playfulness:42,curiosity:38,comfort:92},
     weights:{play:.35,perch:.28,explore:.3,food:.92,warmth:1,social:.78,rest:.78},
     favoritePerches:['Launderette dryer vent','Warm hatchback bonnet','Cardboard box',
-      'Bus shelter bench','Dry underpass corner']}
+      'Bus shelter bench','Dry underpass corner','Estate Pond sunny bench']}
 };
 
 function validCatBrain(brain,name){
@@ -2020,7 +2042,7 @@ export function summarizeBlipLearning(brain,{sprayTier='matte'}={}){
 
 export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend,weather,canBuyFood,hasCats,canPaint,
   arcadeAvailable=false,launderetteAvailable=false,laundryReady=false,paintedHeavily=false,
-  forceRest=false,mood='',attentionFocus=null,position=null,now=Date.now()}){
+  estatePondAvailable=false,forceRest=false,mood='',attentionFocus=null,position=null,now=Date.now()}){
   const unit=value=>Math.max(0,Math.min(1,value/100));
   const {creativeUrge,socialBattery}=brain.drives,traits=brain.traits;
   const energy=unit(needs.energy),fullness=unit(needs.fullness),wonder=unit(needs.wonder);
@@ -2036,6 +2058,9 @@ export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend
   const arcadeMemoryAt=brain.episodeCooldowns?.['arcade-play'];
   const arcadeSatiation=Number.isFinite(arcadeMemoryAt)&&Number.isFinite(now)&&now>=arcadeMemoryAt
     ?Math.max(0,1-(now-arcadeMemoryAt)/(15*60*1000))*.48:0;
+  const pondMemoryAt=brain.episodeCooldowns?.['estate-pond'];
+  const pondSatiation=Number.isFinite(pondMemoryAt)&&Number.isFinite(now)&&now>=pondMemoryAt
+    ?Math.max(0,1-(now-pondMemoryAt)/(20*60*1000))*.52:0;
   const sprayTarget=creativeUrge>=.7&&traits.boldVsMethodicalPainter>=.65?450:250;
   const savingForPaint=paintLevel<=15&&creativeUrge>=.78&&pocketChange>=sprayTarget-100&&
     pocketChange<sprayTarget ? .42 : 0;
@@ -2053,6 +2078,8 @@ export function scoreBlipActions(brain,{needs,paintLevel,pocketChange,nightBlend
         (curiousMood ? .12 : 0)+(noticedCabinet ? .12 : 0)-savingForPaint-arcadeSatiation:-Infinity,
     launderette:launderetteAvailable&&laundryReady&&pocketChange>=50&&(paintedHeavily||calm<.4)
       ? .22+(1-calm)*.72+(paintedHeavily?.65:0):-Infinity,
+    pond_gazing:estatePondAvailable&&energy>.18&&!forceRest
+      ? .12+wonder*.24+traits.curiousVsCautious*.24+(curiousMood ? .12 : 0)-rain*.32-pondSatiation:-Infinity,
     rest:.08+(1-energy)*.9+(1-calm)*.24-nightAffinity*.14+(energy<.22||forceRest?2:0)
   };
 }
@@ -2092,6 +2119,7 @@ function goalTriggerReason(goal,brain,input,scores){
     radio:'Drive: Radio Astronomy hobby + night-sky curiosity',
     explore:`Drive: Curiosity (${Math.round(input.needs.wonder)}%) + new places`,
     arcade:`Drive: Arcade stimulation + curiosity; ${input.attentionFocus?.label==='Retro Arcade cabinet screen'?'noticed the cabinet screen':'weighed against saving for paint'}`,
+    pond_gazing:'Drive: Curiosity + a quiet moment with the Estate Pond ducks',
     rest:`Drive: Rest / Sleep (${Math.round(scores.rest*100)} utility) + low energy or calm`
   };
   return `${reasons[goal]||'Drive: Utility AI selected a new goal'}${memory} → ${brainPlanLabels[goal]}`.slice(0,240);
@@ -2127,6 +2155,7 @@ export function blipGoalDescription(brain){
     hang_out:'Chill with a cat',radio:'Tune in to the night static',travel_explore:'Visit a curiosity',inspect:'Inspect a curiosity',
     travel_arcade:'Walk to the arcade cabinet',play_arcade:'Play a round',
     travel_launderette:'Walk to the launderette',wash_launderette:'Start a hoodie wash',
+    travel_pond:'Walk to the Estate Pond reeds',pond_gaze:'Watch ducks and sky-reflections',
     travel_rest:'Find a Comfy Spot',sleep:'Recharge at a Comfy Spot'}[plan.steps[plan.index]];
   return `${brainPlanLabels[plan.goal]} · ${action}`;
 }

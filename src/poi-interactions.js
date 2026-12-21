@@ -240,7 +240,7 @@ export function createArcadeCabinetAudio({getAudioState}){
     oscillator.start(start);oscillator.stop(start+duration);
     return true;
   }
-  function playSequence(frequencies,spacing=.19,volume=.035){
+  function playSequence(frequencies,spacing=.19,volume=.055){
     const state=getAudioState(),context=state?.audioContext;
     if(!state?.soundOn||state.ambientVolume<=0||!context||context.state!=='running')return false;
     const start=context.currentTime+.015;
@@ -252,16 +252,16 @@ export function createArcadeCabinetAudio({getAudioState}){
     const state=getAudioState(),context=state?.audioContext;
     if(!context)return false;
     playbackUntil=context.currentTime+.14;
-    return schedule(880,context.currentTime+.01,.12,.018);
+    return schedule(880,context.currentTime+.01,.12,.026);
   }
   function playCelebration(){
-    return playSequence([659,784,880,1047,880,1047,1175,1319,1175,1047,880,784,659,784,880,1175],.19,.04);
+    return playSequence([659,784,880,1047,880,1047,1175,1319,1175,1047,880,784,659,784,880,1175],.19,.06);
   }
   function playBuzz(){
     const state=getAudioState(),context=state?.audioContext;
     if(!context)return false;
     playbackUntil=context.currentTime+.18;
-    return schedule(110,context.currentTime+.01,.16,.025);
+    return schedule(110,context.currentTime+.01,.16,.045);
   }
   function update(distance,elapsed){
     if(!Number.isFinite(distance)||distance<0||!Number.isFinite(elapsed)||elapsed<0){
@@ -276,12 +276,64 @@ export function createArcadeCabinetAudio({getAudioState}){
   return{playAttract,playCelebration,playBuzz,update};
 }
 
+export function createMasterAudioBus(context){
+  const master=context.createGain(),limiter=context.createDynamicsCompressor();
+  master.gain.value=.42;
+  limiter.threshold.value=-12;limiter.knee.value=0;limiter.ratio.value=20;
+  limiter.attack.value=.003;limiter.release.value=.15;
+  master.connect(limiter);limiter.connect(context.destination);
+  return {master,limiter};
+}
+
+export function installAudioUnlock({target,isEnabled,unlock,onError}){
+  const events=['pointerdown','keydown','touchstart'];
+  let pending=false;
+  function handleGesture(){
+    if(pending||!isEnabled())return;
+    pending=true;
+    let result;
+    try{result=unlock()}
+    catch(error){pending=false;onError(error);return}
+    Promise.resolve(result).then(unlocked=>{
+      pending=false;
+      if(unlocked===false||!isEnabled())return;
+      events.forEach(event=>target.removeEventListener(event,handleGesture,true));
+    },error=>{pending=false;onError(error)});
+  }
+  events.forEach(event=>target.addEventListener(event,handleGesture,{capture:true,passive:true}));
+}
+
+export function createSprayHissAudio({getAudioState}){
+  if(typeof getAudioState!=='function')throw new TypeError('Spray audio state is unavailable');
+  let nextHissAt=0;
+  return function playSprayHiss(){
+    const state=getAudioState(),context=state?.audioContext,output=state?.audioNodes?.masterAmbientGain;
+    if(!state?.soundOn||!Number.isFinite(state.ambientVolume)||state.ambientVolume<=0||
+      !context||context.state!=='running'||!output)return;
+    const now=context.currentTime;
+    if(now<nextHissAt)return;
+    nextHissAt=now+.12;
+    const duration=.13,buffer=context.createBuffer(1,Math.ceil(context.sampleRate*duration),context.sampleRate);
+    const samples=buffer.getChannelData(0);
+    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+    const source=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain();
+    source.buffer=buffer;filter.type='highpass';filter.frequency.value=1500;
+    gain.gain.setValueAtTime(.0001,now);gain.gain.linearRampToValueAtTime(.045,now+.012);
+    gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+    source.connect(filter).connect(gain).connect(output);
+    source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};
+    source.start(now);source.stop(now+duration+.01);
+  };
+}
+
 export function createProceduralFootstepAudio({getAudioState}){
   if(typeof getAudioState!=='function')throw new TypeError('Footstep audio state is unavailable');
   const profiles={
-    concrete:{highpass:150,lowpass:1900,bodyHz:105,noiseGain:.012,bodyGain:.022},
-    grass:{highpass:75,lowpass:900,bodyHz:92,noiseGain:.008,bodyGain:.014},
-    snow:{highpass:750,lowpass:4200,bodyHz:125,noiseGain:.016,bodyGain:.018}
+    concrete:{highpass:150,lowpass:1900,bodyHz:105,noiseGain:.108,bodyGain:.198},
+    grass:{highpass:75,lowpass:900,bodyHz:92,noiseGain:.072,bodyGain:.126},
+    gravel:{highpass:450,lowpass:3500,bodyHz:100,noiseGain:.135,bodyGain:.18},
+    puddle:{highpass:300,lowpass:3000,bodyHz:85,noiseGain:.156,bodyGain:.144},
+    snow:{highpass:750,lowpass:4200,bodyHz:125,noiseGain:.144,bodyGain:.162}
   };
   function audioOutput(){
     const state=getAudioState(),context=state?.audioContext,output=state?.audioNodes?.masterAmbientGain;
@@ -290,24 +342,26 @@ export function createProceduralFootstepAudio({getAudioState}){
     return{context,output};
   }
   function makeNoise(context,output,profile,start,strength){
-    const duration=.055,buffer=context.createBuffer(1,Math.ceil(context.sampleRate*duration),context.sampleRate);
+    const duration=.1,buffer=context.createBuffer(1,Math.ceil(context.sampleRate*duration),context.sampleRate);
     const samples=buffer.getChannelData(0);
     for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
     const source=context.createBufferSource(),highpass=context.createBiquadFilter(),
       lowpass=context.createBiquadFilter(),gain=context.createGain();
     source.buffer=buffer;highpass.type='highpass';highpass.frequency.setValueAtTime(profile.highpass,start);
     lowpass.type='lowpass';lowpass.frequency.setValueAtTime(profile.lowpass,start);
-    gain.gain.setValueAtTime(profile.noiseGain*strength,start);
+    gain.gain.setValueAtTime(.0001,start);
+    gain.gain.linearRampToValueAtTime(profile.noiseGain*strength,start+.005);
     gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
     source.connect(highpass).connect(lowpass).connect(gain).connect(output);
     source.onended=()=>{source.disconnect();highpass.disconnect();lowpass.disconnect();gain.disconnect()};
     source.start(start);source.stop(start+duration);
   }
   function makeThud(context,output,profile,start,strength){
-    const duration=.09,oscillator=context.createOscillator(),gain=context.createGain();
+    const duration=.13,oscillator=context.createOscillator(),gain=context.createGain();
     oscillator.type='sine';oscillator.frequency.setValueAtTime(profile.bodyHz,start);
     oscillator.frequency.exponentialRampToValueAtTime(profile.bodyHz*.72,start+duration);
-    gain.gain.setValueAtTime(profile.bodyGain*strength,start);
+    gain.gain.setValueAtTime(.0001,start);
+    gain.gain.linearRampToValueAtTime(profile.bodyGain*strength,start+.005);
     gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
     oscillator.connect(gain).connect(output);
     oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};

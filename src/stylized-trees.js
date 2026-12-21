@@ -8,11 +8,16 @@ export function createStylizedTrees(scene, options = {}) {
     clearCenterRadius = 6,
     minDistance = 3.5,
     center = { x: 0, y: 0, z: 0 },
-    getGroundHeight
+    getGroundHeight,
+    placements: fixedPlacements
   } = options;
 
   if (!scene?.isObject3D) throw new TypeError('scene must be a Three.js Object3D');
-  if (!Number.isInteger(count) || count < 1) throw new RangeError('count must be a positive integer');
+  if (fixedPlacements !== undefined && (!Array.isArray(fixedPlacements) || !fixedPlacements.length)) {
+    throw new TypeError('placements must be a non-empty array');
+  }
+  const treeCount = fixedPlacements === undefined ? count : fixedPlacements.length;
+  if (!Number.isInteger(treeCount) || treeCount < 1) throw new RangeError('count must be a positive integer');
   if (!Number.isFinite(areaRadius) || areaRadius <= 0 ||
       !Number.isFinite(clearCenterRadius) || clearCenterRadius < 0 || clearCenterRadius >= areaRadius ||
       !Number.isFinite(minDistance) || minDistance < 0) {
@@ -26,8 +31,21 @@ export function createStylizedTrees(scene, options = {}) {
   }
 
   const placements = [];
-  const attempts = Math.max(500, count * 100);
-  for (let attempt = 0; attempt < attempts && placements.length < count; attempt++) {
+  if (fixedPlacements) {
+    for (const placement of fixedPlacements) {
+      if (!placement || ![placement.x, placement.z, placement.scale, placement.rotation].every(Number.isFinite) ||
+          placement.scale <= 0) throw new TypeError('Invalid fixed tree placement');
+      if (placements.some(other => Math.hypot(placement.x - other.x, placement.z - other.z) <
+          Math.max(minDistance, 1.05 * (placement.scale + other.scale)))) {
+        throw new RangeError('Fixed tree placements are too close');
+      }
+      const y = getGroundHeight ? getGroundHeight(placement.x, placement.z) : center.y;
+      if (!Number.isFinite(y)) throw new TypeError('Fixed tree ground height must be finite');
+      placements.push({ x: placement.x, y, z: placement.z, scale: placement.scale, rotation: placement.rotation });
+    }
+  }
+  const attempts = fixedPlacements ? 0 : Math.max(500, treeCount * 100);
+  for (let attempt = 0; attempt < attempts && placements.length < treeCount; attempt++) {
     const angle = Math.random() * Math.PI * 2;
     const radius = Math.sqrt(clearCenterRadius ** 2 + Math.random() * (areaRadius ** 2 - clearCenterRadius ** 2));
     const x = center.x + Math.cos(angle) * radius;
@@ -39,8 +57,8 @@ export function createStylizedTrees(scene, options = {}) {
     if (!Number.isFinite(y)) throw new TypeError('getGroundHeight must return a finite height or null');
     placements.push({ x, y, z, scale, rotation: Math.random() * Math.PI * 2 });
   }
-  if (placements.length !== count) {
-    throw new RangeError(`Could place only ${placements.length} of ${count} trees; increase areaRadius or reduce count or minDistance`);
+  if (placements.length !== treeCount) {
+    throw new RangeError(`Could place only ${placements.length} of ${treeCount} trees; increase areaRadius or reduce count or minDistance`);
   }
 
   const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.25, 1.55, 6);
@@ -78,8 +96,8 @@ export function createStylizedTrees(scene, options = {}) {
   const foliageMaterial = addWind(new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true }));
   const depthMaterial = addWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   const distanceMaterial = addWind(new THREE.MeshDistanceMaterial());
-  const trunkMesh = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, count);
-  const foliageMesh = new THREE.InstancedMesh(foliageGeometry, foliageMaterial, count);
+  const trunkMesh = new THREE.InstancedMesh(trunkGeometry, trunkMaterial, treeCount);
+  const foliageMesh = new THREE.InstancedMesh(foliageGeometry, foliageMaterial, treeCount);
   const transform = new THREE.Object3D();
   const color = new THREE.Color();
   placements.forEach((placement, index) => {
@@ -109,6 +127,7 @@ export function createStylizedTrees(scene, options = {}) {
       if (!Number.isFinite(elapsedTime)) throw new TypeError('elapsedTime must be finite');
       time.value = elapsedTime;
     },
+    placements,
     trunkMesh,
     foliageMesh
   };

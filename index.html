@@ -407,6 +407,11 @@
     .world-interaction-prompt{position:fixed;z-index:12;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:11px 16px;border:1px solid #6be4d0;border-radius:6px;background:rgba(15,22,38,.94);color:#eafcf7;font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.08em;box-shadow:0 6px 26px #050914aa;cursor:pointer}
     .world-interaction-prompt[hidden]{display:none}
     @media(max-width:768px){.world-interaction-prompt{bottom:calc(112px + env(safe-area-inset-bottom));max-width:calc(100vw - 28px);white-space:nowrap}}
+    .pond-interaction-prompt{position:fixed;z-index:12;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));display:flex;gap:8px;transform:translateX(-50%)}
+    .pond-interaction-prompt[hidden]{display:none}
+    .pond-interaction-prompt .world-interaction-prompt{position:static;transform:none;white-space:nowrap}
+    .pond-interaction-prompt button:disabled{opacity:.55;cursor:not-allowed}
+    @media(max-width:768px){.pond-interaction-prompt{bottom:calc(112px + env(safe-area-inset-bottom));gap:5px}.pond-interaction-prompt .world-interaction-prompt{padding:10px 8px;font-size:9px}}
     .topbar .controls-help-button{width:32px;height:32px;padding:0;border-radius:50%;font-size:16px}
     .controls-guide,.welcome-controls{border:1px solid var(--hud-border);background:var(--hud-bg);color:var(--hud-text);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
     .controls-guide{position:fixed;z-index:17;top:50%;left:50%;transform:translate(-50%,-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:16px;border-radius:12px;box-shadow:0 8px 24px #0007}
@@ -549,9 +554,9 @@
     </div>
     <div class="hud-group" id="hudAudioGroup" aria-label="Audio and boombox">
     <div class="sound-menu" id="soundMenu">
-      <button id="soundToggle" type="button" aria-haspopup="true" aria-expanded="false">🔇 SOUND: MUTED ▾</button>
+      <button id="soundToggle" type="button" aria-haspopup="true" aria-expanded="false">🔊 SOUND: ON ▾</button>
       <div class="sound-menu-list" id="soundMenuList">
-        <div class="sound-master-row"><span class="sound-menu-setting">MASTER AUDIO</span><button id="soundMasterToggle" type="button" aria-pressed="false">OFF</button></div>
+        <div class="sound-master-row"><span class="sound-menu-setting">MASTER AUDIO</span><button id="soundMasterToggle" type="button" aria-pressed="true">ON</button></div>
         <label class="sound-menu-setting" for="boomboxVolume">BOOMBOX MUSIC <output id="boomboxVolumeReadout">100%</output>
           <input id="boomboxVolume" type="range" min="0" max="100" step="1" value="100" aria-label="Boombox music volume">
         </label>
@@ -1004,30 +1009,33 @@
       catBrainRecentlyVisited,catHasForwardSightline,
       BLIP_BRAIN_HEARTBEAT_MS,BLIP_GEMINI_TOOL_DECLARATIONS,buildGeminiCognitiveSnapshot,
       geminiCooldownMs,wikipediaSummaryEndpoint,isWikipediaSummary,selectCosmicFeedResearch,
-      extractVideoTopic,videoTopicHobbies,extractBlipLexiconWords,createBlipLexiconLearner,
+      extractVideoTopic,videoTopicHobbies,extractBlipLexiconWords,learnBlipLexicon,createBlipLexiconLearner,
       createBlipVisionInspector } from './src/characters-ai.js';
     import { discoverNeighborhoodBuildings,createArcadeCabinetController,createLaunderetteController,
       createArcadeCabinetAudio,createProceduralFootstepAudio,createBuildingMicroSoundscapes,
+      createMasterAudioBus,installAudioUnlock,createSprayHissAudio,
       validLaunderetteState,createCosmicGardenState,validCosmicGardenState,rollCosmicTelescopeUfoSighting,
       scoopCosmicGardenWater,plantCosmicSeed,waterCosmicSprout,advanceCosmicGarden,controlYardRoofDecks,
       markCosmicSproutObserved,createBlipTools,createBoomboxBeatsState,validBoomboxBeatsState,
       composeBoomboxBeat,createBoomboxBeatPlayer,SCULPTURE_PARTS,validSculptures,
-      createSculptureRecipe } from './src/poi-interactions.js';
+      createSculptureRecipe } from './src/poi-interactions.js?v=20261221-2';
     import { createPrecipitation,createSkySystem,setupOrbitWeather,createDynamicWeatherController,
       classifyWalkSurface,dayNightLightingBlend,
       validWeatherState,WEATHER_MODES } from './src/world-environment.js';
-    import { createWorldDressing,createGarageGraffitiPanels,createZineMailbox,createBlipSculpture } from './src/world-dressing.js';
+    import { createWorldDressing,createGarageGraffitiPanels,createZineMailbox,createBlipSculpture,
+      ESTATE_POND_LAYOUT } from './src/world-dressing.js?v=20261221-2';
     import { createChippyController,createSkatepark,updateSkateAreaLighting,createWorldZoneRegistry,createGraffShop,
       parseGuestbook,resolveBlipMemoryZoneId,resetBlipPoiProgress,BOOMBOX_TRACKS,readBoomboxPlaybackState,
-      isPhoneRingWindow,phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger } from './src/poi-interactions.js';
+      isPhoneRingWindow,phoneRingCooldownMs,rollPhoneOutcome,isHatchbackAlarmTrigger } from './src/poi-interactions.js?v=20261221-2';
     import { createMobileWalkControls } from './src/mobile-walk-controls.js';
     import { createFollowCamera } from './src/follow-camera.js';
-    import { createWalkLadders } from './src/walk-ladders.js';
+    import { createWalkLadders } from './src/walk-ladders.js?v=20261221-2';
     import { createEstatePigeons } from './src/estate-pigeons.js';
-    import { createWorldSync,isOnlineWorld } from './src/world-sync.js';
+    import { createWorldSync,isOnlineWorld } from './src/world-sync.js?v=20261221-2';
 
     const {createScrapbook,createDiary,createControlsGuide,createLocationSubtitle,createFamiliarityModal,
       createBlipLearningRenderer,createResetConfirmation,updateBrainScanUI,createInteractionPrompt,
+      createPondInteractionPrompt,
       createCosmicTelescopeViewfinder,createZineReader,createSculpturePlaque,
       formatOrbitalTelemetry,formatEarthResearchEntry,formatCurrencyDropFeedback,updateWeatherSelect}=uiHud;
     function createInlineOrbitLoader({root=document,initialProgress=0}={}){
@@ -1068,6 +1076,17 @@
       return{setProgress,showError,finish,get progress(){return progress}};
     }
     const createOrbitLoader=uiHud.createOrbitLoader||createInlineOrbitLoader;
+    let toastTimer=null;const toastQueue=[];
+    function showToast(message){
+      const toast=typeof document==='undefined'?null:document.querySelector('#toast');
+      if(!toast){console.warn('Toast unavailable:',message);return}
+      if(toastTimer){if(toastQueue.length>=5)toastQueue.shift();toastQueue.push(message);return}
+      toast.textContent=message;toast.classList.add('show');
+      toastTimer=setTimeout(()=>{
+        toast.classList.remove('show');
+        toastTimer=setTimeout(()=>{toastTimer=null;const next=toastQueue.shift();if(next)showToast(next)},260);
+      },2100);
+    }
     const topHud=document.querySelector('.top-hud');
     function updateHudOffset(){
       document.documentElement.style.setProperty('--top-hud-bottom',`${Math.ceil(topHud.getBoundingClientRect().bottom)}px`);
@@ -2553,6 +2572,7 @@
       }
     }
     function paintSpraySegment(side,startUv,endUv){
+      playEstateTone('spray');
       const start=graffitiPixel(side,startUv),end=graffitiPixel(side,endUv);
       const color=selectedPaintRgb(),radius=Number(spraySizeInput.value);
       if(graffitiVisionTimer!==null){clearTimeout(graffitiVisionTimer);graffitiVisionTimer=null}
@@ -3475,6 +3495,9 @@
         stimuli.push({label,kind,distance,duration,x:position.x,z:position.z});
       };
       for(const bird of estatePigeons?.birds||[])addStimulus('pigeons',bird.group?.position);
+      if(companion.name==='Binx'){
+        for(const duck of worldDressing?.estatePond?.ducks||[])addStimulus('pond ducks',duck.position,'sight',5);
+      }
       if(courtyardFootball)addStimulus('estate football',courtyardFootball.group.position);
       const coin=coins.find(entry=>entry.group?.visible!==false&&entry.group?.position&&
         Math.hypot(actor.position.x-entry.group.position.x,actor.position.z-entry.group.position.z)<24);
@@ -3501,14 +3524,16 @@
       const visitorNear=cameraMode==='walk'&&!visitorWalking&&Math.hypot(actor.position.x-camera.position.x,
         actor.position.z-camera.position.z)<3.2;
       const other=companion===binx?chip:binx;
-      const companionResting=!!other?.loaded&&['box-nap','ledge-watch','chippy-watch','cat-cuddle','cuddle'].includes(other.mode);
+      const companionResting=!!other?.loaded&&['box-nap','ledge-watch','chippy-watch','warm-rest',
+        'bench-rest','cat-cuddle','cuddle'].includes(other.mode);
       updateCatBrain(companion.brain,{dt,time,phase:lastTimePhaseUI||'DUSK',weather:weatherMode,
         moving:!!companion.target,resting:['box-nap','ledge-watch','weather-shelter','snow-shelter',
-          'warm-rest','cat-cuddle','cuddle','groom'].includes(companion.mode),
+          'warm-rest','bench-rest','cat-cuddle','cuddle','groom'].includes(companion.mode),
         visitorNear,companionResting,stimuli});
       companion.brain.state=companion.mode;
       const activeTell=companion.mode==='zoomies'?'zoomies':
         companion.mode==='groom'?'groom':companion.mode==='warm-rest'?'warmth':
+          companion.mode==='duck-watch'?'perch':companion.mode==='bench-rest'?'rest':
           companion.mode==='cat-cuddle'?'social':
             companion.mode==='garden-sniff'?'explore':
             companion.name==='Chip'&&['shop-watch','chippy-watch'].includes(companion.mode)&&
@@ -3532,6 +3557,25 @@
       if(!collisionMeshes.length)return null;
       companion.roamMode='wander';
       const utilityAction=companion.brain.action;
+      if(companion.name==='Binx'&&utilityAction==='perch'&&targetAnchors.estatePondReeds&&
+        time>=(companion.nextPondVisitAt||0)&&!catBrainRecentlyVisited(companion.brain,'Estate Pond reed perch')&&
+        Math.hypot(companion.actor.position.x-targetAnchors.estatePondReeds.position.x,
+          companion.actor.position.z-targetAnchors.estatePondReeds.position.z)<28&&Math.random()<.42){
+        const reeds=targetAnchors.estatePondReeds.position;
+        const target=companionGroundTarget(companion,reeds.x,reeds.z,reeds.y,false);
+        companion.nextPondVisitAt=time+THREE.MathUtils.randFloat(85,135);
+        if(target){
+          companion.targetSpotId='Estate Pond reed perch';companion.roamMode='duck-watch';return target;
+        }
+      }
+      if(companion.name==='Chip'&&utilityAction==='rest'&&targetAnchors.estatePondBench&&nightBlend<.6&&
+        !catBrainRecentlyVisited(companion.brain,'Estate Pond sunny bench')&&Math.random()<.35){
+        const bench=targetAnchors.estatePondBench.position;
+        const target=companionGroundTarget(companion,bench.x,bench.z,bench.y,false);
+        if(target){
+          companion.targetSpotId='Estate Pond sunny bench';companion.roamMode='bench-rest';return target;
+        }
+      }
       if(companion.name==='Binx'&&utilityAction==='investigate'&&
         companion.brain.attention.label==='cosmic sprout bloom'&&
         companion.brain.attention.until>time&&time>=(companion.nextGardenSniffAt||0)&&
@@ -4403,6 +4447,9 @@
         if(companion.mode==='pigeon-watch'&&time>=companion.specialUntil){
           setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
         }
+        if(['duck-watch','bench-rest'].includes(companion.mode)&&time>=companion.specialUntil){
+          setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
+        }
         if(companion.mode==='sound-watch'&&time>=companion.specialUntil){
           setCompanionTarget(companion,null,'wander');companion.pauseUntil=time+1;
         }
@@ -4429,6 +4476,16 @@
               companion.targetSpotId=null;
               if(companion.name==='Chip'&&/Launderette|Bus shelter|Dry underpass/i.test(spotId)){
                 companion.mode='warm-rest';companion.specialUntil=time+8;companion.brain.action='warmth';
+              }
+              if(companion.name==='Binx'&&spotId==='Estate Pond reed perch'){
+                companion.mode='duck-watch';companion.specialUntil=time+8;companion.brain.action='perch';
+                const lookAt=worldDressing?.estatePond?.lookAt;
+                if(lookAt)actor.rotation.y=Math.atan2(lookAt.x-actor.position.x,lookAt.z-actor.position.z);
+                setCompanionBubble(companion,'🐾',time,3);
+              }
+              if(companion.name==='Chip'&&spotId==='Estate Pond sunny bench'){
+                companion.mode='bench-rest';companion.specialUntil=time+10;companion.brain.action='rest';
+                setCompanionBubble(companion,'💤',time,3);
               }
             }
             companion.target=null;companion.stuckElapsed=0;companion.pauseUntil=time+THREE.MathUtils.randFloat(1.4,3.6);
@@ -4973,6 +5030,7 @@
         session.tip=stroke.tip;
       }
       if(session.nextStroke!==previousStroke){
+        playEstateTone('spray');
         graffitiSurfaces[session.side].texture.needsUpdate=true;
         if(time-session.paintSavedAt>=.5||blipSpraySupply.level<=0||session.nextStroke===session.strokes.length){
           session.paintSavedAt=time;saveShopState();renderGraffShopSupply();
@@ -5088,7 +5146,7 @@
       playAlienAnimation('look');scheduleAlienFreeWill();
     }
 
-    const thoughtBubble=document.querySelector('#thought'),diaryList=document.querySelector('#diaryList'),diaryCount=document.querySelector('#diaryCount'),diaryTitle=document.querySelector('#diaryTitle'),toast=document.querySelector('#toast');
+    const thoughtBubble=document.querySelector('#thought'),diaryList=document.querySelector('#diaryList'),diaryCount=document.querySelector('#diaryCount'),diaryTitle=document.querySelector('#diaryTitle');
     const alienNeedsTitle=document.querySelector('#alienNeedsTitle'),identityEditButton=document.querySelector('#identityEdit');
     const needs={energy:75,fullness:75,wonder:55,joy:60,calm:70};
     let blipBrain,brainReadFailed=false,brainSupplyTier='matte',brainPositiveMusicUntil=0,nextBrainMusicAt=0,
@@ -5100,7 +5158,9 @@
     let pendingOfferingMarker=null,brainOfferingSequence=0;
     try{
       const savedBrain=worldStore.getItem('underpassBlipBrain');
-      blipBrain=createBlipBrain(savedBrain===null?null:JSON.parse(savedBrain));
+      const parsedBrain=savedBrain===null?null:JSON.parse(savedBrain);
+      if(savedBrain!==null&&parsedBrain===null)throw new TypeError('Invalid Blip brain state');
+      blipBrain=createBlipBrain(parsedBrain);
     }catch(error){
       brainReadFailed=true;blipBrain=createBlipBrain();
       console.error('Blip brain save could not be read:',error);showToast('BLIP BRAIN SAVE COULD NOT BE READ');
@@ -6180,6 +6240,14 @@
       void postFileSave();
     }
     applySyncShopAction=action=>{
+      if(action.type==='pond-wish'){
+        if(!action.position||![action.position.x,action.position.z].every(Number.isFinite)){
+          return{ok:false,message:'INVALID POND WISH POSITION'};
+        }
+        if(pocketChangePence<5)return{ok:false,message:'NEED 5P FOR A POND WISH'};
+        if(!tossEstatePondWish(true,action.position))return{ok:false,message:'POND WISH COULD NOT BE SAVED'};
+        return{ok:true,message:'5P WISH TOSSED INTO ESTATE POND'};
+      }
       if(action.type==='collect-zine'){
         const next=collectEstateZine(zineState,action.number);
         if(!next)return{ok:false,message:'THAT ISSUE IS NO LONGER IN THE MAILBOX'};
@@ -6480,15 +6548,6 @@
     });
     personalityThoughtObserver.observe(thoughtBubble,{childList:true,characterData:true,subtree:true});
     refreshPersonality();
-    let toastTimer=null;const toastQueue=[];
-    function showToast(message){
-      if(toastTimer){if(toastQueue.length>=5)toastQueue.shift();toastQueue.push(message);return}
-      toast.textContent=message;toast.classList.add('show');
-      toastTimer=setTimeout(()=>{
-        toast.classList.remove('show');
-        toastTimer=setTimeout(()=>{toastTimer=null;const next=toastQueue.shift();if(next)showToast(next)},260);
-      },2100);
-    }
     if(worldLinkError)showToast('INVALID WORLD LINK · USING YOUR SAVED WORLD');
     else if(sharedWorld)showToast('SHARED WORLD · TEMPORARY SESSION');
     if(alienIdentity.trueNameDiscovered&&!alienMemory.fragments.includes('blip-identity')){
@@ -7065,6 +7124,30 @@
           unregisterCollisionModel,unregisterGroundModel,registerGroundModel,
           solidCollision:(x,z,dx,dz,y,radius)=>hasSolidCollision(x,z,dx,dz,y,.6,radius)});
         registerGroundHeightProvider(worldDressing.roadNetwork.groundHeight);
+        if(worldDressing.estatePond){
+          const pond=worldDressing.estatePond;
+          pond.collisionBoundary=walkLadders.registerPondPerimeter(pond.perimeterPoints,pond.groundAt);
+          targetAnchors.estatePondBench=createTargetAnchor('Estate Pond sunny bench',pond.benchRestPosition.x,
+            pond.benchRestPosition.z);
+          targetAnchors.estatePondBench.position.copy(pond.benchRestPosition);
+          targetAnchors.estatePondReeds=createTargetAnchor('Estate Pond duck-watching reeds',
+            pond.reedsPosition.x,pond.reedsPosition.z);
+          targetAnchors.estatePondReeds.position.copy(pond.reedsPosition);
+          comfySpots.push({id:'estate-pond-bench',label:'Estate Pond sunny bench',
+            anchor:targetAnchors.estatePondBench,discoveryId:'estate-pond',catsOnly:true,
+            opinion:'A sunny bench beside a captured sky-puddle and its drifting earth-birds.'});
+          const {layout}=pond;
+          console.info('Estate Green / Pond layout',JSON.stringify({
+            greenCenter:{x:layout.greenCenter.x,y:layout.greenCenter.y,z:layout.greenCenter.z},
+            greenBounds:{minX:layout.greenBounds.min.x,maxX:layout.greenBounds.max.x,
+              minY:layout.greenBounds.min.y,maxY:layout.greenBounds.max.y,
+              minZ:layout.greenBounds.min.z,maxZ:layout.greenBounds.max.z},
+            pondCenter:{x:layout.pondCenter.x,y:layout.pondCenter.y,z:layout.pondCenter.z},
+            pondBounds:{minX:layout.pondBounds.min.x,maxX:layout.pondBounds.max.x,
+              minY:layout.pondBounds.min.y,maxY:layout.pondBounds.max.y,
+              minZ:layout.pondBounds.min.z,maxZ:layout.pondBounds.max.z}
+          }));
+        }
         worldDressing.registerConesIn(model);
         for(const cone of skateArea?.cones||[])worldDressing.registerCone(cone);
         for(const offering of offerings){
@@ -7230,6 +7313,7 @@
     function playEstateTone(kind){
       if(!soundOn)return;
       if(!audioContext||audioContext.state!=='running'||!audioNodes)return;
+      if(kind==='spray'){playSprayHiss();return}
       const now=audioContext.currentTime;
       if(kind==='static'){
         const length=Math.floor(audioContext.sampleRate*.65),buffer=audioContext.createBuffer(1,length,audioContext.sampleRate);
@@ -7245,7 +7329,7 @@
         const oscillator=audioContext.createOscillator(),clunk=audioContext.createGain();
         oscillator.type='sine';oscillator.frequency.setValueAtTime(190,now);
         oscillator.frequency.exponentialRampToValueAtTime(58,now+.22);
-        clunk.gain.setValueAtTime(.0001,now);clunk.gain.exponentialRampToValueAtTime(.09,now+.015);
+        clunk.gain.setValueAtTime(.0001,now);clunk.gain.exponentialRampToValueAtTime(.11,now+.015);
         clunk.gain.exponentialRampToValueAtTime(.0001,now+.25);
         oscillator.connect(clunk).connect(audioNodes.masterAmbientGain);oscillator.start(now);oscillator.stop(now+.27);
         const length=Math.floor(audioContext.sampleRate*.52),buffer=audioContext.createBuffer(1,length,audioContext.sampleRate);
@@ -7253,7 +7337,7 @@
         for(let i=0;i<length;i++)samples[i]=(Math.random()*2-1)*Math.pow(1-i/length,.5);
         const hiss=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),gain=audioContext.createGain();
         hiss.buffer=buffer;filter.type='highpass';filter.frequency.value=1650;
-        gain.gain.setValueAtTime(.0001,now+.2);gain.gain.exponentialRampToValueAtTime(.06,now+.27);
+        gain.gain.setValueAtTime(.0001,now+.2);gain.gain.exponentialRampToValueAtTime(.09,now+.27);
         gain.gain.exponentialRampToValueAtTime(.0001,now+.68);
         hiss.connect(filter).connect(gain).connect(audioNodes.masterAmbientGain);
         hiss.onended=()=>{hiss.disconnect();filter.disconnect();gain.disconnect()};
@@ -7267,7 +7351,7 @@
           oscillator.frequency.setValueAtTime(frequency,now+offset);
           if(kind==='rattle')oscillator.frequency.exponentialRampToValueAtTime(frequency*.68,now+offset+duration);
           gain.gain.setValueAtTime(.0001,now+offset);
-          gain.gain.exponentialRampToValueAtTime(kind==='rattle'?.012:.018,now+offset+.008);
+          gain.gain.exponentialRampToValueAtTime(kind==='rattle'?.03:.018,now+offset+.008);
           gain.gain.exponentialRampToValueAtTime(.0001,now+offset+duration);
           oscillator.connect(gain).connect(audioNodes.masterAmbientGain);
           oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
@@ -7287,7 +7371,7 @@
         oscillator.type=kind==='alarm'?'square':kind==='deep'||kind==='orbit'?'sine':'triangle';
         oscillator.frequency.setValueAtTime(frequency,now+offset);
         gain.gain.setValueAtTime(.0001,now+offset);
-        gain.gain.exponentialRampToValueAtTime(kind==='alarm'?.055:kind==='orbit'?.012:.035,now+offset+.025);
+        gain.gain.exponentialRampToValueAtTime(kind==='alarm'?.055:kind==='orbit'?.012:.06,now+offset+.025);
         gain.gain.exponentialRampToValueAtTime(.0001,now+offset+duration);
         oscillator.connect(gain).connect(audioNodes.masterAmbientGain);
         oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
@@ -8774,7 +8858,8 @@
         launderette:targetAnchors.launderetteDoor.position,
         arcade:worldDressing?.arcadeCabinet?.approach,
         phone:worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()),
-        busStop:targetAnchors.busStop.position
+        busStop:targetAnchors.busStop.position,
+        parkBench:worldDressing?.estatePond?.benchPosition
       };
     }
     function spawnCoin(state=currencyState,value=rollCurrency()){
@@ -10324,6 +10409,39 @@
           lookAt:door.clone(),reached:false,pace:.9};
         atWaypoint=false;waypointPause=0;playAlienAnimation('walk');return;
       }
+      if(step==='travel_pond'){
+        const bank=targetAnchors.estatePondReeds?.position;
+        if(!worldDressing?.estatePond||!bank){cancelBlipPlan();return}
+        const route=underpassAccessWaypoints(bank).concat([{position:bank.clone(),
+          objectName:'Estate Pond reed bank',zoneId:'estate-pond'}]);
+        const first=route.shift();
+        alienDecisionTarget={action:'brain_pond',position:(first?.position||bank).clone(),
+          objectName:first?.objectName||'Estate Pond reed bank',waypoints:route,
+          lookAt:worldDressing.estatePond.lookAt.clone(),zoneId:'estate-pond',reached:false,pace:.85};
+        atWaypoint=false;waypointPause=0;playAlienAnimation('walk');return;
+      }
+      if(step==='pond_gaze'){
+        const bank=targetAnchors.estatePondReeds?.position;
+        if(!bank||Math.hypot(character.position.x-bank.x,character.position.z-bank.z)>3.5){
+          cancelBlipPlan();return;
+        }
+        recordBrainZoneVisit('estate-pond');
+        const observation=observeBlipBuilding(blipBrain,'estate-pond',{at:Date.now(),
+          earthFamiliarity:alienMemory.familiarity,position:bank});
+        if(observation&&observation.type!=='observed')recordBuildingDiscovery(observation,Date.now());
+        recordBrainEpisode('estate-pond',
+          'Watched floating earth-birds drift through a captured patch of sky at the Estate Pond.',20*60*1000);
+        const learned=learnBlipLexicon(blipBrain,'duck watching sky reflection');
+        if(learned.length)renderBlipLearning();
+        changeNeed('wonder',7);changeNeed('calm',4);saveNeeds();renderNeeds();
+        increaseFamiliarity(1);saveBlipBrain();renderBlipIntent();
+        observePersonality({id:'estate-pond-gazing',category:'place',label:'Estate Pond',
+          opinion:'The floating earth-birds and sky-reflections make a quiet place to think.',
+          mood:'curious',creativity:1});
+        thoughtBubble.textContent='Those earth-birds carry little pieces of the sky on their backs.';
+        thoughtBubble.style.display='block';playAlienAnimation('look');
+        advanceBrainStep('pond_gaze');return;
+      }
       if(step==='wash_launderette'){
         if(Math.hypot(character.position.x-targetAnchors.launderetteDoor.position.x,
           character.position.z-targetAnchors.launderetteDoor.position.z)>launderetteInteractionRadius){
@@ -10369,6 +10487,7 @@
         canBuyFood:canBuyBossmanSnack(),hasCats:companions.some(cat=>cat.loaded),canPaint:graffitiWallsReady,
         arcadeAvailable:Boolean(worldDressing?.arcadeCabinet),
         launderetteAvailable:Boolean(worldDressing?.launderetteWash),
+        estatePondAvailable:Boolean(worldDressing?.estatePond),
         laundryReady:Date.now()>=launderetteState.cycleUntil&&Date.now()>=launderetteState.buffUntil,
         paintedHeavily:graffitiStudioState.sessions>=3&&now-lastAlienGraffitiAt<5*60*1000,
         forceRest:foodComaPending,
@@ -10889,7 +11008,7 @@
       onJump:()=>{walkJumpRequested=true},
       onActionStart:()=>{
         const interaction=nearestEstateInteraction();
-        if(interaction==='bossman'||interaction==='chippy'||interaction==='graff-shop'){
+        if(interaction==='bossman'||interaction==='chippy'||interaction==='graff-shop'||interaction==='estate-pond'){
           useEstateInteraction(interaction);return;
         }
         if(!sprayMode){useNearbyMobileInteraction();return}
@@ -10935,7 +11054,7 @@
       walkVelocity.set(0,0,0);orbitFlyVelocity.set(0,0,0);walkJumpRequested=false;
       mobileControls.reset();
     }});
-    const estateUsePrompt=createInteractionPrompt();
+    const estateUsePrompt=createInteractionPrompt(),pondUsePrompt=createPondInteractionPrompt();
     const cosmicTelescopeViewfinder=createCosmicTelescopeViewfinder();
     const sculpturePlaque=createSculpturePlaque();
     const arcadeInteractionRadius=1.8,launderetteInteractionRadius=1.6;
@@ -11055,7 +11174,9 @@
       consider(mobileInteractionPosition,2.5,toggleBoomboxAudio,true,boomboxCollisionMeshes);
       const estate=nearestEstateInteraction();
       if(estate){
-        if(estate==='bossman'||estate==='chippy'||estate==='graff-shop'){useEstateInteraction(estate);return}
+        if(estate==='bossman'||estate==='chippy'||estate==='graff-shop'||estate==='estate-pond'){
+          useEstateInteraction(estate);return;
+        }
         const target=estate==='phone'?worldDressing?.phoneBox?.getWorldPosition(new THREE.Vector3()):
           estate==='arcade'?worldDressing?.arcadeCabinet?.approach:
             estate==='launderette'?targetAnchors.launderetteDoor.position:worldDressing?.vendingApproach;
@@ -11088,10 +11209,12 @@
       const shop=shopCounterReady?targetAnchors.shop.position:null;
       const hatch=chippyVan?.hatch.getWorldPosition(new THREE.Vector3());
       const graff=graffShop?.interactionPosition;
+      const pond=worldDressing.estatePond?.interactionPosition;
       const shopFrontX=shop?shop.x+shopCounterApproachOffset:0;
       const shopDistance=shop&&point.x<=shopFrontX?Math.hypot(point.x-shopFrontX,point.z-shop.z):Infinity;
       const chippyDistance=hatch&&point.z<=hatch.z?Math.hypot(point.x-hatch.x,point.z-hatch.z):Infinity;
       const graffDistance=graff&&point.x<=graff.x?Math.hypot(point.x-graff.x,point.z-graff.z):Infinity;
+      const pondDistance=pond?Math.hypot(point.x-pond.x,point.z-pond.z):Infinity;
       const phoneDistance=phone?Math.hypot(point.x-phone.x,point.z-phone.z):Infinity;
       const vendingDistance=vending?Math.hypot(point.x-vending.x,point.z-vending.z):Infinity;
       const arcadeDistance=arcade?Math.hypot(point.x-arcade.x,point.z-arcade.z):Infinity;
@@ -11132,11 +11255,91 @@
       consider('bossman',shopDistance,2);
       consider('chippy',chippyDistance,2);
       consider('graff-shop',graffDistance,2);
+      consider('estate-pond',pondDistance,2);
       return nearest;
+    }
+    function playPondMicroSoundscape(wish=false){
+      if(!soundOn)return;
+      if(!audioContext)startSound();
+      if(!audioContext||!audioNodes||audioContext.state!=='running')return;
+      const now=audioContext.currentTime;
+      for(let lap=0;lap<2;lap++){
+        const length=Math.floor(audioContext.sampleRate*.72);
+        const buffer=audioContext.createBuffer(1,length,audioContext.sampleRate);
+        const samples=buffer.getChannelData(0);
+        for(let index=0;index<length;index++){
+          const envelope=Math.sin(Math.PI*index/length);
+          samples[index]=(Math.random()*2-1)*envelope*(.45+.55*Math.sin(index*.035));
+        }
+        const source=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter();
+        const gain=audioContext.createGain();source.buffer=buffer;filter.type='lowpass';filter.frequency.value=720;
+        const start=now+lap*.62;gain.gain.setValueAtTime(.0001,start);
+        gain.gain.linearRampToValueAtTime(.028,start+.08);
+        gain.gain.exponentialRampToValueAtTime(.0001,start+.72);
+        source.connect(filter).connect(gain).connect(audioNodes.masterAmbientGain);
+        source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()};
+        source.start(start);source.stop(start+.74);
+      }
+      for(let quack=0;quack<2;quack++){
+        const start=now+.34+quack*.78,oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
+        oscillator.type='triangle';oscillator.frequency.setValueAtTime(420,start);
+        oscillator.frequency.exponentialRampToValueAtTime(235,start+.18);
+        gain.gain.setValueAtTime(.0001,start);gain.gain.linearRampToValueAtTime(wish ? .04 : .028,start+.025);
+        gain.gain.exponentialRampToValueAtTime(.0001,start+.24);
+        oscillator.connect(gain).connect(audioNodes.masterAmbientGain);
+        oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};
+        oscillator.start(start);oscillator.stop(start+.26);
+      }
+    }
+    function watchEstatePond(){
+      const pond=worldDressing?.estatePond;
+      if(!pond||Math.hypot(camera.position.x-pond.interactionPosition.x,
+        camera.position.z-pond.interactionPosition.z)>2)return false;
+      playPondMicroSoundscape();
+      thoughtBubble.textContent='The ducks drift through a little captured sky. The water makes the whole estate feel softer.';
+      thoughtBubble.style.display='block';playAlienAnimation('look');
+      showToast('ESTATE POND · WATER-LAP & DUCK CALLS');
+      return true;
+    }
+    function tossEstatePondWish(fromHost=false,requestPosition=null){
+      const pond=worldDressing?.estatePond,position=requestPosition||camera.position;
+      if(!pond||!position||![position.x,position.z].every(Number.isFinite)||
+        Math.hypot(position.x-pond.interactionPosition.x,position.z-pond.interactionPosition.z)>2){
+        showToast('MOVE CLOSER TO THE POND BANK');return false;
+      }
+      if(worldSync?.isGuest()&&!fromHost){
+        void requestSharedShopAction({type:'pond-wish',position:{x:position.x,z:position.z}}).then(accepted=>{
+          if(!accepted)return;
+          pond.triggerWish();playPondMicroSoundscape(true);
+        });
+        return true;
+      }
+      if(pocketChangePence<5){showToast('NEED 5P FOR A POND WISH');return false}
+      const previous=pocketChangePence;pocketChangePence-=5;
+      if(!saveShopState()){pocketChangePence=previous;return false}
+      renderPocketChange();pond.triggerWish();playPondMicroSoundscape(true);
+      if(ownsBlipBrain()&&Math.hypot(character.position.x-pond.zonePosition.x,
+        character.position.z-pond.zonePosition.z)<10){
+        changeNeed('joy',5);changeNeed('wonder',3);saveNeeds();renderNeeds();
+        increaseFamiliarity(1.5);
+        const reflection='Watched a 5p wish coin sink beneath the floating earth-birds.';
+        recordBrainEpisode('estate-pond',reflection,0);
+        const added=learnBlipLexicon(blipBrain,'pond reflection');
+        if(added.length){saveBlipBrain();renderBlipLearning()}
+        observePersonality({id:'estate-pond-wish',category:'place',label:'Estate Pond wish',
+          opinion:'A tiny wish disappeared beneath the still water.',
+          mood:'curious',creativity:1});
+        thoughtBubble.textContent='A tiny wish disappeared beneath the still water.';
+        thoughtBubble.style.display='block';
+      }
+      showToast('5P WISH TOSSED INTO ESTATE POND');
+      return true;
     }
     function useEstateInteraction(kind){
       if(soundOn&&!audioContext)startSound();
-      if(kind==='bossman'||kind==='chippy'||kind==='graff-shop'){
+      if(kind==='estate-pond'){
+        watchEstatePond();
+      }else if(kind==='bossman'||kind==='chippy'||kind==='graff-shop'){
         if(nearestEstateInteraction()!==kind)return;
         if(kind==='bossman')openBossmanMenu();
         else if(kind==='chippy')openChippyMenu();
@@ -11281,37 +11484,53 @@
     }
     function updateEstatePrompt(){
       const interaction=nearestEstateInteraction();
-      if(interaction==='bossman'){
+      if(interaction==='estate-pond'){
+        estateUsePrompt.hide();
+        pondUsePrompt.show({hasCoins:pocketChangePence>=5,onWatch:watchEstatePond,
+          onWish:()=>tossEstatePondWish()});
+      }else if(interaction==='bossman'){
+        pondUsePrompt.hide();
         estateUsePrompt.show("OPEN BOSSMAN'S COUNTER · [E / F]",()=>useEstateInteraction(interaction));
       }else if(interaction==='chippy'){
+        pondUsePrompt.hide();
         estateUsePrompt.show(chippyVan.open?'OPEN LATE-NIGHT CHIPPY · [E / F]':'CHIPPY SHUTTERED · OPENS 5:30 PM',
           ()=>useEstateInteraction(interaction));
       }else if(interaction==='graff-shop'){
+        pondUsePrompt.hide();
         estateUsePrompt.show('OPEN GRAFF SHOP · [E / F]',()=>useEstateInteraction(interaction));
       }else if(interaction==='phone'){
+        pondUsePrompt.hide();
         const ringing=Date.now()<estateInteractionState.ringUntil;
         estateUsePrompt.show(ringing?'ANSWER RINGING PHONE · E / F':'INSPECT PHONE BOX · E / F',
           ()=>useEstateInteraction('phone'));
       }else if(interaction==='vending'){
+        pondUsePrompt.hide();
         estateUsePrompt.show('USE VENDING MACHINE · £1.00 · E / F',()=>useEstateInteraction('vending'));
       }else if(interaction==='arcade'){
+        pondUsePrompt.hide();
         estateUsePrompt.show('PLAY ARCADE · 50p · E / F',()=>useEstateInteraction('arcade'));
       }else if(interaction==='launderette'){
+        pondUsePrompt.hide();
         estateUsePrompt.show('USE LAUNDERETTE · 50p · E / F',()=>useEstateInteraction('launderette'));
       }else if(interaction==='garden-water'){
+        pondUsePrompt.hide();
         estateUsePrompt.show('WATERING SCOOP · E / F',()=>useEstateInteraction(interaction));
       }else if(interaction?.startsWith('garden-slot-')){
+        pondUsePrompt.hide();
         const index=Number(interaction.slice('garden-slot-'.length)),stage=cosmicGardenState.slots[index]?.stage||0;
         estateUsePrompt.show(stage===1||stage===2?'WATER SPROUT · E / F':'PLANT COSMIC SEED · E / F',
           ()=>useEstateInteraction(interaction));
       }else if(interaction==='telescope'){
+        pondUsePrompt.hide();
         estateUsePrompt.show('LOOK THROUGH TELESCOPE · E / F',()=>useEstateInteraction(interaction));
       }else if(interaction==='zine'){
+        pondUsePrompt.hide();
         estateUsePrompt.show(zineState.pending?`COLLECT NEW ZINE · ISSUE #${zineState.pending.number}`:"BROWSE BLIP'S ZINES",
           ()=>useEstateInteraction(interaction));
       }else if(interaction?.startsWith('sculpture:')){
+        pondUsePrompt.hide();
         estateUsePrompt.show('READ SCULPTURE PLAQUE · E / F',()=>useEstateInteraction(interaction));
-      }else estateUsePrompt.hide();
+      }else{pondUsePrompt.hide();estateUsePrompt.hide()}
     }
     function endMobileSpray(){
       if(!mobileSpraying)return;
@@ -11436,7 +11655,9 @@
     }
     const ladderInput={position:camera.position,feetY:0,eyeHeight:0,forward:0,facingX:0,facingZ:0,grounded:false,jump:false,dt:0};
     function getWalkFootstepSurface(groundY){
-      const zone=worldZones.nearest({x:camera.position.x,y:groundY,z:camera.position.z});
+      const onEstateGreen=worldDressing?.estatePond?.contains(camera.position);
+      const zone=onEstateGreen?{id:'estate-pond'}:
+        worldZones.nearest({x:camera.position.x,y:groundY,z:camera.position.z});
       return classifyWalkSurface({zoneId:zone?.id??null,weatherMode,
         snowActive:weatherSnowIntensity>=.35,insideUnderpass:isUnderSnowShelter(camera.position)});
     }
@@ -11495,7 +11716,7 @@
       walkRight.set(Math.cos(walkYaw),0,-Math.sin(walkYaw));
       walkMove.copy(walkForward).multiplyScalar(forwardInput).addScaledVector(walkRight,sideInput);
       if(walkMove.lengthSq()>1)walkMove.normalize();
-      const speed=clock.elapsedTime<shopZoomUntil?8.2:(walkKeys.has('ShiftLeft')||walkKeys.has('ShiftRight'))?5.4:3.0;
+      const speed=clock.elapsedTime<shopZoomUntil?8.2:(walkKeys.has('ShiftLeft')||walkKeys.has('ShiftRight'))?5.9:3.3;
       walkVelocity.lerp(walkMove.multiplyScalar(speed),1-Math.exp(-7*dt));
       const collisionGroundY=walkGrounded?(currentGroundY??feetY):feetY;
       const resolved=moveWithSolidCollisions(
@@ -11575,15 +11796,14 @@
         return Number.isFinite(value)?THREE.MathUtils.clamp(value,0,1):fallback;
       }catch(error){console.warn(`${key} could not be read:`,error);return fallback}
     }
-    let soundOn=false;
-    try{soundOn=worldStore.getItem('underpassSoundEnabled')==='true'}
-    catch(error){console.warn('Master audio preference could not be read:',error)}
+    let soundOn=true;
     let boomboxVolume=readSavedVolume('underpassBoomboxVolume',1);
     let ambientVolume=readSavedVolume('underpassAmbientVolume',1);
     let soundSaveTimer=null;
     let rainIntensity=0,audioContext=null,audioNodes=null,boomboxPlaying=false,spatialAudioElapsed=0;
     const arcadeAudio=createArcadeCabinetAudio({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
     const footstepAudio=createProceduralFootstepAudio({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
+    const playSprayHiss=createSprayHissAudio({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
     const buildingAudio=createBuildingMicroSoundscapes({getAudioState:()=>({audioContext,audioNodes,soundOn,ambientVolume})});
     const launderetteController=createLaunderetteController({
     getBalance:()=>pocketChangePence,
@@ -12091,7 +12311,6 @@
     }
     function saveSoundPreferences(){
       try{
-        worldStore.setItem('underpassSoundEnabled',String(soundOn));
         worldStore.setItem('underpassBoomboxVolume',String(boomboxVolume));
         worldStore.setItem('underpassAmbientVolume',String(ambientVolume));
       }catch(error){console.warn('Audio preferences could not be saved:',error)}
@@ -12224,12 +12443,12 @@
       }
       saveSoundPreferences();updateSoundUi();
     }
-    function startSound(){
+    function startSound({preservePlayback=false}={}){
       if(!audioContext){
         const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-        if(!AudioContextClass){showToast('Web Audio is not available in this browser.');return}
+        if(!AudioContextClass){showToast('Web Audio is not available in this browser.');return false}
         audioContext=new AudioContextClass();
-        const master=audioContext.createGain();master.gain.value=.42;master.connect(audioContext.destination);
+        const {master,limiter}=createMasterAudioBus(audioContext);
         const panner=audioContext.createPanner();
         panner.panningModel='HRTF';panner.distanceModel='linear';panner.refDistance=1;panner.maxDistance=26;panner.rolloffFactor=1;
         const boomboxGain=audioContext.createGain();boomboxGain.gain.value=0;boomboxGain.connect(panner).connect(master);
@@ -12237,15 +12456,30 @@
         const ambient=createAmbientSoundscape(audioContext,masterAmbientGain);
         const rumble=audioContext.createOscillator(),rumbleGain=audioContext.createGain();
         rumble.type='sine';rumble.frequency.value=48;rumbleGain.gain.value=.012;rumble.connect(rumbleGain).connect(boomboxGain);rumble.start();
-        audioNodes={master,masterAmbientGain,ambient,rumbleGain,boomboxGain,panner};
+        audioNodes={master,limiter,masterAmbientGain,ambient,rumbleGain,boomboxGain,panner};
       }
-      audioContext.resume();soundOn=true;boomboxAudioUnlocked=true;boomboxPlaying=boomboxTrack!=='mute';
+      soundOn=true;
+      let resume;
+      try{resume=audioContext.resume()}
+      catch(error){console.warn('Audio could not be started:',error);showToast('AUDIO COULD NOT START · TRY AGAIN');return false}
+      boomboxAudioUnlocked=true;
+      if(!preservePlayback)boomboxPlaying=boomboxTrack!=='mute';
       failedTrackIds.clear();boomboxAutoplayBlocked=false;
       updateAmbientSoundscape(true);
       applyAmbientVolume();
       updateBoomboxIndicator();updateBoomboxSpatialAudio(1);
-      if(boomboxTrack!=='mute')void playSelectedBoomboxTrack();
-      updateSoundUi();saveSoundPreferences();saveBoomboxTrack();
+      if(boomboxPlaying&&boomboxTrack!=='mute')void playSelectedBoomboxTrack();
+      updateSoundUi();
+      if(!preservePlayback){saveSoundPreferences();saveBoomboxTrack()}
+      return Promise.resolve(resume).then(()=>{
+        if(!soundOn)return false;
+        if(audioContext.state!=='running')throw new Error('Audio context remains suspended');
+        return true;
+      }).catch(error=>{
+        console.warn('Audio could not be started:',error);
+        showToast('AUDIO COULD NOT START · TRY AGAIN');
+        return false;
+      });
     }
     function stopSound(){
       soundOn=false;boomboxPlaying=false;updateBoomboxIndicator();
@@ -12255,7 +12489,7 @@
       updateSoundUi();saveBoomboxTrack();
     }
     function playCompanionVocal(companion,kind,time=clock.elapsedTime){
-      if(!soundOn||!audioContext||audioContext.state!=='running'||time<companion.nextVocalAt)return;
+      if(!soundOn||!audioContext||!audioNodes||audioContext.state!=='running'||time<companion.nextVocalAt)return;
       companion.nextVocalAt=time+(kind==='purr'?3.5:kind==='beg'?3.2:2.4);
       const now=audioContext.currentTime,duration=kind==='chirp'?.22:kind==='purr'?.62:kind==='beg'?.72:.52;
       const oscillator=audioContext.createOscillator(),filter=audioContext.createBiquadFilter();
@@ -12268,7 +12502,7 @@
       oscillator.frequency.exponentialRampToValueAtTime(pitches[2],now+duration*.82);
       filter.type='lowpass';filter.frequency.value=kind==='chirp'?2300:1500;filter.Q.value=.7;
       gain.gain.setValueAtTime(.0001,now);
-      gain.gain.exponentialRampToValueAtTime(kind==='purr'?.018:kind==='chirp'?.014:.032,now+.025);
+      gain.gain.exponentialRampToValueAtTime(kind==='purr'?.025:kind==='chirp'?.028:.045,now+.025);
       gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
       panner.panningModel='HRTF';panner.distanceModel='inverse';panner.refDistance=1.2;
       panner.maxDistance=18;panner.rolloffFactor=1;
@@ -12276,7 +12510,7 @@
       if(panner.positionX){
         panner.positionX.value=position.x;panner.positionY.value=position.y+.22;panner.positionZ.value=position.z;
       }else panner.setPosition(position.x,position.y+.22,position.z);
-      oscillator.connect(filter).connect(gain).connect(panner).connect(audioNodes?.masterAmbientGain||audioContext.destination);
+      oscillator.connect(filter).connect(gain).connect(panner).connect(audioNodes.masterAmbientGain);
       oscillator.onended=()=>{oscillator.disconnect();filter.disconnect();gain.disconnect();panner.disconnect()};
       oscillator.start(now);oscillator.stop(now+duration+.02);
     }
@@ -12391,6 +12625,11 @@
       }
     });
     updateSoundUi();
+    installAudioUnlock({
+      target:window,isEnabled:()=>soundOn,
+      unlock:()=>audioContext?.state==='running'||startSound({preservePlayback:true}),
+      onError:error=>{console.warn('Audio unlock failed:',error);showToast('AUDIO COULD NOT START · TRY AGAIN')}
+    });
 
     const blipDialog=document.querySelector('#blipDialog'),blipMenu=document.querySelector('#blipMenu');
     const blipMenuButton=document.querySelector('#blipMenuButton'),blipChatInput=document.querySelector('#blipChatInput');
@@ -13399,6 +13638,17 @@
               thoughtBubble.style.display='block';
               advanceBrainStep('radio');
               playAlienAnimation('look');
+            }
+          }else if(alienDecisionTarget.action==='brain_pond'){
+            if(blipBrain.activeGoalPlan?.goal==='pond_gazing'){
+              alienDecisionTarget.action='pond_gaze';alienDecisionTarget.reached=true;
+              advanceBrainStep('travel_pond');dispatchBlipPlan();
+              nextAlienDecisionAt=time+4;
+            }else{
+              recordBrainZoneVisit('estate-pond');
+              thoughtBubble.textContent='The ducks have borrowed little pieces of the sky.';
+              thoughtBubble.style.display='block';playAlienAnimation('look');
+              nextAlienDecisionAt=time+4;
             }
           }else if(alienDecisionTarget.action==='brain_cat'){
             const cat=getCompanion(alienDecisionTarget.brainLabel);

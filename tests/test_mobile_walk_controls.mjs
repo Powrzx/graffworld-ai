@@ -75,6 +75,7 @@ test('opening familiarity releases pointer lock and stops held camera controls',
     walkKeys:new Set(['KeyW']),orbitFlyKeys:new Set(['KeyA']),followLookKeys:new Set(['ArrowUp']),
     walkVelocity:new THREE.Vector3(1,2,3),orbitFlyVelocity:new THREE.Vector3(2,3,4),
     mobileControls:{reset:()=>resets++},createInteractionPrompt:()=>({}),
+    createPondInteractionPrompt:()=>({}),
     createCosmicTelescopeViewfinder:()=>({}),createSculpturePlaque:()=>({})};
   runInNewContext(`let walkJumpRequested=true;${source.slice(start,end)}
     globalThis.jumpPending=()=>walkJumpRequested;`,context);
@@ -165,6 +166,7 @@ test('Graff Shop prompt and use require the front of the doorway within two unit
     camera:{position:new THREE.Vector3(3,1.1,0)},targetAnchors:{launderetteDoor:{position:new THREE.Vector3(50,0,50)}},
     arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,walkEyeHeight:1.1,
     isSleeping:false,cameraMode:'walk',sculptureInstances:[],soundOn:false,audioContext:null,
+    pondUsePrompt:{hide(){},show(){}},
     openGraffShopMenu:()=>opened++,estateUsePrompt:{
       show:(text,handler)=>{label=text;action=handler},hide:()=>{label=null;action=null}
     }};
@@ -195,6 +197,7 @@ test('shop prompts use the nearest front-facing hatch or counter within two unit
     arcadeInteractionRadius:1.8,launderetteInteractionRadius:1.6,walkEyeHeight:1.1,
     camera:{position:new THREE.Vector3(1,1.1,0)},isSleeping:false,cameraMode:'walk',sculptureInstances:[],
     soundOn:false,audioContext:null,openBossmanMenu:()=>bossmanOpened++,
+    pondUsePrompt:{hide(){},show(){}},
     showToast:value=>{toast=value},closeBossmanMenu(){},closeGraffShopMenu(){},renderChippyMenu(){},
     document:{querySelector:()=>({classList:{add(){chippyOpened++}},setAttribute(){}})},
     exitWalkPointerLock(){},
@@ -333,6 +336,35 @@ test('analog walking uses the existing collision and ground checks',()=>{
   assert.ok(camera.position.z<0);
   assert.ok(camera.position.y>1.1&&camera.position.y<1.15);
   assert.notEqual(rotationCalls.at(-1)[2],0);
+});
+
+test('walking and running are slightly faster while analog and shop boosts remain proportional',()=>{
+  const first=source.indexOf('    function updateWalkCamera(dt){');
+  const last=source.indexOf('    const {rain,rainSplashes',first);
+  function speed(keys,movement,shopZoomUntil=0){
+    const camera={position:new THREE.Vector3(0,1.1,0),rotation:{set(){}}};
+    const context={THREE,camera,walkKeys:new Set(keys),mobileControls:{movement},
+      walkForward:new THREE.Vector3(),walkRight:new THREE.Vector3(),walkMove:new THREE.Vector3(),
+      walkVelocity:new THREE.Vector3(),clock:{elapsedTime:10},shopZoomUntil,gravityLeak:false,
+      collisionRadius:.45,playerEstateBounds:null,walkRespawnPoint:null,walkRespawn:null,
+      walkRespawnTarget:new THREE.Vector3(),clampPlayablePosition:()=>false,
+      document:{body:{classList:{contains:()=>false}}},ladderInput:{},walkLadders:{update:()=>null},
+      batterySaverEnabled:true,footstepAudio:{playStep(){},playLanding(){}},
+      getWalkFootstepSurface:()=> 'concrete',findWalkableGround:()=>0,
+      moveWithSolidCollisions:(position,dx,dz)=>({x:position.x+dx,z:position.z+dz})};
+    runInNewContext(`let walkYaw=0,walkPitch=0,walkEyeHeight=1.1,walkBobOffset=0,
+      walkGrounded=true,walkVerticalVelocity=0,walkJumpRequested=false,walkBobPhase=0,
+      walkHeadSway=0,walkStepDistance=0,walkJumpPendingLanding=false,photoModeActive=false;
+      ${source.slice(first,last)} globalThis.update=updateWalkCamera;`,context);
+    for(let i=0;i<20;i++)context.update(.1);
+    return context.walkVelocity.length();
+  }
+  const walking=speed(['KeyW'],{x:0,y:0});
+  const running=speed(['KeyW','ShiftRight'],{x:0,y:0});
+  assert.ok(walking>=3.15&&walking<=3.45);
+  assert.ok(running>=5.67&&running<=6.21);
+  assert.ok(Math.abs(speed([],{x:0,y:.5})-walking*.5)<.001);
+  assert.ok(Math.abs(speed(['KeyW'],{x:0,y:0},11)-8.2)<.001);
 });
 
 test('Battery Saver and Photo Mode keep walk camera bob off',()=>{

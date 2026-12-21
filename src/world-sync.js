@@ -1,8 +1,8 @@
 import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
-import { validBlipBrain,validCatBrains,validEstateZineState,validBlipLexiconWords } from './characters-ai.js';
+import { createBlipBrain,validBlipBrain,validCatBrains,validEstateZineState,validBlipLexiconWords } from './characters-ai.js';
 import { validBoomboxPlaybackState,validBoomboxBeatsState,validLaunderetteState,validCosmicGardenState,
-  validSculptures } from './poi-interactions.js';
+  validSculptures } from './poi-interactions.js?v=20261221-2';
 import { validGarageCoOpState,GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
 import { validWeatherState } from './world-environment.js';
 
@@ -449,9 +449,14 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(Object.hasOwn(values,'underpassGeminiKey'))throw new Error('Shared world contains a private key');
       state={...data.data,walls:{...walls},values:{...values}};
       for(const [name,value] of Object.entries(values)){
-        if(allowedValues.has(name)&&!validValue(name,value))throw new Error(`Invalid saved shared value: ${name}`);
+        if(name==='underpassBlipBrain'&&!validValue(name,value)&&typeof value==='string'&&value.length<=maxBrainLength){
+          const parsed=JSON.parse(value);
+          if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error(`Invalid saved shared value: ${name}`);
+          state.values[name]=JSON.stringify(createBlipBrain(parsed,()=>.5));
+        }
+        if(allowedValues.has(name)&&!validValue(name,state.values[name]))throw new Error(`Invalid saved shared value: ${name}`);
         if(isRetiredMusicKey(name))delete state.values[name];
-        else if(allowedValues.has(name))state.values[name]=migrateRetiredMusicValue(name,value);
+        else if(allowedValues.has(name))state.values[name]=migrateRetiredMusicValue(name,state.values[name]);
       }
       for(const [side,image] of Object.entries(walls)){
         if(allowedWalls.has(side)&&(typeof image!=='string'||!image.startsWith('data:image/webp;')||image.length>maxImageLength)){

@@ -77,7 +77,7 @@ export function validCurrencyState(state){
   });
 }
 
-export function currencyAnchors({shop,chippyVan,vending,launderette,arcade,phone,busStop}={}){
+export function currencyAnchors({shop,chippyVan,vending,launderette,arcade,phone,busStop,parkBench}={}){
   const anchors=[
     ['tunnel-north',0,-14],['tunnel-south',0,13],['tunnel-middle',0,-3],
     ['north-portal',-5,-20],['south-portal',6,20],['east-embankment',12,-18],
@@ -98,6 +98,7 @@ export function currencyAnchors({shop,chippyVan,vending,launderette,arcade,phone
   around('arcade',arcade,[['cabinet',0,0]]);
   around('phone-box',phone,[['front',0,0]]);
   around('bus-stop',busStop,[['shelter',0,0]]);
+  around('estate-pond-bench',parkBench,[['under-slat',0,0]]);
   return anchors;
 }
 

@@ -19,6 +19,24 @@ function element(){
     addEventListener(name,handler){this.handlers[name]=handler}};
 }
 
+test('early startup toasts tolerate an unavailable HUD and queue once it exists',()=>{
+  const messages=[],timers=[],toast={textContent:'',classList:{add(){},remove(){}}};
+  let ready=false;
+  const context={document:{querySelector:()=>ready?toast:null},
+    console:{warn:(...args)=>messages.push(args)},setTimeout:fn=>{timers.push(fn);return timers.length}};
+  runInNewContext(`
+    ${section('    let toastTimer=null;const toastQueue=[];','    const topHud=')}
+    globalThis.notify=showToast;
+  `,context);
+  assert.doesNotThrow(()=>context.notify('EARLY ERROR'));
+  assert.equal(messages[0][1],'EARLY ERROR');
+  ready=true;
+  context.notify('FIRST');context.notify('SECOND');
+  assert.equal(toast.textContent,'FIRST');
+  timers.shift()();timers.shift()();
+  assert.equal(toast.textContent,'SECOND');
+});
+
 test('clock pill retains all time modes and device clock synchronization',()=>{
   const context={timeOfDayButton:element(),timeOfDayLabel:element(),sceneClock:element(),
     syncClockToggle:element(),saved:[]};

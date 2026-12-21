@@ -89,7 +89,7 @@ test('player painting accumulates cropped bounds across strokes',()=>{
     spraySizeInput:{value:'10'},sprayDrawing:true,sprayStrokeBlueTunnel:false,graffitiVisionTimer:null,
     graffitiVisionRegions:new Map(),graffitiSurfaces:{east:{canvas:{width:2048,height:512},
       glowCanvas:{width:512,height:128},glowContext:mask,glowTexture:{},texture:{}}},
-    sprayDab:()=>{},THREE:{MathUtils:{lerp:(a,b,t)=>a+(b-a)*t}},
+    sprayDab:()=>{},playEstateTone:()=>{},THREE:{MathUtils:{lerp:(a,b,t)=>a+(b-a)*t}},
     Math:Object.assign(Object.create(Math),{random:()=>.99}),clearTimeout:()=>{}};
   runInNewContext(html.slice(start,end),context);
   context.paintSpraySegment('east',{x:100,y:200},{x:300,y:220});

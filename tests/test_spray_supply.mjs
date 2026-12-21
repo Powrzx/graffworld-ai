@@ -116,7 +116,7 @@ test('Blip shakes before painting and only cosmic accents enter the glow mask',a
       const alienSprayCanGroup={position:new THREE.Vector3(),rotation:{z:0}},characterMotion={rotation:{x:0}};
       const alienSprayMist={visible:false},alienSprayGlow={visible:false},mistPositions=new Float32Array(72),mistGeometry={attributes:{position:{}}};
       function drawBlipStroke(ctx,stroke){if(ctx===mask)masks.push([stroke.role,ctx.globalCompositeOperation])}
-      function saveShopState(){} function renderGraffShopSupply(){}
+      function saveShopState(){} function renderGraffShopSupply(){} function playEstateTone(){}
       ${source.slice(start,end)}
       updateAlienGraffiti(.4,1);
       const duringShake={level:blipSpraySupply.level,next:activeAlienGraffiti.nextStroke,mist:alienSprayMist.visible};

@@ -13,13 +13,19 @@ const graffitiSource=readFileSync(new URL('../src/blip-graffiti-studio.js',impor
 const graffitiUrl=`data:text/javascript;base64,${graffitiSource.toString('base64')}`;
 const poiSource=readFileSync(new URL('../src/poi-interactions.js',import.meta.url));
 const poiUrl=`data:text/javascript;base64,${poiSource.toString('base64')}`;
+const treesSource=readFileSync(new URL('../src/stylized-trees.js',import.meta.url),'utf8')
+  .replace("from 'three'",`from '${threeUrl}'`)
+  .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`);
+const treesUrl=`data:text/javascript;base64,${Buffer.from(treesSource).toString('base64')}`;
 const source=readFileSync(new URL('../src/world-dressing.js',import.meta.url),'utf8')
   .replace("from 'three'",`from '${threeUrl}'`)
   .replace("from '../vendor/BufferGeometryUtils.js'",`from '${utilsUrl}'`)
   .replace("from './blip-graffiti-studio.js'",`from '${graffitiUrl}'`)
-  .replace("from './poi-interactions.js'",`from '${poiUrl}'`);
+  .replace(/from '\.\/poi-interactions\.js(?:\?[^']*)?'/,`from '${poiUrl}'`)
+  .replace("from './stylized-trees.js'",`from '${treesUrl}'`);
 const {createWorldDressing,createGarageGraffitiPanels,createZineMailbox,createBlipSculpture}=await import(
   `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const {createStylizedTrees}=await import(treesUrl);
 const {createCharacterCollision,registerWorldDressingInteractions}=await import(
   `data:text/javascript;base64,${readFileSync(new URL('../src/characters-ai.js',import.meta.url)).toString('base64')}`);
 const poiModule=await import(poiUrl);
@@ -53,7 +59,9 @@ test('sculpture parts stack on the supplied ground and plaque retains the inspir
 
 test('zine mailbox is grounded and raises its flag and cover only for unread issues',()=>{
   const previous=globalThis.document;
-  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
+  globalThis.document={createElement:()=>({getContext:()=>({
+    fillRect(){},fillText(){},beginPath(){},arc(){},stroke(){},measureText:()=>({width:0})
+  })})};
   try{
     const world=new THREE.Group(),position=new THREE.Vector3(4,2,6);
     const mailbox=createZineMailbox({world,position});
@@ -144,6 +152,7 @@ test('one grounded pixel arcade cabinet has solid collision and a registered cat
   const screenDraws=[];
   globalThis.document={createElement:()=>{
     const draws=[],context={fillRect(...rect){draws.push(rect)},
+      fillText(){},beginPath(){},arc(){},stroke(){},
       set fillStyle(value){this._fillStyle=value},get fillStyle(){return this._fillStyle}};
     screenDraws.push(draws);return{getContext:()=>context};
   }};
@@ -218,7 +227,7 @@ test('one grounded pixel arcade cabinet has solid collision and a registered cat
     assert.ok(decorative.screenMaterial.emissiveIntensity>.2);
     assert.ok(cabinet.screenLight.intensity>0&&cabinet.screenLight.intensity<.2);
     assert.ok(decorative.screenLight.intensity>0&&decorative.screenLight.intensity<.16);
-    assert.equal(screenDraws.length,2);
+    assert.ok(screenDraws.length>=2);
     assert.notDeepEqual(screenDraws[0],screenDraws[1]);
     cabinet.triggerPlay(1);
     dressing.update(.2,1.2,{nightBlend:0,buildingLightBlend:0});
@@ -333,10 +342,134 @@ test('tower foundations reach below the terrain even with elevated ground',()=>{
 function makeRoadFixture(){
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(294,240),new THREE.MeshBasicMaterial());
   ground.rotation.x=-Math.PI/2;ground.position.y=.044;ground.updateMatrixWorld(true);
-  const dressing=createWorldDressing(new THREE.Scene(),{bounds,groundSurfaces:[ground]});
+  const dressing=withCanvasDocument(()=>createWorldDressing(new THREE.Scene(),{bounds,groundSurfaces:[ground]}));
   dressing.group.updateMatrixWorld(true);
   return {ground,dressing,road:dressing.roadNetwork};
 }
+
+function withCanvasDocument(callback){
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+  globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({
+    fillRect(){},fillText(){},beginPath(){},arc(){},stroke(){},measureText:()=>({width:0})
+  })})};
+  try{return callback()}
+  finally{
+    if(previous)Object.defineProperty(globalThis,'document',previous);
+    else delete globalThis.document;
+  }
+}
+
+test('fixed stylized tree placements sample ground and reject missing ground or overlaps',()=>{
+  const scene=new THREE.Scene();
+  const placements=[{x:2,z:3,scale:.9,rotation:.2},{x:8,z:3,scale:1.1,rotation:-.3}];
+  const trees=createStylizedTrees(scene,{placements,getGroundHeight:(x,z)=>x+z});
+  const matrix=new THREE.Matrix4();
+  trees.trunkMesh.getMatrixAt(0,matrix);
+  assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(matrix).toArray(),[2,5,3]);
+  assert.equal(trees.foliageMesh.count,2);
+  assert.throws(()=>createStylizedTrees(new THREE.Scene(),{placements,getGroundHeight:()=>null}),/ground height/);
+  assert.throws(()=>createStylizedTrees(new THREE.Scene(),{placements:[placements[0],placements[0]]}),/too close/);
+});
+
+test('Estate Green has visible still water through weather changes and wishes',()=>{
+  const {dressing}=makeRoadFixture(),pond=dressing.estatePond;
+  assert.ok(pond);
+  assert.deepEqual([pond.layout.greenCenter.x,pond.layout.greenCenter.z],[-72,-62.2]);
+  assert.deepEqual([pond.layout.pondCenter.x,pond.layout.pondCenter.z],[-63,-62]);
+  assert.ok(pond.layout.greenBounds.min.x<pond.layout.greenCenter.x);
+  assert.ok(pond.layout.greenBounds.max.x>pond.layout.greenCenter.x);
+  assert.ok(pond.layout.greenBounds.min.z<-70&&pond.layout.greenBounds.max.z>-50);
+  assert.ok(pond.layout.pondBounds.min.x<pond.layout.pondCenter.x);
+  assert.ok(pond.layout.pondBounds.max.x>pond.layout.pondCenter.x);
+  assert.ok(pond.layout.pondBounds.min.z<-65&&pond.layout.pondBounds.max.z>-57);
+  assert.equal(pond.contains({x:-63,z:-62}),true);
+  assert.equal(pond.contains({x:-90,z:-62}),true);
+  assert.equal(pond.contains({x:-20,z:-62}),false);
+  assert.equal(pond.water.name,'Estate Pond still water');
+  assert.equal(pond.water.material.opacity,1);
+  assert.equal(pond.water.material.transparent,false);
+  assert.ok(pond.layout.pondBounds.min.y>pond.layout.greenBounds.max.y);
+  assert.equal(pond.water.material.normalMap,null);
+  assert.equal(pond.water.material.bumpMap,null);
+  assert.equal(pond.ducks.length,3);
+  assert.equal(pond.bench.name,'Estate Pond roadside park bench');
+  assert.ok(Math.abs(pond.bench.rotation.y-Math.PI)<1e-8);
+  const positions=Array.from(pond.water.geometry.attributes.position.array);
+  const clearColor=pond.water.material.color.getHex();
+  dressing.update(.1,1,{nightBlend:1,weatherMode:'rain',rainBlend:1});
+  assert.deepEqual(Array.from(pond.water.geometry.attributes.position.array),positions);
+  assert.ok(pond.water.material.emissiveIntensity>0);
+  assert.equal(pond.triggerWish(),true);
+  dressing.update(.1,2,{nightBlend:0,weatherMode:'snow',snowBlend:1});
+  assert.ok(pond.water.material.roughness>.3);
+  assert.notEqual(pond.water.material.color.getHex(),clearColor);
+  dressing.update(1,3,{nightBlend:0,weatherMode:'snow',snowBlend:1});
+  assert.deepEqual(Array.from(pond.water.geometry.attributes.position.array),positions);
+  assert.equal(pond.group.children.some(child=>child.geometry?.type==='RingGeometry'),false);
+});
+
+test('Estate Green pines clear the real buildings, pond, reeds, bench and curb and block actors',()=>{
+  const {dressing,road}=makeRoadFixture(),pond=dressing.estatePond;
+  const trees=pond.pineTrees.placements,colliders=dressing.colliders.filter(c=>
+    c.name==='Estate Green pine trunk collider');
+  assert.equal(trees.length,6);
+  assert.equal(pond.pineTrees.trunkMesh.count,trees.length);
+  assert.equal(pond.pineTrees.foliageMesh.count,trees.length);
+  assert.equal(colliders.length,trees.length);
+  assert.equal(trees.filter(tree=>tree.z<=-76).length,4);
+  assert.equal(trees.filter(tree=>tree.x>=-45&&tree.z> -76).length,2);
+  const glb=readFileSync(new URL('../assets/models/graffworld_neighborhood.glb',import.meta.url));
+  const gltf=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12))),buildingBounds=[];
+  const exportScale=.8353553414344788;
+  const root=new THREE.Matrix4().compose(
+    new THREE.Vector3(-1.8405389785766602,-.34496140480041504,.8429827690124512).multiplyScalar(1/exportScale),
+    new THREE.Quaternion(),new THREE.Vector3().setScalar(1/exportScale));
+  function collect(index,parent,building=null){
+    const node=gltf.nodes[index];
+    const local=node.matrix?new THREE.Matrix4().fromArray(node.matrix):new THREE.Matrix4().compose(
+      new THREE.Vector3().fromArray(node.translation||[0,0,0]),
+      new THREE.Quaternion().fromArray(node.rotation||[0,0,0,1]),
+      new THREE.Vector3().fromArray(node.scale||[1,1,1]));
+    const world=parent.clone().multiply(local);
+    const current=building||(/^(shedplot|substation2?|launderette|garages|arcade)(\.|$)/i.test(node.name||'')
+      ?new THREE.Box3():null);
+    if(current&&node.mesh!==undefined)for(const primitive of gltf.meshes[node.mesh].primitives){
+      const position=gltf.accessors[primitive.attributes.POSITION];
+      if(position?.min&&position?.max)current.union(new THREE.Box3(
+        new THREE.Vector3().fromArray(position.min),new THREE.Vector3().fromArray(position.max)).applyMatrix4(world));
+    }
+    for(const child of node.children||[])collect(child,world,current);
+    if(current&&current!==building&&!current.isEmpty())buildingBounds.push(current);
+  }
+  for(const node of gltf.scenes[gltf.scene||0].nodes)collect(node,root);
+  assert.ok(buildingBounds.length>=3);
+  const distanceToBox=(x,z,box)=>Math.hypot(
+    Math.max(box.min.x-x,0,x-box.max.x),Math.max(box.min.z-z,0,z-box.max.z));
+  const benchBox=new THREE.Box3().setFromObject(pond.bench),reedMatrix=new THREE.Matrix4();
+  const collision=createCharacterCollision(THREE,()=>{},()=>0);
+  registerWorldDressingInteractions(dressing,collision.registerCollisionModel,createWorldZoneRegistry(THREE));
+  for(const tree of trees){
+    const canopy=1.05*tree.scale;
+    assert.ok(tree.scale>=.85&&tree.scale<=1.15);
+    assert.ok(pond.contains(tree));
+    assert.ok(road.distanceToRoad(tree.x,tree.z)-3.15-canopy>=2.5);
+    assert.ok(distanceToBox(tree.x,tree.z,benchBox)-canopy>=2.5);
+    for(const box of buildingBounds)assert.ok(distanceToBox(tree.x,tree.z,box)-canopy>=2.5);
+    for(const point of pond.perimeterPoints){
+      assert.ok(Math.hypot(tree.x-point.x,tree.z-point.z)-canopy-.22>=2.5);
+    }
+    for(let i=0;i<pond.reeds.count;i++){
+      pond.reeds.getMatrixAt(i,reedMatrix);
+      const position=new THREE.Vector3().setFromMatrixPosition(reedMatrix);
+      assert.ok(Math.hypot(tree.x-position.x,tree.z-position.z)-canopy-.055>=2.5);
+    }
+    for(const [height,radius] of [[1.7,.45],[1.4,.36],[.42,.24]]){
+      const start=new THREE.Vector3(tree.x-1,tree.y,tree.z);
+      const moved=collision.moveWithSolidCollisions(start,1,0,tree.y,height,radius);
+      assert.ok(moved.x<tree.x-.3,`actor clipped tree at ${tree.x},${tree.z}`);
+    }
+  }
+});
 
 test('street props are grounded, avoid the main pavement, and register usable collision and curiosity zones',()=>{
   const {ground,dressing,road}=makeRoadFixture();
@@ -346,7 +479,10 @@ test('street props are grounded, avoid the main pavement, and register usable co
   registerWorldDressingInteractions(dressing,collision.registerCollisionModel,zones);
   const zoneIds=new Set(zones.all().map(zone=>zone.id));
   for(const id of ['phone-box','vending-machine','roadworks-cones'])assert.ok(zoneIds.has(id),id);
-  assert.equal(collision.collisionMeshes.length,dressing.colliders.length);
+  const colliderMeshCount=dressing.colliders.reduce((total,collider)=>{
+    let count=0;collider.traverse(object=>{if(object.isMesh)count++});return total+count;
+  },0);
+  assert.equal(collision.collisionMeshes.length,colliderMeshCount);
   for(const [index,target] of dressing.curiosityTargets.slice(0,2).entries()){
     const collider=dressing.colliders.find(mesh=>mesh.name.toLowerCase().includes(
       target.id==='phone-box'?'phone':'vending'));
@@ -395,7 +531,9 @@ test('phone and vending lights soften by day, brighten by night, and the tube fl
 test('Graff Shop and vending interaction zones are separated along the facade',t=>{
   const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
   t.after(()=>previous?Object.defineProperty(globalThis,'document',previous):delete globalThis.document);
-  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
+  globalThis.document={createElement:()=>({getContext:()=>({
+    fillRect(){},fillText(){},beginPath(){},arc(){},stroke(){},measureText:()=>({width:0})
+  })})};
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(294,240),new THREE.MeshBasicMaterial());
   ground.rotation.x=-Math.PI/2;ground.position.y=.044;ground.updateMatrixWorld(true);
   const world=new THREE.Scene(),model=new THREE.Group(),shop=new THREE.Mesh(
@@ -420,8 +558,8 @@ test('existing model and skatepark cones join the same pool without static colli
   const scene=new THREE.Scene();scene.add(ground);
   const collision=createCharacterCollision(THREE,()=>{},()=>0);
   collision.registerGroundModel(ground);
-  const dressing=createWorldDressing(scene,{bounds,groundSurfaces:[ground],
-    unregisterCollisionModel:collision.unregisterCollisionModel,unregisterGroundModel:collision.unregisterGroundModel});
+  const dressing=withCanvasDocument(()=>createWorldDressing(scene,{bounds,groundSurfaces:[ground],
+    unregisterCollisionModel:collision.unregisterCollisionModel,unregisterGroundModel:collision.unregisterGroundModel}));
   const model=new THREE.Group(),parent=new THREE.Group(),existing=new THREE.Group();
   model.position.set(20,.044,12);parent.rotation.y=.4;parent.scale.setScalar(1.2);
   existing.name='Traffic cone';existing.position.set(2,0,1);
@@ -661,7 +799,8 @@ test('road geometry follows sloping terrain instead of cutting through it',()=>{
   geometry.computeVertexNormals();
   const ground=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial());
   ground.updateMatrixWorld(true);
-  const {roadNetwork:road}=createWorldDressing(new THREE.Scene(),{bounds,groundSurfaces:[ground]});
+  const {roadNetwork:road}=withCanvasDocument(()=>
+    createWorldDressing(new THREE.Scene(),{bounds,groundSurfaces:[ground]}));
   road.group.updateMatrixWorld(true);
   const raycaster=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
   for(const [x,z] of [[35,31.2],[35,27.5],[69,10],[-100,59],[-120,113.2]]){

@@ -1,7 +1,357 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
-import { controlYardRoofDecks,validSculptures } from './poi-interactions.js';
+import { controlYardRoofDecks,validSculptures } from './poi-interactions.js?v=20261221-2';
+import { createStylizedTrees } from './stylized-trees.js';
+
+export const ESTATE_POND_LAYOUT=Object.freeze({
+  green:Object.freeze({center:Object.freeze({x:-72,z:-62.2})}),
+  pond:Object.freeze({center:Object.freeze({x:-63,z:-62})})
+});
+
+function isPointInsidePolygon(x,z,points){
+  let inside=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+    const a=points[i],b=points[j];
+    if((a.y>z)!==(b.y>z)&&x<(b.x-a.x)*(z-a.y)/(b.y-a.y)+a.x)inside=!inside;
+  }
+  return inside;
+}
+
+function distanceToPolygon(x,z,points){
+  let distance=Infinity;
+  for(let i=0;i<points.length;i++){
+    const a=points[i],b=points[(i+1)%points.length],dx=b.x-a.x,dz=b.y-a.y;
+    const t=THREE.MathUtils.clamp(((x-a.x)*dx+(z-a.y)*dz)/(dx*dx+dz*dz),0,1);
+    distance=Math.min(distance,Math.hypot(x-a.x-t*dx,z-a.y-t*dz));
+  }
+  return distance;
+}
+
+function polygonIntersectsBounds(points,bounds){
+  const inside=(x,z)=>x>=bounds.min.x&&x<=bounds.max.x&&z>=bounds.min.z&&z<=bounds.max.z;
+  const corners=[{x:bounds.min.x,y:bounds.min.z},{x:bounds.max.x,y:bounds.min.z},
+    {x:bounds.max.x,y:bounds.max.z},{x:bounds.min.x,y:bounds.max.z}];
+  if(points.some(point=>inside(point.x,point.y))||
+    corners.some(point=>isPointInsidePolygon(point.x,point.y,points)))return true;
+  const orientation=(a,b,c)=>{
+    const value=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+    return Math.abs(value)<1e-8?0:Math.sign(value);
+  };
+  const onSegment=(a,b,p)=>p.x>=Math.min(a.x,b.x)-1e-8&&p.x<=Math.max(a.x,b.x)+1e-8&&
+    p.y>=Math.min(a.y,b.y)-1e-8&&p.y<=Math.max(a.y,b.y)+1e-8;
+  const intersects=(a,b,c,d)=>{
+    const abC=orientation(a,b,c),abD=orientation(a,b,d),cdA=orientation(c,d,a),cdB=orientation(c,d,b);
+    return abC!==abD&&cdA!==cdB||
+      abC===0&&onSegment(a,b,c)||abD===0&&onSegment(a,b,d)||
+      cdA===0&&onSegment(c,d,a)||cdB===0&&onSegment(c,d,b);
+  };
+  for(let index=0;index<points.length;index++){
+    const a=points[index],b=points[(index+1)%points.length];
+    for(let edge=0;edge<corners.length;edge++){
+      if(intersects(a,b,corners[edge],corners[(edge+1)%corners.length]))return true;
+    }
+  }
+  return false;
+}
+
+function createEstateGreenShape(){
+  const shape=new THREE.Shape();
+  shape.moveTo(-103,-76);
+  shape.bezierCurveTo(-96,-80,-83,-82,-70,-82);
+  shape.bezierCurveTo(-57,-82,-45,-80,-40,-76);
+  shape.bezierCurveTo(-37,-69,-38,-60,-39,-53);
+  shape.bezierCurveTo(-39,-48,-43,-45,-50,-44);
+  shape.bezierCurveTo(-64,-42.4,-81,-42.4,-94,-46);
+  shape.bezierCurveTo(-102,-51,-106,-59,-106,-66);
+  shape.bezierCurveTo(-106,-71,-105,-74,-103,-76);
+  return shape;
+}
+
+function createEstatePondShape(){
+  const shape=new THREE.Shape();
+  shape.moveTo(-64,-71);
+  shape.bezierCurveTo(-58,-71,-53,-68,-51,-64);
+  shape.bezierCurveTo(-48,-59,-52,-55,-57,-53);
+  shape.bezierCurveTo(-63,-50,-71,-54,-75,-59);
+  shape.bezierCurveTo(-79,-64,-73,-69,-68,-70.5);
+  shape.bezierCurveTo(-66,-71,-65,-71,-64,-71);
+  return shape;
+}
+
+function buildEstatePond(parent,roadNetwork,groundAt,colliders,comfySpots,curiosityTargets,options){
+  if(!roadNetwork)return null;
+  const greenShape=createEstateGreenShape(),greenPolygon=greenShape.getPoints(96);
+  const pondShape=createEstatePondShape(),pondRaw=pondShape.getPoints(80),pondPolygon=[];
+  for(const point of pondRaw){
+    const previous=pondPolygon[pondPolygon.length-1];
+    if(!previous||Math.hypot(point.x-previous.x,point.y-previous.y)>1e-5)pondPolygon.push(point);
+  }
+  if(pondPolygon.length>2&&Math.hypot(pondPolygon[0].x-pondPolygon.at(-1).x,
+    pondPolygon[0].y-pondPolygon.at(-1).y)<=1e-5)pondPolygon.pop();
+  if(pondPolygon.length<3)throw new Error('Estate Pond shoreline has too few unique points');
+  if(greenPolygon.some(point=>roadNetwork.distanceToRoad(point.x,point.y)<=4.2)){
+    throw new Error('Estate Green turf overlaps the road and curb clearance');
+  }
+  for(const sites of Object.values(options.neighborhoodBuildings||{})){
+    for(const site of Array.isArray(sites)?sites:[sites]){
+      if(!site?.bounds?.isBox3)continue;
+      if(polygonIntersectsBounds(greenPolygon,site.bounds)){
+        throw new Error('Estate Green turf overlaps a building footprint');
+      }
+    }
+  }
+  const center=ESTATE_POND_LAYOUT.pond.center;
+  const baseY=groundAt(center.x,center.z,.04365);
+  if(!Number.isFinite(baseY))throw new Error('Estate Pond ground could not be located');
+  const sampleGround=(x,z)=>{
+    const height=groundAt(x,z,baseY);
+    if(!Number.isFinite(height))throw new Error(`Estate Pond ground could not be located at ${x}, ${z}`);
+    return height;
+  };
+  const group=new THREE.Group();group.name='Estate Green and Duck Pond';
+  parent.add(group);
+  const turf=new THREE.Mesh(new THREE.ShapeGeometry(greenShape,12),
+    new THREE.MeshStandardMaterial({color:'#73845a',roughness:1,metalness:0,side:THREE.DoubleSide}));
+  turf.name='Estate Green mossy turf bed';turf.geometry.rotateX(Math.PI/2);
+  turf.position.y=baseY+.012;turf.receiveShadow=true;group.add(turf);
+
+  const bladeGeometry=new THREE.BufferGeometry();
+  const bladePositions=[],bladeIndices=[];
+  for(let blade=0;blade<3;blade++){
+    const angle=blade*Math.PI/3,cos=Math.cos(angle),sin=Math.sin(angle),width=.055,height=.28+(blade%2)*.08;
+    const start=bladePositions.length/3;
+    for(const [x,y,z] of [[-width,0,0],[width,0,0],[0,height,0]]){
+      bladePositions.push(x*cos+z*sin,y,-x*sin+z*cos);
+    }
+    bladeIndices.push(start,start+1,start+2);
+  }
+  bladeGeometry.setAttribute('position',new THREE.Float32BufferAttribute(bladePositions,3));
+  bladeGeometry.setIndex(bladeIndices);bladeGeometry.computeVertexNormals();
+  const grassMaterial=new THREE.MeshStandardMaterial({color:'#90a768',roughness:1,side:THREE.DoubleSide});
+  const grassInstances=[],grassObject=new THREE.Object3D();
+  for(let index=0;index<1100&&grassInstances.length<300;index++){
+    const x=-106+((index*37)%679)/10,z=-82+((index*61)%396)/10;
+    if(!isPointInsidePolygon(x,z,greenPolygon)||isPointInsidePolygon(x,z,pondPolygon))continue;
+    if(distanceToPolygon(x,z,pondPolygon)<1.1)continue;
+    grassObject.position.set(x,sampleGround(x,z)+.018,z);
+    grassObject.rotation.set(0,index*2.399,0);
+    grassObject.scale.setScalar(.65+(index%5)*.11);grassObject.updateMatrix();
+    grassInstances.push(grassObject.matrix.clone());
+  }
+  const grass=new THREE.InstancedMesh(bladeGeometry,grassMaterial,grassInstances.length);
+  grass.name='Estate Green procedural grass tufts';
+  grassInstances.forEach((matrix,index)=>grass.setMatrixAt(index,matrix));
+  grass.instanceMatrix.needsUpdate=true;group.add(grass);
+
+  const bed=new THREE.Mesh(new THREE.ShapeGeometry(pondShape,12),
+    new THREE.MeshStandardMaterial({color:'#344a3c',roughness:.92,side:THREE.DoubleSide}));
+  bed.name='Estate Pond silt bed';bed.geometry.rotateX(Math.PI/2);bed.position.y=baseY-.12;group.add(bed);
+  const waterMaterial=new THREE.MeshStandardMaterial({color:'#286c70',roughness:.28,metalness:.06,
+    side:THREE.DoubleSide});
+  const waterGeometry=new THREE.ShapeGeometry(pondShape,12);waterGeometry.rotateX(Math.PI/2);
+  const water=new THREE.Mesh(waterGeometry,waterMaterial);water.name='Estate Pond still water';
+  water.position.y=baseY+.03;group.add(water);
+
+  const rimPoints=pondPolygon.filter((_,index)=>index%2===0);
+  const rimGeometry=new THREE.DodecahedronGeometry(.22,0);
+  const rimMaterial=new THREE.MeshStandardMaterial({color:'#66765a',roughness:.95,flatShading:true});
+  const rim=new THREE.InstancedMesh(rimGeometry,rimMaterial,rimPoints.length);
+  rim.name='Estate Pond mossy stone kerb';
+  const stone=new THREE.Object3D();
+  rimPoints.forEach((point,index)=>{
+    const y=sampleGround(point.x,point.y);
+    stone.position.set(point.x,y+.035,point.y);
+    stone.rotation.set(.15+(index%3)*.08,index*1.7,.1);
+    stone.scale.set(.72+(index%4)*.12,.36,.62+(index%3)*.12);
+    stone.updateMatrix();rim.setMatrixAt(index,stone.matrix);
+  });
+  rim.instanceMatrix.needsUpdate=true;group.add(rim);
+
+  const reedGeometry=new THREE.CylinderGeometry(.025,.045,.58,5);
+  const reedHeadGeometry=new THREE.ConeGeometry(.055,.34,5);
+  const reedMaterial=new THREE.MeshStandardMaterial({color:'#657b45',roughness:.96});
+  const reedHeadMaterial=new THREE.MeshStandardMaterial({color:'#9b9357',roughness:.92});
+  const reedPositions=pondPolygon.filter((point,index)=>index%3===0&&point.y< -62);
+  const reeds=new THREE.InstancedMesh(reedGeometry,reedMaterial,reedPositions.length);
+  const reedHeads=new THREE.InstancedMesh(reedHeadGeometry,reedHeadMaterial,reedPositions.length);
+  reeds.name='Estate Pond reeds';reedHeads.name='Estate Pond bulrush heads';
+  reedPositions.forEach((point,index)=>{
+    const y=sampleGround(point.x,point.y),height=.52+(index%4)*.1;
+    stone.position.set(point.x,y+height/2,point.y);stone.rotation.set(.03,index*.71,.04);
+    stone.scale.set(1,height/.58,1);stone.updateMatrix();reeds.setMatrixAt(index,stone.matrix);
+    stone.position.y=y+height+.08;stone.scale.setScalar(1);stone.updateMatrix();reedHeads.setMatrixAt(index,stone.matrix);
+  });
+  reeds.instanceMatrix.needsUpdate=true;reedHeads.instanceMatrix.needsUpdate=true;
+  group.add(reeds,reedHeads);
+
+  const bench=new THREE.Group();bench.name='Estate Pond roadside park bench';
+  const wood=new THREE.MeshStandardMaterial({color:'#76533a',roughness:.88});
+  const darkWood=new THREE.MeshStandardMaterial({color:'#4c392b',roughness:.92});
+  bench.rotation.y=Math.PI;
+  const addBenchPart=(geometry,material,x,y,z,rotationY=0)=>{
+    const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.rotation.y=rotationY;
+    mesh.castShadow=true;mesh.receiveShadow=true;bench.add(mesh);return mesh;
+  };
+  const benchX=-63,benchZ=-48.8,benchY=sampleGround(benchX,benchZ);
+  bench.position.set(benchX,benchY,benchZ);
+  for(const x of [-.78,-.26,.26,.78]){
+    addBenchPart(new THREE.BoxGeometry(.46,.065,.13),wood,x,.48,0);
+    addBenchPart(new THREE.BoxGeometry(.46,.065,.13),wood,x,.91,-.22);
+  }
+  for(const x of [-.66,.66]){
+    addBenchPart(new THREE.BoxGeometry(.09,.46,.11),darkWood,x,.24,0);
+    addBenchPart(new THREE.BoxGeometry(.09,.55,.09),darkWood,x,.68,-.22);
+    addBenchPart(new THREE.BoxGeometry(.08,.06,.42),darkWood,x,.46,-.1);
+  }
+  const propColliderMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false});
+  const benchCollider=new THREE.Mesh(new THREE.BoxGeometry(1.7,.95,.5),propColliderMaterial);
+  benchCollider.position.set(0,.48,-.1);bench.add(benchCollider);
+  group.add(bench);colliders.push(benchCollider);
+
+  const treePlacements=[
+    {x:-96,z:-76,scale:.91,rotation:.1},
+    {x:-87,z:-78,scale:1.08,rotation:.52},
+    {x:-77,z:-78,scale:.96,rotation:-.32},
+    {x:-67,z:-77,scale:1.12,rotation:.27},
+    {x:-45,z:-71,scale:.88,rotation:-.48},
+    {x:-44,z:-63,scale:1.03,rotation:.65}
+  ];
+  for(const tree of treePlacements){
+    const clearance=2.5+1.05*tree.scale;
+    if(!isPointInsidePolygon(tree.x,tree.z,greenPolygon)||isPointInsidePolygon(tree.x,tree.z,pondPolygon)||
+      distanceToPolygon(tree.x,tree.z,pondPolygon)<clearance+.22||
+      roadNetwork.distanceToRoad(tree.x,tree.z)<3.15+clearance||
+      Math.hypot(tree.x-benchX,tree.z-benchZ)<clearance+1){
+      throw new Error('Estate Green tree overlaps a pond or roadside clearance');
+    }
+    for(const sites of Object.values(options.neighborhoodBuildings||{})){
+      for(const site of Array.isArray(sites)?sites:[sites]){
+        const box=site?.bounds;
+        if(!box?.isBox3)continue;
+        const dx=Math.max(box.min.x-tree.x,0,tree.x-box.max.x);
+        const dz=Math.max(box.min.z-tree.z,0,tree.z-box.max.z);
+        if(Math.hypot(dx,dz)<clearance)throw new Error('Estate Green tree overlaps a building clearance');
+      }
+    }
+  }
+  const pineTrees=createStylizedTrees(group,{placements:treePlacements,getGroundHeight:sampleGround});
+  pineTrees.trunkMesh.name='Estate Green pine trunks';
+  pineTrees.foliageMesh.name='Estate Green pine foliage';
+  const trunkColliderGeometry=new THREE.CylinderGeometry(.25,.25,1.55,6).translate(0,.775,0);
+  for(const tree of pineTrees.placements){
+    const collider=new THREE.Mesh(trunkColliderGeometry,propColliderMaterial);
+    collider.name='Estate Green pine trunk collider';
+    collider.position.set(tree.x,tree.y,tree.z);collider.rotation.y=tree.rotation;collider.scale.setScalar(tree.scale);
+    group.add(collider);colliders.push(collider);
+  }
+
+  const signCanvas=document.createElement('canvas');signCanvas.width=320;signCanvas.height=128;
+  const signContext=signCanvas.getContext('2d');
+  if(!signContext)throw new Error('Estate Pond sign canvas is unavailable');
+  signContext.fillStyle='#32443b';signContext.fillRect(0,0,320,128);
+  signContext.fillStyle='#e7d8ad';signContext.font='bold 23px monospace';signContext.textAlign='center';
+  signContext.fillText('ESTATE POND',160,49);signContext.font='bold 17px monospace';
+  signContext.fillText('MIND THE EDGE',160,88);
+  const signTexture=new THREE.CanvasTexture(signCanvas);signTexture.colorSpace=THREE.SRGBColorSpace;
+  const signGroup=new THREE.Group();signGroup.name='Estate Pond safety sign';
+  signGroup.position.set(-78,sampleGround(-78,-62),-62);group.add(signGroup);
+  const signPost=new THREE.Mesh(new THREE.CylinderGeometry(.035,.05,1.35,6),darkWood);
+  signPost.position.y=.675;signGroup.add(signPost);
+  const signBoard=new THREE.Mesh(new THREE.BoxGeometry(1.6,.64,.1),
+    new THREE.MeshStandardMaterial({map:signTexture,roughness:.85}));
+  signBoard.position.y=1.36;signGroup.add(signBoard);
+  const signCollider=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.8,.18),propColliderMaterial);
+  signCollider.position.y=.9;signGroup.add(signCollider);colliders.push(signCollider);
+
+  const lantern=new THREE.Group();lantern.name='Estate Pond park lantern';
+  lantern.position.set(-50,sampleGround(-50,-56),-56);group.add(lantern);
+  const iron=new THREE.MeshStandardMaterial({color:'#39464a',roughness:.7,metalness:.5});
+  const lanternGlass=new THREE.MeshStandardMaterial({color:'#ffe0a2',emissive:'#ffbc63',emissiveIntensity:.3});
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(.055,.08,2.7,7),iron);post.position.y=1.35;lantern.add(post);
+  const lamp=new THREE.Mesh(new THREE.BoxGeometry(.34,.48,.34),lanternGlass);lamp.position.y=2.82;lantern.add(lamp);
+  const lanternLight=new THREE.PointLight('#ffd79c',0,10,2);lanternLight.position.y=2.9;lanternLight.castShadow=false;lantern.add(lanternLight);
+
+  const duckGroup=new THREE.Group();duckGroup.name='Estate Pond low-poly ducks';
+  const duckBodyGeometry=new THREE.SphereGeometry(1,8,6),duckHeadGeometry=new THREE.SphereGeometry(.22,7,5);
+  const duckBodyMaterial=new THREE.MeshStandardMaterial({color:'#c7b581',roughness:.94,flatShading:true});
+  const duckHeadMaterial=new THREE.MeshStandardMaterial({color:'#718b55',roughness:.88,flatShading:true});
+  const duckBeakMaterial=new THREE.MeshStandardMaterial({color:'#d89b47',roughness:.82,flatShading:true});
+  const ducks=[];
+  for(const [index,[x,z]] of [[-65,-64],[-60,-61],[-67,-59]].entries()){
+    const duck=new THREE.Group();duck.name=`Estate Pond duck ${index+1}`;
+    const body=new THREE.Mesh(duckBodyGeometry,duckBodyMaterial);body.scale.set(.45,.24,.3);body.position.y=.09;duck.add(body);
+    const neck=new THREE.Mesh(new THREE.CylinderGeometry(.095,.12,.32,7),duckHeadMaterial);
+    neck.position.set(.22,.25,-.02);neck.rotation.z=-.24;duck.add(neck);
+    const head=new THREE.Mesh(duckHeadGeometry,duckHeadMaterial);head.position.set(.29,.42,-.025);duck.add(head);
+    const beak=new THREE.Mesh(new THREE.ConeGeometry(.09,.2,5),duckBeakMaterial);
+    beak.rotation.z=-Math.PI/2;beak.position.set(.47,.39,-.025);duck.add(beak);
+    const eye=new THREE.Mesh(new THREE.SphereGeometry(.025,5,4),
+      new THREE.MeshBasicMaterial({color:'#18201b'}));eye.position.set(.34,.45,.16);duck.add(eye);
+    duck.position.set(x,baseY+.075,z);duckGroup.add(duck);
+    ducks.push({group:duck,x,z,phase:index*2.1,speed:.11+index*.018});
+  }
+  group.add(duckGroup);
+
+  const coinMaterial=new THREE.MeshStandardMaterial({color:'#b8c2c2',metalness:.72,roughness:.32});
+  const wishCoins=Array.from({length:3},()=>{
+    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.018,9),coinMaterial);
+    mesh.visible=false;group.add(mesh);return{mesh,age:0};
+  });
+  let nextCoin=0;
+  function triggerWish(){
+    const effect=wishCoins[nextCoin++%wishCoins.length];effect.age=0;effect.mesh.visible=true;
+    effect.mesh.position.set(center.x,baseY+.7,center.z);effect.mesh.rotation.set(.3,0,.2);
+    return true;
+  }
+  const interactionPosition=new THREE.Vector3(benchX,benchY,benchZ-1.05);
+  const zonePosition=new THREE.Vector3(benchX,benchY,benchZ);
+  const benchRestPosition=new THREE.Vector3(benchX+1.35,sampleGround(benchX+1.35,benchZ),benchZ);
+  const reedsPosition=new THREE.Vector3(-76.8,sampleGround(-76.8,-63),-63);
+  const lookAt=new THREE.Vector3(center.x,baseY,center.z);
+  const target={id:'estate-pond',label:'Estate Pond',tags:['shade','pigeons','water'],
+    position:zonePosition,radius:44,lookAt};
+  curiosityTargets.push(target);
+  comfySpots.push({id:'estate-pond-bench',label:'Estate Pond park bench',
+    anchor:{position:zonePosition},discoveryId:'estate-pond',
+    opinion:'A sunny park bench beside floating earth-birds and sky-reflections.'});
+  const perimeterPoints=pondPolygon.map(point=>({x:point.x,z:point.y}));
+  const actualBounds=new THREE.Box3().setFromObject(turf);
+  const layout={
+    greenCenter:new THREE.Vector3(ESTATE_POND_LAYOUT.green.center.x,baseY,ESTATE_POND_LAYOUT.green.center.z),
+    greenBounds:actualBounds,pondCenter:new THREE.Vector3(center.x,baseY,center.z),
+    pondBounds:new THREE.Box3().setFromObject(water)
+  };
+  const baseTurfColor=new THREE.Color('#73845a'),frostColor=new THREE.Color('#b7cfd0');
+  function update(dt,elapsed,timeState){
+    pineTrees.update(elapsed);
+    const snow=THREE.MathUtils.clamp(timeState.snowBlend??(timeState.weatherMode==='snow'?1:0),0,1);
+    const night=THREE.MathUtils.clamp(timeState.nightBlend,0,1);
+    const frozen=THREE.MathUtils.smoothstep(snow,.35,.85);
+    waterMaterial.color.set('#286c70').lerp(frostColor,frozen*.82);
+    waterMaterial.roughness=.28+frozen*.11;waterMaterial.emissive.set('#82724e');
+    waterMaterial.emissiveIntensity=night*.12;
+    grassMaterial.color.copy(baseTurfColor).lerp(frostColor,frozen*.55);
+    lanternLight.intensity=night*1.35;lanternGlass.emissiveIntensity=.3+night*1.2;
+    for(const duck of ducks){
+      const drift=elapsed*duck.speed+duck.phase;
+      duck.group.position.set(duck.x+Math.sin(drift)*.42,baseY+.075+Math.sin(elapsed*1.8+duck.phase)*.018,
+        duck.z+Math.cos(drift*.81)*.32);
+      duck.group.rotation.y=Math.sin(drift)*.22;
+    }
+    for(const effect of wishCoins){
+      if(!effect.mesh.visible)continue;
+      effect.age+=dt;effect.mesh.position.y=baseY+.7-Math.min(1,effect.age/.55)*.69;
+      effect.mesh.rotation.z+=dt*4;
+      if(effect.age>=.55)effect.mesh.visible=false;
+    }
+  }
+  const waterSurface={name:'Estate Pond water surface',position:lookAt,geometry:waterGeometry};
+  return{group,green:turf,grass,water,bed,rim,reeds,pineTrees,ducks:ducks.map(entry=>entry.group),
+    bench,benchPosition:zonePosition,benchRestPosition,reedsPosition,interactionPosition,zonePosition,lookAt,target,
+    perimeterPoints,contains:(position)=>isPointInsidePolygon(position.x,position.z,greenPolygon),
+    groundAt:(x,z)=>groundAt(x,z,baseY),layout,update,triggerWish,waterSurface};
+}
 
 export function createBlipSculpture({world,recipe,createCanvas=()=>document.createElement('canvas')}){
   if(!world||!validSculptures([recipe])||typeof createCanvas!=='function'){
@@ -1571,6 +1921,8 @@ export function createWorldDressing(scene,options={}){
     }
     return roadNetwork?roadNetwork.groundAt(x,z)+(roadNetwork.heightOffset(x,z)??0):null;
   };
+  const estatePond=buildEstatePond(group,roadNetwork,groundAt,colliders,comfySpots,curiosityTargets,options);
+  group.updateMatrixWorld(true);
   const conePool=createConePool(group,bounds,groundAt,options.unregisterCollisionModel??(()=>{}),
     options.unregisterGroundModel??(()=>{}),options.solidCollision);
   if(ambient)for(const cone of ambient.newCones)conePool.registerCone(cone);
@@ -1583,6 +1935,7 @@ export function createWorldDressing(scene,options={}){
     const buildingLightBlend=timeState.buildingLightBlend??timeState.nightBlend;
     if(!Number.isFinite(buildingLightBlend))throw new TypeError('Building light blend must be finite');
     buildingGlow=THREE.MathUtils.damp(buildingGlow,THREE.MathUtils.clamp(buildingLightBlend,0,1),3,dt);
+    estatePond?.update(dt,elapsed,timeState);
     materials.warmMaterial.emissiveIntensity=.08+glow*1.35;
     materials.coolMaterial.emissiveIntensity=.07+glow*1.15;
     materials.streetMaterial.emissiveIntensity=.06+glow*1.6;
@@ -1618,7 +1971,7 @@ export function createWorldDressing(scene,options={}){
     if(ambient)ambient.update(elapsed,glow);
     conePool.update(dt,elapsed,actors);
   }
-  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,arcadeCabinet,decorativeArcadeCabinet,
+  return {group,colliders,comfySpots,curiosityTargets,roadNetwork,estatePond,arcadeCabinet,decorativeArcadeCabinet,
     launderetteWash,cosmicGarden,cosmicTelescope,buildingSoundSources,
     phoneBox:phone?.booth||null,
     phoneLight:phone?.light||null,vendingMachine:vending?.group||null,vendingCan:vending?.can||null,
