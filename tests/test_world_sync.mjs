@@ -340,10 +340,10 @@ function fakeRoom(initial={walls:{},values:{}}){
     assert.equal(options.auth.persistSession,false);
     return {
       channel(name,options){
-        assert.equal(name,'last-stop-somewhere');assert.equal(options.config.broadcast.ack,true);
-        const channel={handlers:new Map(),presence:null,
+        assert.equal(name,'last-stop-somewhere');assert.equal(options.config.broadcast.ack,false);
+        const channel={handlers:new Map(),presence:null,state:'joined',subscriber:null,
           on(type,filter,fn){this.handlers.set(`${type}:${filter.event}`,fn);return this},
-          subscribe(fn){channels.add(this);fn('SUBSCRIBED');return this},
+          subscribe(fn){channels.add(this);this.subscriber=fn;fn('SUBSCRIBED');return this},
           async track(value){this.presence=value;updatePresence();return 'ok'},
           async untrack(){this.presence=null;updatePresence();return 'ok'},
           presenceState:presence,
@@ -368,7 +368,9 @@ function fakeRoom(initial={walls:{},values:{}}){
     };
   }
   function disconnect(channel){channels.delete(channel);updatePresence()}
-  function setTimer(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});return id}
+  function setTimer(fn,delay){const id=++nextTimer;timers.set(id,{fn,delay});if(delay===250)queueMicrotask(()=>{
+    if(timers.has(id)){timers.delete(id);fn()}
+  });return id}
   function clearTimer(id){timers.delete(id)}
   function runSaves(){
     for(const [id,timer] of [...timers])if(timer.delay===5000){timers.delete(id);timer.fn()}
@@ -634,6 +636,21 @@ test('garage co-op requests are validated and accepted only by the host; complet
   room.runSaves();await settle();
   assert.equal(room.writes.at(-1).values.underpassGarageCoop,completed);
   assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
+});
+
+test('outgoing poses coalesce to the latest packet and wait until the channel is joined',async()=>{
+  const room=fakeRoom(),host=peer(room,'pose-host',100);
+  await host.sync.start();host.sync.activate();
+  const channel=[...room.channels][0];
+  channel.state='joining';
+  host.sync.sendPose({blip:{x:1}});host.sync.sendPose({blip:{x:2}});host.sync.sendPose({blip:{x:3}});
+  await settle();
+  assert.equal(room.messages.some(message=>message.event==='pose'),false);
+  channel.state='joined';channel.subscriber('SUBSCRIBED');
+  await settle();
+  const poses=room.messages.filter(message=>message.event==='pose');
+  assert.equal(poses.length,1);
+  assert.equal(poses[0].payload.pose.blip.x,3);
 });
 
 test('only public HTTP pages without a local save API enter online mode',()=>{

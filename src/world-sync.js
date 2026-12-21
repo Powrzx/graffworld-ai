@@ -47,8 +47,10 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     byte=>byte.toString(16).padStart(2,'0')).join(''),setTimer=setTimeout,clearTimer=clearTimeout}){
   const id=makeId();
   let joinedAt=null;
-  let client,channel,connected=false,hostId=null,ready=false,hostReadyNotified=false,onlineCount=0,
-    saveTimer=null,saving=false,dirty=false,active=true;
+  let client,channel,subscriptionHandler=null,connected=false,hostId=null,ready=false,hostReadyNotified=false,onlineCount=0,
+    saveTimer=null,saving=false,dirty=false,active=true,broadcastTimer=null,reconnectTimer=null,
+    reconnectDelay=500,reconnectAttempt=0,lastBroadcastWarning=0;
+  let queuedBroadcasts=new Map();
   let wallQueue=Promise.resolve();
   let activityQueue=Promise.resolve();
   let state={walls:{},values:{}};
@@ -97,13 +99,55 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       if(dirty&&isHost()&&saveTimer===null)saveTimer=setTimer(()=>{saveTimer=null;void flush()},5000);
     }
   }
+  function warnBroadcast(error){
+    const at=now();
+    if(at-lastBroadcastWarning<10000)return;
+    lastBroadcastWarning=at;console.warn('Live world broadcast paused; reconnecting:',error);
+  }
+  function queueBroadcast(event,payload){
+    const key=event==='value'?`${event}:${payload?.name||''}`:event;
+    queuedBroadcasts.set(key,{event,payload});
+  }
+  function flushQueuedBroadcasts(){
+    if(!connected||channel?.state!=='joined')return;
+    const queued=[...queuedBroadcasts.values()];queuedBroadcasts.clear();
+    for(const {event,payload} of queued)void send(event,payload);
+  }
+  function scheduleReconnect(){
+    if(reconnectTimer!==null||!active)return;
+    connected=false;hostId=null;status();
+    reconnectTimer=setTimer(()=>{
+      reconnectTimer=null;
+      if(!active)return;
+      try{channel.subscribe(subscriptionHandler)}catch(error){warnBroadcast(error);scheduleReconnect()}
+      reconnectDelay=Math.min(reconnectDelay*2,15000);
+    },reconnectDelay);
+  }
   async function send(event,payload){
-    if(!connected)throw new Error('Live world is disconnected');
-    const result=await withTimeout(channel.send({type:'broadcast',event,payload}),'Realtime broadcast timed out');
-    if(result!=='ok')throw new Error(`Realtime broadcast failed: ${result}`);
+    if(!active||!connected||channel?.state!=='joined'){
+      if(event==='pose'||event==='value')queueBroadcast(event,payload);
+      return false;
+    }
+    try{
+      const result=await channel.send({type:'broadcast',event,payload});
+      if(result!=='ok')throw new Error(`Realtime broadcast failed: ${result}`);
+      return true;
+    }catch(error){
+      if(event==='pose'||event==='value')queueBroadcast(event,payload);
+      warnBroadcast(error);scheduleReconnect();return false;
+    }
   }
   function publish(event,payload){
-    void send(event,payload).catch(report);
+    if(event==='pose'){
+      queueBroadcast(event,payload);
+      if(broadcastTimer!==null)return;
+      broadcastTimer=setTimer(()=>{
+        broadcastTimer=null;
+        flushQueuedBroadcasts();
+      },250);
+      return;
+    }
+    void send(event,payload);
   }
   function validValue(name,value){
     if(typeof value!=='string'||value.length>200000)return false;
@@ -415,7 +459,7 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
   }
   async function start(){
     client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-    channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:true}}});
+    channel=client.channel(channelName,{config:{presence:{key:id},broadcast:{self:false,ack:false}}});
     for(const event of ['value','guestbook-add','offering-request','visitor-ritual-request','garage-coop-request',
       'video-research-request','lexicon-request','vision-reaction-request','wall','pose','sync-request','shop-action','shop-result']){
       channel.on('broadcast',{event},({payload})=>receive(event,payload));
@@ -424,9 +468,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
     try{
       await new Promise((resolve,reject)=>{
         const timer=setTimer(()=>reject(new Error('Realtime connection timed out')),10000);
-        channel.subscribe(async stateName=>{
+        subscriptionHandler=async stateName=>{
           if(stateName==='SUBSCRIBED'){
-            clearTimer(timer);connected=true;status();
+            clearTimer(timer);connected=true;reconnectDelay=500;reconnectAttempt=0;status();
+            if(reconnectTimer!==null){clearTimer(reconnectTimer);reconnectTimer=null}
+            if(queuedBroadcasts.size)flushQueuedBroadcasts();
             if(ready&&active){
               try{
                 joinedAt=now();
@@ -438,9 +484,10 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
           }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(stateName)){
             clearTimer(timer);connected=false;hostId=null;status();
             const error=new Error(`Realtime channel ${stateName.toLowerCase()}`);
-            if(!ready)reject(error);else report(error);
+            if(!ready)reject(error);else{warnBroadcast(error);scheduleReconnect()}
           }
-        });
+        };
+        channel.subscribe(subscriptionHandler);
       });
       const {data,error}=await withTimeout(client.from('world_state').select('data').eq('id','main').single(),
         'Shared world load timed out');
