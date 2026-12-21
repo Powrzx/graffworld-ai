@@ -84,7 +84,7 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   const {createCatBrains,recordCatBrainSpot}=await import(
     `data:text/javascript;base64,${characterSource.toString('base64')}`);
   const ids=['brainScanPulse','brainScanBpm','brainScanAuthority','brainScanRing','brainScanCountdown',
-    'brainScanGeminiStatus','brainScanLastTool','brainScanSemanticStatus',
+    'brainScanGeminiStatus','brainScanLastTool','brainScanSemanticStatus','brainScanGait',
     'brainScanGoal','brainScanReason','brainScanAttention','brainScanDailyCount','brainScanDailyPreview','brainScanBeliefCount',
     'brainScanBeliefPreview','brainScanTreasureCount','brainScanTreasurePreview','brainScanFavoriteTrack','brainScanStanding',
     'brainScanStandingFill'];
@@ -141,10 +141,12 @@ test('brain scan avoids DOM work while closed and renders live telemetry while o
   const previousDocument=globalThis.document;
   globalThis.document={createElement:()=>({dataset:{},classList:{toggle(name,value){this[name]=value}}})};
   try{
-    assert.equal(updateBrainScanUI(root,brain,2000,'GUEST SYNC',catBrains,'active'),true);
+    assert.equal(updateBrainScanUI(root,brain,2000,'GUEST SYNC',catBrains,'active',
+      {gait:'sprint',reason:'jackpot'}),true);
   }finally{globalThis.document=previousDocument}
   assert.equal(elements.get('#brainScanBpm').textContent,'ALERT · 96 BPM');
   assert.equal(elements.get('#brainScanAuthority').textContent,'GUEST SYNC');
+  assert.equal(elements.get('#brainScanGait').textContent,'SPRINTING · £5 FIND');
   assert.equal(elements.get('#brainScanSemanticStatus').textContent,'SEMANTIC RECALL · ACTIVE');
   updateBrainScanUI(root,brain,2000,'GUEST SYNC',catBrains,'loading');
   assert.equal(elements.get('#brainScanSemanticStatus').textContent,'SEMANTIC RECALL · LOADING');

@@ -287,13 +287,59 @@ export function createPlayerPlacement({THREE,staticWalkableMeshes,collisionMeshe
 export function interpolateWorldActor(actor,pose,dt){
   if(!actor||!pose||!Number.isFinite(dt)||dt<0||
     !['x','y','z','yaw'].every(key=>Number.isFinite(pose[key])))return false;
-  const blend=1-Math.exp(-12*dt);
+  const response=pose.gait==='sprint'?18:pose.gait==='jog'?15:12;
+  const blend=1-Math.exp(-response*dt);
   actor.position.x+=(pose.x-actor.position.x)*blend;
   actor.position.y+=(pose.y-actor.position.y)*blend;
   actor.position.z+=(pose.z-actor.position.z)*blend;
   const angle=Math.atan2(Math.sin(pose.yaw-actor.rotation.y),Math.cos(pose.yaw-actor.rotation.y));
   actor.rotation.y+=angle*blend;
   return true;
+}
+
+export function createBlipGaitController(){
+  const state={gait:'walk',reason:'stroll',moving:false,stamina:1,runCooldown:0,burstRemaining:0,multiplier:1};
+  function update({dt,moving,distance,action='',coinValue=0,weather='clear',energy=100,
+    nightBlend=0,sleeping=false,painting=false,resting=false,heartbeat='',joiningZoomies=false}){
+    if(!Number.isFinite(dt)||dt<0||!Number.isFinite(distance)||distance<0||
+      !Number.isFinite(energy)||!Number.isFinite(nightBlend)){
+      throw new TypeError('Blip gait input is invalid');
+    }
+    state.runCooldown=Math.max(0,state.runCooldown-dt);
+    let desired='walk',reason='stroll';
+    const tired=sleeping||painting||resting||energy<30||(nightBlend>=.7&&energy<45);
+    if(tired)reason='tired';
+    else if(moving&&distance<=2.2)reason='approaching';
+    else if(moving){
+      if(action==='inspect_coin'&&coinValue>=500){desired='sprint';reason='jackpot'}
+      else if(action==='join_binx_zoomies'||joiningZoomies){desired='sprint';reason='zoomies'}
+      else if(action==='inspect_coin'&&coinValue>=50){desired='jog';reason='coin'}
+      else if(action==='shelter_from_rain'&&['rain','snow'].includes(weather)){desired='jog';reason='weather'}
+      else if(action==='inspect_pending_offering'){desired='jog';reason='offering'}
+      else if(action==='greet_visitor'){desired='jog';reason='visitor'}
+      else if(action==='pond_wish'){desired='jog';reason='wish'}
+      else if(/\bALERT\b/.test(heartbeat)){desired='sprint';reason='alert'}
+    }
+    if(desired!=='walk'){
+      const requiredStamina=desired==='sprint'?.86:.53;
+      if(state.runCooldown>0||(state.burstRemaining<=0&&state.stamina<requiredStamina)){
+        desired='walk';reason='recovering';
+      }
+      else{
+        if(state.burstRemaining<=0)state.burstRemaining=desired==='sprint'?8:12;
+        state.burstRemaining=Math.max(0,state.burstRemaining-dt);
+        state.stamina=Math.max(0,state.stamina-dt*(desired==='sprint'?.11:.055));
+        if(state.burstRemaining===0||state.stamina<.2){
+          state.burstRemaining=0;state.runCooldown=5;desired='walk';reason='recovering';
+        }
+      }
+    }else state.burstRemaining=0;
+    if(desired==='walk')state.stamina=Math.min(1,state.stamina+dt*.1);
+    state.gait=desired;state.reason=reason;state.moving=moving;
+    state.multiplier=desired==='sprint'?1.85:desired==='jog'?1.55:1;
+    return state;
+  }
+  return{state,update};
 }
 
 export function findNearbyPaintCoin(coins,position,isBlocked,radius=22){

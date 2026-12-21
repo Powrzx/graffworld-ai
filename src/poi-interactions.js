@@ -389,6 +389,39 @@ export function createProceduralFootstepAudio({getAudioState}){
   return{playStep,playLanding};
 }
 
+export function createBlipFootstepAudio({getAudioState}){
+  if(typeof getAudioState!=='function')throw new TypeError('Blip footstep audio state is unavailable');
+  let elapsed=0,panner=null,pannerContext=null;
+  const footsteps=createProceduralFootstepAudio({getAudioState:()=>{
+    const state=getAudioState();
+    return {...state,audioNodes:{masterAmbientGain:panner}};
+  }});
+  function update({dt,moving,gait,position,surface}){
+    if(!Number.isFinite(dt)||dt<0||!position||!['x','y','z'].every(key=>Number.isFinite(position[key]))||
+      !['walk','jog','sprint'].includes(gait))throw new TypeError('Blip footstep input is invalid');
+    if(!moving){elapsed=0;return false}
+    const interval=gait==='sprint'?.3:gait==='jog'?.4:.58;
+    elapsed+=dt;
+    if(elapsed<interval)return false;
+    elapsed%=interval;
+    const state=getAudioState(),context=state?.audioContext,output=state?.audioNodes?.masterAmbientGain;
+    if(!state?.soundOn||!Number.isFinite(state.ambientVolume)||state.ambientVolume<=0||
+      !context||context.state!=='running'||!output)return false;
+    if(!panner||pannerContext!==context){
+      panner=context.createPanner();pannerContext=context;
+      panner.panningModel='HRTF';panner.distanceModel='inverse';
+      panner.refDistance=2;panner.maxDistance=20;panner.rolloffFactor=1;
+      panner.connect(output);
+    }
+    if(panner.positionX){
+      panner.positionX.value=position.x;panner.positionY.value=position.y;panner.positionZ.value=position.z;
+    }else panner.setPosition(position.x,position.y,position.z);
+    return footsteps.playStep(typeof surface==='function'?surface():surface,
+      gait==='sprint'?.7:gait==='jog'?.6:.48);
+  }
+  return{update};
+}
+
 const blipToolHandlers=[
   'search_earth_archive','spend_pocket_change','adjust_boombox','leave_world_marker',
   'direct_graffiti_piece','social_chirp','publish_estate_zine','compose_boombox_beat','assemble_sculpture'

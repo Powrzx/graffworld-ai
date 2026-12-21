@@ -224,6 +224,9 @@ offerings and building a shared standing tier over time. His attention spotlight
 tracks only nearby sights and sounds within his vision cone or hearing radius.
 Quiet moments can cross-link memories into daydreams that inspire a later mural,
 while shared visitor rituals unlock personalized greetings for trusted visitors.
+Blip walks, jogs or sprints for nearby discoveries, shelter and social moments,
+then slows near destinations and recovers between bursts. The Brain Scan shows
+his current gait and reason; guests receive the gait with his live pose.
 
 Each page load starts at a randomly selected safe estate viewpoint facing
 clear space. Switching to Walk Around drops you onto clear ground beneath the

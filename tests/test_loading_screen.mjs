@@ -78,7 +78,7 @@ test('page wires model byte progress, shared loading events, and ready-frame dis
   assert.match(page,/new THREE\.LoadingManager\(\)/);
   assert.match(page,/loadingManager\.onProgress=/);
   assert.match(page,/loadingManager\.onLoad=/);
-  assert.match(page,/import \* as uiHud from '\.\/src\/ui-hud\.js\?v=20261220'/);
+  assert.match(page,/import \* as uiHud from '\.\/src\/ui-hud\.js\?v=[\w-]+'/);
   assert.doesNotMatch(page,/import \{[^}]*createOrbitLoader[^}]*\} from '\.\/src\/ui-hud\.js/);
   assert.match(page,/uiHud\.createOrbitLoader\|\|createInlineOrbitLoader/);
   assert.match(page,/window\.__orbitLoaderBootstrap=\{/);

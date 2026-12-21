@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const source=readFileSync(new URL('../src/poi-interactions.js',import.meta.url));
-const {createProceduralFootstepAudio,createSprayHissAudio}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
+const {createProceduralFootstepAudio,createSprayHissAudio,createBlipFootstepAudio}=await import(`data:text/javascript;base64,${source.toString('base64')}`);
 
 function createAudioState(){
   const connections=[],nodes=[];
@@ -20,6 +20,7 @@ function createAudioState(){
     createBuffer(_channels,length){return{getChannelData:()=>new Float32Array(length)}},
     createBufferSource:()=>node('source'),
     createBiquadFilter:()=>node('filter'),
+    createPanner:()=>Object.assign(node('panner'),{setPosition(){}}),
     createGain:()=>node('gain'),
     createOscillator:()=>node('oscillator')};
   const state={soundOn:true,ambientVolume:1,audioContext,audioNodes:{masterAmbientGain:output}};
@@ -66,4 +67,21 @@ test('landing sound is a soft double step and mute or SFX volume suppresses gene
   audio.state.soundOn=true;audio.state.ambientVolume=0;
   assert.equal(footsteps.playLanding(),false);
   assert.equal(audio.nodes.filter(node=>node.kind==='source').length,2);
+});
+
+test('Blip footsteps are spatial, quicker and firmer at faster gaits, and stop when muted',()=>{
+  const observed={};
+  for(const [gait,interval] of [['walk',.58],['jog',.4],['sprint',.3]]){
+    const audio=createAudioState(),steps=createBlipFootstepAudio({getAudioState:()=>audio.state});
+    const options={moving:true,gait,position:{x:1,y:0,z:2},surface:'concrete'};
+    assert.equal(steps.update({...options,dt:interval-.01}),false);
+    assert.equal(steps.update({...options,dt:.02}),true);
+    assert.ok(audio.connections.some(([kind,destination])=>kind==='panner'&&destination===audio.output));
+    observed[gait]=audio.nodes.filter(node=>node.kind==='gain').map(node=>Math.max(...node.values));
+    audio.state.soundOn=false;
+    assert.equal(steps.update({...options,dt:interval}),false);
+    steps.update({...options,dt:0,moving:false});
+  }
+  assert.ok(observed.jog[0]>observed.walk[0]);
+  assert.ok(observed.sprint[0]>observed.jog[0]);
 });

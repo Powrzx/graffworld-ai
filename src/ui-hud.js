@@ -161,12 +161,23 @@ export function createOrbitLoader({root=globalThis.document,setTimeoutFn=globalT
   return{setProgress,showError,finish,get progress(){return current}};
 }
 
-export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAIN',catBrains=null,semanticState='fallback'){
+export function updateBrainScanUI(root,brain,now=Date.now(),authority='LIVE BRAIN',catBrains=null,semanticState='fallback',
+  movement={gait:'walk',reason:'stroll'}){
   if(!root||root.hidden||!brain)return false;
   const query=selector=>root.querySelector(selector);
   const pulse=query('#brainScanPulse'),bpmLabel=brain.currentBpmLabel||'CURIOUS · 68 BPM';
   query('#brainScanBpm').textContent=bpmLabel;
   query('#brainScanAuthority').textContent=authority;
+  const gait=query('#brainScanGait');
+  if(gait){
+    const labels={walk:'WALKING',jog:'JOGGING',sprint:'SPRINTING'};
+    const reasons={stroll:'STROLLING',tired:'RESTING PACE',approaching:'NEARING DESTINATION',jackpot:'£5 FIND',
+      zoomies:'BINX ZOOMIES',coin:'SPOTTED A COIN',weather:'SEEKING SHELTER',offering:'VISITOR OFFERING',
+      visitor:'GREETING VISITOR',wish:'POND WISH',alert:'ALERT',recovering:'CATCHING BREATH'};
+    const still=movement?.moving===false;
+    gait.textContent=`${still?'STILL':labels[movement?.gait]||labels.walk} · ${
+      still&&movement?.reason==='stroll'?'PAUSED':reasons[movement?.reason]||reasons.stroll}`;
+  }
   const semanticStatus=query('#brainScanSemanticStatus');
   if(semanticStatus)semanticStatus.textContent=semanticState==='active'?'SEMANTIC RECALL · ACTIVE':
     semanticState==='loading'?'SEMANTIC RECALL · LOADING':'SEMANTIC RECALL · FALLBACK';

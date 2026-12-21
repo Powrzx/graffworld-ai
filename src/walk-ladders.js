@@ -1,4 +1,4 @@
-import { controlYardRoofDecks } from './poi-interactions.js?v=20261221-2';
+import { controlYardRoofDecks } from './poi-interactions.js?v=20261221-3';
 
 export function createWalkLadders({THREE,world,findSceneObject,findWalkableGround,registerCollisionModel,registerGroundModel,onRung}){
   const walkableLadders=[];

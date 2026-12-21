@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
-import { controlYardRoofDecks,validSculptures } from './poi-interactions.js?v=20261221-2';
+import { controlYardRoofDecks,validSculptures } from './poi-interactions.js?v=20261221-3';
 import { createStylizedTrees } from './stylized-trees.js';
 
 export const ESTATE_POND_LAYOUT=Object.freeze({

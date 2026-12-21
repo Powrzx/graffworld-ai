@@ -1,8 +1,8 @@
 import { validCurrencyState } from './pocket-change.js';
 import { isRetiredMusicKey,migrateRetiredMusicValue } from './legacy-music.js';
-import { createBlipBrain,validBlipBrain,validCatBrains,validEstateZineState,validBlipLexiconWords } from './characters-ai.js';
+import { createBlipBrain,validBlipBrain,validCatBrains,validEstateZineState,validBlipLexiconWords } from './characters-ai.js?v=20261221-3';
 import { validBoomboxPlaybackState,validBoomboxBeatsState,validLaunderetteState,validCosmicGardenState,
-  validSculptures } from './poi-interactions.js?v=20261221-2';
+  validSculptures } from './poi-interactions.js?v=20261221-3';
 import { validGarageCoOpState,GARAGE_GRAFFITI_PANEL_IDS } from './blip-graffiti-studio.js';
 import { validWeatherState } from './world-environment.js';
 
@@ -269,7 +269,11 @@ export function createWorldSync({createClient,onStatus,onValue,onWall,onPose,onE
       (brain.attention.z===undefined||brain.attention.z===null||Number.isFinite(brain.attention.z));
     const cat=value=>actor(value)&&(value.bubble===null||allowedCatEmotes.has(value.bubble))&&
       (value.brain===undefined||telemetry(value.brain));
-    return pose&&actor(pose.blip)&&pose.cats&&cat(pose.cats.Binx)&&cat(pose.cats.Chip);
+    return pose&&actor(pose.blip)&&
+      (pose.blip.gait===undefined||['walk','jog','sprint'].includes(pose.blip.gait))&&
+      (pose.blip.gaitReason===undefined||['stroll','tired','approaching','jackpot','zoomies','coin',
+        'weather','offering','visitor','wish','alert','recovering'].includes(pose.blip.gaitReason))&&
+      pose.cats&&cat(pose.cats.Binx)&&cat(pose.cats.Chip);
   }
   async function sendWall(side,image,target=null){
     const transfer=makeId(),total=Math.ceil(image.length/chunkSize);

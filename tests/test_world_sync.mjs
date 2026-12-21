@@ -18,7 +18,7 @@ const artUrl=`data:text/javascript;base64,${artSource.toString('base64')}`;
 const source=readFileSync(new URL('../src/world-sync.js',import.meta.url),'utf8')
   .replace("'./pocket-change.js'",`'${currencyUrl}'`)
   .replace("'./legacy-music.js'",`'${legacyUrl}'`)
-  .replace("'./characters-ai.js'",`'${actorUrl}'`)
+  .replace(/'\.\/characters-ai\.js(?:\?[^']*)?'/,`'${actorUrl}'`)
   .replace(/'\.\/poi-interactions\.js(?:\?[^']*)?'/,`'${poiUrl}'`)
   .replace("'./blip-graffiti-studio.js'",`'${artUrl}'`)
   .replace("'./world-environment.js'",`'${environmentUrl}'`);
@@ -663,7 +663,7 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   const telemetry={action:'play',tell:'tail high · paws ready',
     drives:{energy:82,hunger:28,playfulness:82,curiosity:92,comfort:58},
     attention:{kind:'sight',label:'pigeons',until:10,x:1,z:2}};
-  host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null},
+  host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null,gait:'sprint',gaitReason:'jackpot'},
     cats:{Binx:{...cat,brain:telemetry},Chip:cat}});
   guest.sync.sendPose({blip:{x:9}});
   await settle();
@@ -671,7 +671,14 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   for(const [side,snapshot] of host.walls)assert.equal(snapshot,panelIds.includes(side)?panelImage:image,side);
   assert.deepEqual(host.values,[['underpassGuestbook','[{"name":"A","message":"Hello"}]']]);
   assert.equal(guest.poses.length,1);assert.equal(guest.poses[0].blip.x,1);
+  assert.equal(guest.poses[0].blip.gait,'sprint');
+  assert.equal(guest.poses[0].blip.gaitReason,'jackpot');
   assert.equal(guest.poses[0].cats.Binx.brain.attention.label,'pigeons');
+  host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null,gait:'teleport'},
+    cats:{Binx:cat,Chip:cat}});
+  await settle();
+  assert.equal(guest.poses.length,1);
+  assert.match(guest.errors.at(-1).message,/Invalid shared character state/);
   host.sync.sendPose({blip:{x:1,y:2,z:3,yaw:0,bubble:null},cats:{
     Binx:{...cat,brain:{...telemetry,drives:{...telemetry.drives,energy:101}}},Chip:cat
   }});
@@ -697,7 +704,7 @@ test('presence elects earliest client, replicates state and poses, saves, and fa
   assert.equal(room.writes.at(-1).walls.east,image);
   assert.equal(room.writes.at(-1).walls.garage,image);
   for(const panelId of panelIds)assert.equal(room.writes.at(-1).walls[panelId],panelImage);
-  assert.deepEqual(host.errors,[]);assert.equal(guest.errors.length,2);
+  assert.deepEqual(host.errors,[]);assert.equal(guest.errors.length,3);
 });
 
 test('a late joiner receives the host’s unsaved wall and values',async()=>{
@@ -894,6 +901,11 @@ test('remote actors interpolate along the shortest rotation and reject invalid p
   assert.ok(actor.position.x>0&&actor.position.x<10);
   assert.ok(actor.rotation.y>Math.PI-.1);
   assert.equal(interpolateWorldActor(actor,{x:NaN,y:0,z:0,yaw:0},.1),false);
+  const walking={position:{x:0,y:0,z:0},rotation:{y:0}};
+  const sprinting={position:{x:0,y:0,z:0},rotation:{y:0}};
+  interpolateWorldActor(walking,{x:2,y:0,z:0,yaw:0,gait:'walk'},.1);
+  interpolateWorldActor(sprinting,{x:2,y:0,z:0,yaw:0,gait:'sprint'},.1);
+  assert.ok(sprinting.position.x>walking.position.x&&sprinting.position.x<2);
 });
 
 test('shared graffiti requests WebP and reports unsupported encoders',()=>{
